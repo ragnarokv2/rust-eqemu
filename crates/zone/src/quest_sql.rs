@@ -6,15 +6,22 @@
 //! C++ plain `Database()` is the zone's own connection; here the plain objects share one that is apart from
 //! the zone's, so a script never holds the zone's work up.
 //!
+//! The C++ runs one zone per process; here many zones share the database's connection limit. So a connection
+//! outside a transaction closes after `IDLE_CLOSE` and opens again at the next statement, and the process
+//! holds at most `MAX_CONNS`. shortcut: a closed connection's variables, temporary tables and named locks
+//! are gone; keep such connections open if a script needs them across events.
+//!
 //! Values follow the C++: the small numeric columns (tiny, short, int24, long, float, double) are
 //! numbers, 64-bit integers, bit, time and date columns text, the rest the raw bytes.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use eq_quest_lua::{SqlConn, SqlParam, SqlReply, SqlSession, SqlVal};
 use mysql_async::consts::ColumnType as T;
+use mysql_async::consts::StatusFlags;
 use mysql_async::prelude::Queryable;
 use mysql_async::{Params, Value};
 
@@ -167,35 +174,91 @@ async fn connect(db: &Db, conn: &SqlConn) -> Result<mysql_async::Conn, String> {
     }))
 }
 
-/// A shared connection idle this long is pinged before use (the database may have restarted).
+/// A connection idle this long is pinged before use (the database may have restarted).
 const PING_AFTER: Duration = Duration::from_secs(1);
+/// A connection outside a transaction is closed when it was idle this long.
+pub const IDLE_CLOSE: Duration = Duration::from_secs(10);
+/// The script connections of the whole process, well below what the zones' save pools need.
+const MAX_CONNS: usize = 32;
+const CAP_WAIT: Duration = Duration::from_secs(2);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// The sessions of this script thread, for `sweep`.
+    static LIVE: RefCell<Vec<Weak<Session>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// One of the `MAX_CONNS`, given back when the connection goes.
+struct Slot(&'static AtomicUsize);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Closes this thread's connections that are outside a transaction and idle for `idle`. True when a
+/// connection is still open.
+pub fn sweep(idle: Duration) -> bool {
+    let live: Vec<_> = LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.retain(|w| w.strong_count() > 0);
+        l.iter().filter_map(Weak::upgrade).collect()
+    });
+    let mut open = false;
+    for s in live {
+        if !s.in_tx.get() && s.used.get().elapsed() >= idle {
+            s.disconnect();
+        }
+        open |= s.conn.try_borrow().map_or(true, |c| c.is_some());
+    }
+    open
+}
 
 pub struct Session {
     rt: Rc<tokio::runtime::Runtime>,
     db: Db,
     target: SqlConn,
     shared: bool,
-    conn: RefCell<Option<mysql_async::Conn>>,
+    conn: RefCell<Option<(mysql_async::Conn, Slot)>>,
+    cap: &'static AtomicUsize,
     used: Cell<Instant>,
-    /// a script began a transaction and has not ended it
+    /// the server's status: in a transaction, or `autocommit` off
     in_tx: Cell<bool>,
-    /// a script changed `autocommit`
-    autocommit_set: Cell<bool>,
+    /// the connection was lost in a transaction the script has not ended yet
+    lost: Cell<bool>,
+    closed: Cell<bool>,
 }
 
 impl Session {
-    /// The shared connection, opened at its first statement.
-    pub fn shared(rt: Rc<tokio::runtime::Runtime>, db: Db, target: SqlConn) -> Session {
-        Session {
+    fn new(
+        rt: Rc<tokio::runtime::Runtime>,
+        db: Db,
+        target: SqlConn,
+        shared: bool,
+        cap: &'static AtomicUsize,
+    ) -> Rc<Session> {
+        let s = Rc::new(Session {
             rt,
             db,
             target,
-            shared: true,
+            shared,
             conn: RefCell::new(None),
+            cap,
             used: Cell::new(Instant::now()),
             in_tx: Cell::new(false),
-            autocommit_set: Cell::new(false),
-        }
+            lost: Cell::new(false),
+            closed: Cell::new(false),
+        });
+        LIVE.with(|l| l.borrow_mut().push(Rc::downgrade(&s)));
+        s
+    }
+
+    /// The shared connection, opened at its first statement.
+    pub fn shared(rt: Rc<tokio::runtime::Runtime>, db: Db, target: SqlConn) -> Rc<Session> {
+        Self::new(rt, db, target, true, &OPEN)
     }
 
     /// A `Database` with a connection of its own, opened now.
@@ -204,31 +267,64 @@ impl Session {
         db: Db,
         target: SqlConn,
     ) -> Result<Rc<Session>, String> {
-        let conn = rt.block_on(connect(&db, &target))?;
-        let mut s = Self::shared(rt, db, target);
-        s.shared = false;
-        s.conn = RefCell::new(Some(conn));
-        Ok(Rc::new(s))
+        let s = Self::new(rt, db, target, false, &OPEN);
+        s.open()?;
+        Ok(s)
     }
 
-    fn drop_conn(&self) {
-        if let Some(c) = self.conn.borrow_mut().take() {
-            // the server rolls an open transaction back and frees the locks
+    /// A place under the cap: this thread's idle connections make way, then a short wait for the others'.
+    fn slot(&self) -> Result<Slot, String> {
+        let start = Instant::now();
+        let mut swept = false;
+        loop {
+            if self.cap.fetch_add(1, Ordering::Relaxed) < MAX_CONNS {
+                return Ok(Slot(self.cap));
+            }
+            drop(Slot(self.cap));
+            if !swept {
+                swept = true;
+                sweep(Duration::ZERO);
+            } else if start.elapsed() >= CAP_WAIT {
+                return logged(Err(format!(
+                    "Failed to connect to db: {MAX_CONNS} script connections are open"
+                )));
+            } else {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+
+    fn open(&self) -> Result<(), String> {
+        let slot = self.slot()?;
+        let c = self.rt.block_on(async {
+            tokio::time::timeout(CONNECT_TIMEOUT, connect(&self.db, &self.target))
+                .await
+                .unwrap_or_else(|_| logged(Err("Failed to connect to db: timed out".into())))
+        })?;
+        *self.conn.borrow_mut() = Some((c, slot));
+        self.used.set(Instant::now());
+        Ok(())
+    }
+
+    /// The server rolls an open transaction back and frees the locks.
+    fn disconnect(&self) {
+        let taken = self.conn.try_borrow_mut().ok().and_then(|mut c| c.take());
+        if let Some((c, _slot)) = taken {
             let _ = self.rt.block_on(c.disconnect());
         }
         self.in_tx.set(false);
-        self.autocommit_set.set(false);
     }
 
     /// Rolls back what a script left open on the shared connection (nothing else is done to it).
     pub fn end_event(&self) {
-        if self.shared && (self.in_tx.get() || self.autocommit_set.get()) {
+        if self.shared && (self.in_tx.get() || self.lost.get()) {
             eq_log::log!(
                 General,
                 MySQLError,
                 "a quest script left a transaction open on Database(): rolled back"
             );
-            self.drop_conn();
+            self.disconnect();
+            self.lost.set(false);
         }
     }
 
@@ -236,49 +332,48 @@ impl Session {
         &self,
         f: impl AsyncFnOnce(&mut mysql_async::Conn) -> Result<R, String>,
     ) -> Result<R, String> {
-        let mut slot = self.conn.borrow_mut();
-        self.rt.block_on(async {
-            // a restarted database: the shared connection is made again. Not inside a transaction, whose
-            // statements would then run one by one.
-            if self.shared
-                && !self.in_tx.get()
-                && self.used.get().elapsed() >= PING_AFTER
-                && let Some(c) = slot.as_mut()
-                && c.ping().await.is_err()
+        if self.closed.get() {
+            return logged(Err("Failed to connect to db: the Database is closed".into()));
+        }
+        if self.lost.get() {
+            return logged(Err(LOST.into()));
+        }
+        // a restarted database: the connection is made again. Not inside a transaction, whose statements
+        // would then run one by one.
+        if !self.in_tx.get() && self.used.get().elapsed() >= PING_AFTER {
+            let mut conn = self.conn.borrow_mut();
+            if let Some((c, _)) = conn.as_mut()
+                && self.rt.block_on(c.ping()).is_err()
             {
-                *slot = None;
+                *conn = None;
             }
-            if slot.is_none() {
-                if !self.shared {
-                    return logged(Err("Failed to connect to db: the Database is closed".into()));
-                }
-                *slot = Some(connect(&self.db, &self.target).await?);
-            }
-            let c = slot.as_mut().ok_or("Failed to connect to db")?;
+        }
+        if self.conn.borrow().is_none() {
+            self.open()?;
+        }
+        let mut conn = self.conn.borrow_mut();
+        self.rt.block_on(async {
+            let (c, _) = conn.as_mut().ok_or("Failed to connect to db")?;
             let r = f(c).await;
             self.used.set(Instant::now());
-            // a lost connection is dropped, so that the next statement makes a new one
-            if r.is_err() && self.shared && c.ping().await.is_err() {
-                *slot = None;
-                self.in_tx.set(false);
-                self.autocommit_set.set(false);
+            // an error's packet carries no status; a ping's answer does
+            if r.is_err() && c.ping().await.is_err() {
+                *conn = None;
+                self.lost.set(self.in_tx.replace(false));
+            } else if let Some(ok) = c.last_ok_packet() {
+                let f = ok.status_flags();
+                self.in_tx.set(
+                    f.contains(StatusFlags::SERVER_STATUS_IN_TRANS)
+                        || !f.contains(StatusFlags::SERVER_STATUS_AUTOCOMMIT),
+                );
             }
             logged(r)
         })
     }
-
-    fn track(&self, query: &str) {
-        let q = query.trim_start().to_ascii_lowercase();
-        let mut words = q.split(|c: char| !c.is_ascii_alphanumeric() && c != '_');
-        match words.next() {
-            Some("begin" | "start") => self.in_tx.set(true),
-            Some("commit") => self.in_tx.set(false),
-            Some("rollback") if words.all(|w| w != "to") => self.in_tx.set(false),
-            Some("set") if q.contains("autocommit") => self.autocommit_set.set(true),
-            _ => {}
-        }
-    }
 }
+
+const LOST: &str =
+    "Failed to connect to db: the connection was lost in a transaction; ROLLBACK first";
 
 impl SqlSession for Session {
     fn prepare(&self, query: &str) -> Result<(), String> {
@@ -291,23 +386,33 @@ impl SqlSession for Session {
     }
 
     fn execute(&self, query: &str, params: Vec<SqlParam>) -> Result<SqlReply, String> {
-        let r = self.with(async |c| run_on(c, query, params).await);
-        if r.is_ok() {
-            self.track(query);
+        if self.lost.get() {
+            // the script ends the lost transaction: nothing of it is there, so only ROLLBACK succeeds
+            let q = query.trim().trim_end_matches(';').to_ascii_lowercase();
+            if q == "rollback" {
+                self.lost.set(false);
+                return Ok(SqlReply::default());
+            }
+            if q == "commit" {
+                self.lost.set(false);
+            }
+            return logged(Err(LOST.into()));
         }
-        r
+        self.with(async |c| run_on(c, query, params).await)
     }
 
     fn close(&self) {
         if !self.shared {
-            self.drop_conn();
+            self.closed.set(true);
+            self.lost.set(false);
+            self.disconnect();
         }
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.drop_conn();
+        self.disconnect();
     }
 }
 
@@ -518,12 +623,91 @@ mod tests {
         let db = db.with_content(&cfg, &content).map_err(|e| e.1).unwrap();
         for s in [
             Session::own(rt.clone(), db.clone(), SqlConn::Content).unwrap(),
-            Rc::new(Session::shared(rt.clone(), db.clone(), SqlConn::Content)),
+            Session::shared(rt.clone(), db.clone(), SqlConn::Content),
         ] {
             assert_eq!(
                 one(&s, "SELECT DATABASE()"),
                 SqlVal::Str(b"information_schema".to_vec())
             );
+        }
+    }
+
+    fn id(s: &Session) -> SqlVal {
+        one(s, "SELECT CONNECTION_ID()")
+    }
+
+    /// Scripts hold at most `MAX_CONNS` connections, an idle one outside a transaction closes and comes back
+    /// at the next statement, and more `Database` objects than the cap still work. Before, every object and
+    /// every zone kept its connection, past the server's limit.
+    #[test]
+    fn idle_connections_close_and_the_process_is_capped() {
+        let Some((rt, db, _)) = server_db() else {
+            return;
+        };
+        static CAP: AtomicUsize = AtomicUsize::new(0);
+        let make = || {
+            let s = Session::new(rt.clone(), db.clone(), SqlConn::Default, false, &CAP);
+            s.open().map(|()| s)
+        };
+        let all: Vec<_> = (0..MAX_CONNS + 8).map(|_| make().unwrap()).collect();
+        assert!(CAP.load(Ordering::Relaxed) <= MAX_CONNS);
+        for s in &all {
+            assert_eq!(one(s, "SELECT 1 + 0.0e0"), SqlVal::Num(1.0));
+            assert!(CAP.load(Ordering::Relaxed) <= MAX_CONNS);
+        }
+
+        sweep(Duration::ZERO);
+        assert_eq!(CAP.load(Ordering::Relaxed), 0);
+        let s = &all[0];
+        let first = id(s);
+        sweep(IDLE_CLOSE);
+        assert_eq!(id(s), first, "not idle for long enough");
+        // a transaction keeps its connection, also one begun behind a comment
+        ran(s, "/* a comment */ BEGIN");
+        sweep(Duration::ZERO);
+        assert_eq!(id(s), first);
+        ran(s, "ROLLBACK");
+        sweep(Duration::ZERO);
+        assert_ne!(id(s), first);
+        ran(s, "SET autocommit = 1");
+        sweep(Duration::ZERO);
+        assert_eq!(CAP.load(Ordering::Relaxed), 0);
+
+        // all places in transactions: the next object raises
+        for s in &all[..MAX_CONNS] {
+            ran(s, "BEGIN");
+        }
+        let e = make().err().unwrap();
+        assert!(e.ends_with("script connections are open"), "{e}");
+        ran(s, "COMMIT");
+        assert!(make().is_ok());
+    }
+
+    /// A connection lost inside a transaction: the statements raise until the script ends it. Before, the
+    /// next one ran on a new connection, outside any transaction.
+    #[test]
+    fn a_lost_transaction_raises_until_rollback() {
+        let Some((rt, db, _)) = server_db() else {
+            return;
+        };
+        let other = Session::own(rt.clone(), db.clone(), SqlConn::Default).unwrap();
+        for (s, end) in [
+            (
+                Session::shared(rt.clone(), db.clone(), SqlConn::Default),
+                "rollback;",
+            ),
+            (
+                Session::own(rt.clone(), db.clone(), SqlConn::Default).unwrap(),
+                "COMMIT",
+            ),
+        ] {
+            ran(&s, "BEGIN");
+            let SqlVal::Num(n) = id(&s) else { panic!() };
+            ran(&other, &format!("KILL {n}"));
+            assert!(s.execute("SELECT 1", vec![]).is_err());
+            assert_eq!(s.execute("SELECT 1", vec![]).unwrap_err(), LOST);
+            assert_eq!(s.execute(end, vec![]).is_ok(), end == "rollback;");
+            ran(&s, "SELECT 1");
         }
     }
 

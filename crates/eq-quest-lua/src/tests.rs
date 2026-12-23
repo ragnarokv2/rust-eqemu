@@ -44,6 +44,7 @@ struct Fake {
     instance_log: RefCell<Vec<String>>,
     exp_log: RefCell<Vec<String>>,
     data_log: std::rc::Rc<RefCell<Vec<String>>>,
+    sql_ends: Cell<u32>,
     evars: RefCell<std::collections::HashMap<(u32, String), String>>,
     zvars: RefCell<std::collections::BTreeMap<String, String>>,
     rules: RefCell<std::collections::HashMap<String, String>>,
@@ -108,6 +109,9 @@ impl crate::SqlSession for FakeSql {
 }
 
 impl QuestHost for Fake {
+    fn sql_end_event(&self) {
+        self.sql_ends.set(self.sql_ends.get() + 1);
+    }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<crate::SpawnSlot> {
         // NPC type 200 is mob 8 here
         if unique && npc_type == 200 {
@@ -10440,6 +10444,11 @@ end"#,
         "{said:?}"
     );
     assert!(said.iter().any(|c| c.contains("nil1")), "{said:?}");
+    assert_eq!(
+        host.sql_ends.get(),
+        1,
+        "the handler's transaction ends with it"
+    );
     let log = host.data_log.borrow().join("\n");
     assert!(log.contains("Default") && log.contains("Content"), "{log}");
     assert!(

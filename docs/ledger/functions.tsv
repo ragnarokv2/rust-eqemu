@@ -10895,7 +10895,7 @@ zone/spells.cpp Mob::GetResist	present	crates/eq-formulas/src/formulas.rs	-
 zone/spells.cpp Mob::GetSpecializeSkillValue	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::GetSpellIDFromSlot	present	crates/zone/src/spell_client_ops.rs	-	
 zone/spells.cpp Mob::HasBuffWithSpellGroup	present	crates/zone/src/spell_restriction.rs	-	
-zone/spells.cpp Mob::HasDiscBuff	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::HasDiscBuff	present	crates/zone/src/bot/commands/discipline.rs	-	
 zone/spells.cpp Mob::InterruptSpell	present	crates/zone/src/aa.rs	-	2 definitions
 zone/spells.cpp Mob::IsActiveBardSong	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	present	crates/zone/src/buffs.rs	-	

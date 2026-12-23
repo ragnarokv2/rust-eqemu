@@ -778,9 +778,8 @@ async fn lockouts_reach_non_members_inside_the_instance() {
     .await;
 }
 
-/// A script's lockout and a database that fails: not at the load before the write (the change is then made to the
-/// zone's own copy); a write is tried again at once, never made late, and a try after a lost reply adds nothing
-/// twice.
+/// A database that fails: the zone keeps its own copy of the change (scripts see it), a write is tried again at
+/// once and never made late, and a try made again after a lost reply adds nothing twice.
 #[tokio::test]
 async fn a_script_lockout_survives_a_database_failure() {
     use std::sync::Arc;
@@ -936,11 +935,21 @@ end
                 .is_empty()
         );
 
+        // a reduction by more than is left ends the lockout at its start
+        let trash = |s: &crate::Server| {
+            let l = s.dzs[&id].lockouts.iter().find(|l| l.event == "Trash");
+            let l = l.expect("cached").clone();
+            (l.expire_time, l.duration)
+        };
+        let (expire, duration) = trash(&s);
         let change = |seconds| AddLockoutDuration {
             event: "Trash".into(),
             seconds,
             members_only: false,
         };
+        s.dz_apply_op(id, change(-5000)).await;
+        assert_eq!(trash(&s), (expire - i64::from(duration), 0));
+
         // the reply to an added duration is lost (a MyISAM row keeps the change the trigger fails): the try made
         // again adds nothing more
         s.dz_apply_op(id, change(2000)).await;

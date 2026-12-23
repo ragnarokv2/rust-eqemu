@@ -2955,6 +2955,104 @@ mod tests {
         assert!(s.entity.corpses.contains_key(&id));
     }
 
+    /// A second death while the first corpse still waits to be written: each corpse gets its own item and
+    /// coin, once.
+    #[tokio::test]
+    async fn a_second_death_while_the_first_corpse_waits_keeps_both_apart() {
+        use mysql_async::prelude::Queryable;
+        use std::sync::atomic::Ordering;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let put = |item: u32| {
+                format!(
+                    "REPLACE INTO {} (character_id, slot_id, item_id, charges) VALUES (7, 23, {item}, 1)",
+                    db.t("inventory")
+                )
+            };
+            let mut admin = db.conn().await.unwrap();
+            admin.query_drop(put(1001)).await.unwrap();
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = through.clone();
+            s.writer = crate::writer::DbWriter::new(through);
+            let item = |id: u32| {
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                d.ID = id;
+                crate::item_instance::ItemInstance::new(
+                    std::sync::Arc::new(d),
+                    1,
+                    &mut crate::item_instance::Serials::default(),
+                )
+            };
+            {
+                let cl = s.cl(c).unwrap();
+                cl.character_id = 7;
+                cl.items.loaded = true;
+                cl.items.inv.put_item(23, item(1001));
+                cl.pp.platinum = 5;
+            }
+            faults.down.store(true, Ordering::SeqCst);
+            // any waiting save tells the queue that the database is away
+            s.writer
+                .submit(8, |db| async move {
+                    db.raw("SELECT 1").await;
+                })
+                .await;
+            let _ = s.writer.hold_at(9, "test").await;
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                while s.writer.outage().is_none() {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let die = async |s: &mut crate::Server| {
+                let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+                let id = s.add_player_corpse(corpse, None);
+                s.save_player_corpse(id).await;
+                id
+            };
+            let first = die(&mut s).await;
+            let later = put(1002);
+            s.writer
+                .submit(7, move |db| {
+                    let later = later.clone();
+                    async move {
+                        db.raw(&later).await;
+                    }
+                })
+                .await;
+            s.cl(c).unwrap().items.inv.put_item(23, item(1002));
+            let second = die(&mut s).await;
+            faults.down.store(false, Ordering::SeqCst);
+            s.writer.hold_all().await.unwrap();
+            for id in [first, second] {
+                s.save_player_corpse(id).await;
+            }
+            s.writer.hold_all().await.unwrap();
+            let held: Vec<u32> = admin
+                .query(format!("SELECT item_id FROM {}", db.t("inventory")))
+                .await
+                .unwrap();
+            assert!(held.is_empty(), "the character kept {held:?}");
+            let rows: Vec<(u32, u32)> = admin
+                .query(format!(
+                    "SELECT c.platinum, i.item_id FROM {} c JOIN {} i ON i.corpse_id = c.id ORDER BY c.id",
+                    db.t("character_corpses"),
+                    db.t("character_corpse_items")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows, [(5, 1001), (0, 1002)]);
+        })
+        .await;
+    }
+
     /// A death while the database is away: the corpse and what the death took wait in the owner's save
     /// queue, so an item picked up into an emptied slot afterwards is not deleted by them.
     #[tokio::test]

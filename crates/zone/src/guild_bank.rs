@@ -691,6 +691,8 @@ impl Server {
         if it.NoDrop == 0
             || inst.attuned
             || inst.is_none_empty_container()
+            // the row holds the id, quantity and augments only; the C++ loses the rest
+            || inst.has_unrecorded()
             || it.NoRent == 0
             || lore_dup
         {
@@ -1389,12 +1391,17 @@ mod tests {
         );
         assert_eq!(snapshot(&s), before);
         // a lore item the bank already has, a no-drop item and a temporary one are refused before any write
-        for f in [0, 1, 2] {
+        for f in [0, 1, 2, 3] {
             let mut d = item(SWORD, false);
             match f {
                 0 => d.LoreFlag = 1,
                 1 => d.NoDrop = 0,
-                _ => d.NoRent = 0,
+                2 => d.NoRent = 0,
+                // custom data has no place in the bank's row: refused, not lost
+                _ => {
+                    let c = s.cl(id).unwrap().items.inv.cursor.front_mut().unwrap();
+                    c.custom_data.insert("a".into(), "1".into());
+                }
             }
             let mut src = DbItems::default();
             src.insert(d);

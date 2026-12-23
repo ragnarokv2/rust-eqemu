@@ -1981,6 +1981,7 @@ pub(crate) fn apply_exp_rez(
         resexp,
     );
     let point_cap = rules.i("AA:UnusedAAPointCap");
+    let mut capped = false;
     if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
         // AA_CAP at the cap, OVER_AA_CAP (the cap twice) above it
         if c.pp.aapoints == point_cap as u32 {
@@ -1994,8 +1995,10 @@ pub(crate) fn apply_exp_rez(
         }
         c.pp.aapoints = point_cap as u32;
         c.epp.perAA = 0;
-        // no growth at the cap, but what is banked toward the next point stays (AddEXP, exp.cpp, zeroes it)
+        // no growth at the cap, but what is banked toward the next point stays (AddEXP, exp.cpp, zeroes it), even
+        // when it is more than a point's worth: it is not turned into points here
         aa = u64::from(c.pp.expAA);
+        capped = true;
     }
     if c.level <= 50 && c.epp.perAA > 0 {
         c.message(
@@ -2009,18 +2012,20 @@ pub(crate) fn apply_exp_rez(
     // SetEXP's aa_exp_gained, in the raw AA experience units
     let aa_exp_gained = aa.saturating_sub(u64::from(c.pp.expAA));
     let aa = aa.min(u64::from(u32::MAX)) as u32;
-    let before = c.pp.aapoints;
-    c.pp.aapoints = c.pp.aapoints.saturating_add(aa / required);
-    // EVENT_AA_EXP_GAIN: the change of the AA experience (unsigned, like the C++)
-    if c.pp.expAA != aa % required {
-        let change = (aa % required).wrapping_sub(c.pp.expAA);
-        c.pending_events
-            .push((crate::quest::Event::AaExpGain, change.to_string()));
-    }
-    c.pp.expAA = aa % required;
-    let gained = c.pp.aapoints.saturating_sub(before);
-    if aa >= required && gained > 0 {
-        aa_points_gained(c, rules, gained);
+    if !capped {
+        let before = c.pp.aapoints;
+        c.pp.aapoints = c.pp.aapoints.saturating_add(aa / required);
+        // EVENT_AA_EXP_GAIN: the change of the AA experience (unsigned, like the C++)
+        if c.pp.expAA != aa % required {
+            let change = (aa % required).wrapping_sub(c.pp.expAA);
+            c.pending_events
+                .push((crate::quest::Event::AaExpGain, change.to_string()));
+        }
+        c.pp.expAA = aa % required;
+        let gained = c.pp.aapoints.saturating_sub(before);
+        if aa >= required && gained > 0 {
+            aa_points_gained(c, rules, gained);
+        }
     }
     finish_set_exp(c, data, rules, &m, xp);
     // SetEXP's gain message is sent by `send_exp_message` (it knows the group and the raid)
@@ -4139,6 +4144,18 @@ mod tests {
             .filter(|(_, b)| b.windows(4).any(|w| w == 1000u32.to_le_bytes()))
             .count();
         assert_eq!(told, 1);
+        // a bank of more than a point (AA:ExpPerPoint lowered since it was kept) buys nothing at the cap
+        c.pp.expAA = 250;
+        apply_kill_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            &ExpZone::default(),
+            &npc,
+            0,
+            Default::default(),
+        );
+        assert_eq!((c.pp.aapoints, c.pp.expAA), (1, 250));
     }
 
     #[test]

@@ -71,7 +71,7 @@ impl Server {
                 i64::from(found)
             }
             MobQuery::HateTop(filter) => {
-                i64::from(self.mob_with_most_hate(id, filter).unwrap_or(0))
+                i64::from(self.mob_with_most_hate(id, filter, true).unwrap_or(0))
             }
             MobQuery::HateDamageTop => self
                 .entity

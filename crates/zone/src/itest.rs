@@ -1262,6 +1262,12 @@ async fn a_door_made_in_script_init_leaves_one_of_each_door_and_object() {
                 assert_eq!((doors, objects), (stock.0 + 1, stock.1 + 1));
                 let mine = s.entity.doors.values().filter(|d| d.row.name == "ZZDOOR");
                 assert_eq!(mine.count(), 1);
+                // a read of the table that failed or fell short is made good by the next, with no door twice
+                let lost = s.entity.doors.iter().find(|(_, d)| d.row.name != "ZZDOOR");
+                let lost = *lost.expect("a door of the table").0;
+                s.entity.doors.remove(&lost);
+                s.load_zone_doors().await;
+                assert_eq!(s.entity.doors.len(), doors);
             } else {
                 assert!(doors > 0 && objects > 0, "qeynos2 has doors and objects");
                 stock = (doors, objects);

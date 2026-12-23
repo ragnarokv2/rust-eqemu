@@ -632,7 +632,11 @@ impl Server {
             return;
         }
         for r in rows {
-            self.add_door(Door::new(r));
+            // Fixed vs C++: a script's `eq.create_door` reads the table before the boot does, and the C++ then adds
+            // every door a second time (zone.cpp:1203)
+            if !self.entity.doors.values().any(|d| d.row.id == r.id) {
+                self.add_door(Door::new(r));
+            }
         }
     }
 

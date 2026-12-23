@@ -13736,13 +13736,13 @@ common/mysql_stmt.cpp MakeSeconds	excluded	C++ infrastructure: Rust uses mysql_a
 common/mysql_stmt.cpp MakeTime	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp PreparedStmt::BindInput	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp PreparedStmt::BindResults	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
-common/mysql_stmt.cpp PreparedStmt::CheckArgs	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::CheckArgs	present	crates/zone/src/quest_sql.rs	-	evidence.tsv entry not needed (the scan says present)
 common/mysql_stmt.cpp PreparedStmt::DoExecute	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp PreparedStmt::Execute	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp PreparedStmt::Fetch	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp PreparedStmt::FetchTruncated	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp PreparedStmt::GetResultBufferSize	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
-common/mysql_stmt.cpp PreparedStmt::GetStmtError	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::GetStmtError	present	crates/zone/src/quest_sql.rs	-	evidence.tsv entry not needed (the scan says present)
 common/mysql_stmt.cpp PreparedStmt::PreparedStmt	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp PreparedStmt::ThrowError	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/mysql_stmt.cpp StmtColumn::Get	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv

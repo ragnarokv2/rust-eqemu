@@ -543,6 +543,11 @@ impl Npc {
         .0 != 0
     }
 
+    /// NPC::IsTaunting: a pet's own flag, which the taunt button moves (C++ keeps one for both)
+    pub fn is_taunting(&self) -> bool {
+        self.pet.as_ref().map_or(self.taunting, |p| p.taunting)
+    }
+
     /// NPC::IsEngaged: something is on the hate list
     pub fn is_engaged(&self) -> bool {
         !self.combat.hate.is_empty()

@@ -597,6 +597,20 @@ mod tests {
                 .map(String::as_str),
             Some("true")
         );
+        // a pet answers with what its owner's taunt button says
+        let mut p =
+            crate::pets::PetState::new(cid, b"Owner".to_vec(), crate::pets::pet_type::NORMAL, 0, 0);
+        assert!(!p.taunting);
+        for on in [false, true] {
+            p.taunting = on;
+            s.entity.npcs.get_mut(&nid).unwrap().pet = Some(p.clone());
+            s.quest_event_player(crate::quest::Event::Say, cid, &format!("{nid} get"));
+            s.quest_flush().await;
+            assert_eq!(
+                s.quest_prox.npc_vars.get(&(cid, "taunt".to_string())),
+                Some(&on.to_string())
+            );
+        }
         s.quests = None;
         let _ = std::fs::remove_dir_all(&dir);
     }

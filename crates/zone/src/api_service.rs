@@ -594,7 +594,7 @@ impl Server {
                     "is_ldon_trapped": n.ldon.trapped,
                     "is_merchant_open": n.merchant_open,
                     "is_not_targetable_with_hotkey": n.no_target_hotkey,
-                    "is_taunting": n.taunting,
+                    "is_taunting": n.is_taunting(),
                     "ldon_locked_skill": n.ldon.locked_skill,
                     "ldon_trap_spell_id": n.ldon.spell_id,
                     "ldon_trap_type": n.ldon.trap_type,

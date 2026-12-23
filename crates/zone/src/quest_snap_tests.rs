@@ -1416,6 +1416,29 @@ end"#,
     assert!(!s.entity.npcs[&nid].mv.commands.is_empty(), "it turns");
 }
 
+/// A spawn that fails (no such NPC type) takes what the script did with it: nothing stays queued, said or kept on
+/// the id it was given.
+#[tokio::test(flavor = "current_thread")]
+async fn a_failed_spawn_leaves_nothing_on_its_id() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local made = eq.spawn2(999, 0, 0, 1, 2, 3, 0)
+  if made.valid then
+    made:SetEntityVariable("x", "1")
+    made:SetHP(3)
+    made:Say("ghost says")
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    assert!(s.entity.reserved.lock().unwrap().is_empty());
+    assert!(s.quest_pending.is_empty());
+    assert!(s.quest_prox.npc_vars.is_empty(), "{:?}", s.quest_prox.npc_vars);
+    let text = said(&mut s, cid);
+    assert!(!text.contains("ghost"), "{text}");
+}
+
 /// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
 /// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
 /// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`

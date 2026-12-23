@@ -684,7 +684,7 @@ impl ThreadHost {
                 query: format!("SELECT id FROM {table} WHERE id = {npc_type}"),
                 params: vec![],
             })
-            .is_some_and(|r| r.rows.is_empty())
+            .is_ok_and(|r| r.rows.is_empty())
     }
 }
 
@@ -1493,8 +1493,11 @@ impl QuestHost for ThreadHost {
     fn bot_ids(&self, character_id: u32, class_id: u8) -> Vec<u32> {
         self.instances.bot_ids(character_id, class_id)
     }
-    fn sql_call(&self, call: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
+    fn sql_call(&self, call: eq_quest_lua::SqlCall) -> Result<eq_quest_lua::SqlReply, String> {
         self.instances.sql(call)
+    }
+    fn sql_check(&self, conn: eq_quest_lua::SqlConn, query: Option<String>) -> Result<(), String> {
+        self.instances.sql_check(conn, query)
     }
     // the entity variables and the zone variables are the zone's own stores (`quest_prox`), the ones
     // the cross zone messages and the GM commands use too

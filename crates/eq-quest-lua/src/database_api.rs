@@ -8,7 +8,10 @@
 
 use crate::Inner;
 use crate::host::{QuestHost, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
-use mlua::{Lua, MetaMethod, UserData, UserDataMethods, Value, Variadic};
+use mlua::{
+    FromLuaMulti, Function, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods,
+    UserDataRef, Value, Variadic,
+};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
@@ -28,24 +31,33 @@ pub(crate) struct Stmt {
 }
 
 impl UserData for Database {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        // a closed database gives nil (the C++ returns a null statement)
+        f.add_field_function_get("prepare", |lua, _| {
+            raising(lua, |lua, (d, query): (UserDataRef<Database>, String)| {
+                if !*d.open.borrow() {
+                    return Ok((Value::Nil, None));
+                }
+                if let Err(e) = d.host.sql_check(d.conn.clone(), Some(query.clone())) {
+                    return Ok((Value::Nil, Some(e)));
+                }
+                let stmt = lua.create_userdata(Stmt {
+                    host: d.host.clone(),
+                    conn: d.conn.clone(),
+                    query,
+                    open: RefCell::new(true),
+                    reply: RefCell::new(SqlReply::default()),
+                    next: RefCell::new(0),
+                })?;
+                Ok((Value::UserData(stmt), None))
+            })
+        });
+    }
+
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("close", |_, d, ()| {
             *d.open.borrow_mut() = false;
             Ok(())
-        });
-        // a closed database gives nil (the C++ returns a null statement)
-        m.add_method("prepare", |lua, d, query: String| {
-            if !*d.open.borrow() {
-                return Ok(Value::Nil);
-            }
-            Ok(Value::UserData(lua.create_userdata(Stmt {
-                host: d.host.clone(),
-                conn: d.conn.clone(),
-                query,
-                open: RefCell::new(true),
-                reply: RefCell::new(SqlReply::default()),
-                next: RefCell::new(0),
-            })?))
         });
     }
 }
@@ -70,18 +82,44 @@ fn val(lua: &Lua, v: &SqlVal) -> mlua::Result<Value> {
     })
 }
 
+/// `f` gives a value or the text of a `std::runtime_error`; the latter is raised as the string
+/// luabind makes of one, so `pcall` sees what it sees in C++.
+fn raising<A: FromLuaMulti + 'static>(
+    lua: &Lua,
+    f: impl Fn(&Lua, A) -> mlua::Result<(Value, Option<String>)> + 'static,
+) -> mlua::Result<Function> {
+    lua.load(
+        r#"local f = ...
+        return function(...)
+            local v, e = f(...)
+            if e then error("std::runtime_error: '" .. e .. "'", 0) end
+            return v
+        end"#,
+    )
+    .call(lua.create_function(f)?)
+}
+
 impl Stmt {
-    fn run(&self, params: Vec<SqlParam>) {
+    fn run(&self, params: Vec<SqlParam>) -> Option<String> {
         if !*self.open.borrow() {
-            return;
+            return None;
         }
         let r = self.host.sql_call(SqlCall {
             conn: self.conn.clone(),
             query: self.query.clone(),
             params,
         });
-        *self.reply.borrow_mut() = r.unwrap_or_default();
         *self.next.borrow_mut() = 0;
+        match r {
+            Ok(r) => {
+                *self.reply.borrow_mut() = r;
+                None
+            }
+            Err(e) => {
+                *self.reply.borrow_mut() = SqlReply::default();
+                Some(e)
+            }
+        }
     }
 
     fn fetch(&self, lua: &Lua, hash: bool) -> mlua::Result<Value> {
@@ -109,26 +147,33 @@ impl Stmt {
 }
 
 impl UserData for Stmt {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        // the arguments are read like ipairs: up to the first nil
+        f.add_field_function_get("execute", |lua, _| {
+            raising(
+                lua,
+                |_, (s, args): (UserDataRef<Stmt>, Option<mlua::Table>)| {
+                    let mut params = vec![];
+                    if let Some(t) = args {
+                        let mut i = 1;
+                        loop {
+                            let v: Value = t.raw_get(i)?;
+                            if v.is_nil() {
+                                break;
+                            }
+                            params.extend(param(&v));
+                            i += 1;
+                        }
+                    }
+                    Ok((Value::Nil, s.run(params)))
+                },
+            )
+        });
+    }
+
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("close", |_, s, ()| {
             *s.open.borrow_mut() = false;
-            Ok(())
-        });
-        // the arguments are read like ipairs: up to the first nil
-        m.add_method("execute", |_, s, args: Option<mlua::Table>| {
-            let mut params = vec![];
-            if let Some(t) = args {
-                let mut i = 1;
-                loop {
-                    let v: Value = t.raw_get(i)?;
-                    if v.is_nil() {
-                        break;
-                    }
-                    params.extend(param(&v));
-                    i += 1;
-                }
-            }
-            s.run(params);
             Ok(())
         });
         m.add_method("fetch", |lua, s, ()| s.fetch(lua, false));
@@ -151,7 +196,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) -> mlua::Result<()> {
     let meta = lua.create_table()?;
     meta.set(
         MetaMethod::Call.name(),
-        lua.create_function(move |lua, args: Variadic<Value>| {
+        raising(lua, move |lua, args: Variadic<Value>| {
             let host = me
                 .upgrade()
                 .map(|i| i.host.clone())
@@ -180,11 +225,18 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) -> mlua::Result<()> {
                 [Value::Integer(1), ..] => SqlConn::Content,
                 _ => SqlConn::Default,
             };
-            lua.create_userdata(Database {
+            // `QuestDB`: only a connection of its own is opened (and can fail) here
+            let own = matches!(conn, SqlConn::Custom { .. })
+                || matches!(a, [_, Value::Boolean(true), ..]);
+            if own && let Err(e) = host.sql_check(conn.clone(), None) {
+                return Ok((Value::Nil, Some(e)));
+            }
+            let db = lua.create_userdata(Database {
                 host,
                 conn,
                 open: RefCell::new(true),
-            })
+            })?;
+            Ok((Value::UserData(db), None))
         })?,
     )?;
     class.set_metatable(Some(meta));

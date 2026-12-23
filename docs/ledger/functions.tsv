@@ -912,7 +912,7 @@ zone/client.cpp Client::AddAAPoints	present	crates/zone/src/quest_api.rs	-
 zone/client.cpp Client::AddAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::AddDynamicZoneID	excluded	trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member	-	evidence.tsv
-zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest_api.rs	-	2 definitions
+zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest.rs	-	2 definitions
 zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
 zone/client.cpp Client::AddEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::AddMoneyToPP	present	crates/eq-quest-lua/src/handin.rs	-	2 definitions
@@ -1161,7 +1161,7 @@ zone/client.cpp Client::ResetItemCooldown	present	crates/zone/src/quest_cooldown
 zone/client.cpp Client::RewardFaction	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::Sacrifice	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::SacrificeConfirm	present	crates/zone/src/player_skills.rs	-	
-zone/client.cpp Client::Save	present	crates/zone/src/bot/client_settings.rs	-	
+zone/client.cpp Client::Save	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SaveAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::SaveDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SaveSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
@@ -1908,7 +1908,7 @@ zone/dynamic_zone.cpp DynamicZone::GetCurrentZoneID	present	crates/zone/src/dz.r
 zone/dynamic_zone.cpp DynamicZone::GetDatabase	excluded	the C++ base-class accessor for the database pointer; the Rust Server holds its db	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::GetLootEvent	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	
-zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::HandleWorldMessage	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::HasCharacterLockout	excluded	no caller upstream; the lockout checks are Dz::has_lockout and dz_character_lockouts	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::IsCurrentZoneDz	present	crates/zone/src/dz.rs	-	
@@ -2807,7 +2807,7 @@ zone/entity.cpp EntityList::AddDoor	present	crates/zone/src/doors.rs	-
 zone/entity.cpp EntityList::AddEncounter	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddGroup	present	crates/zone/src/groups.rs	-	2 definitions
 zone/entity.cpp EntityList::AddHealAggro	present	crates/zone/src/spell_hate.rs	-	
-zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv
+zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddMerc	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-	
@@ -7412,7 +7412,7 @@ zone/mob.cpp Mob::SetZone	present	crates/zone/src/entity.rs	-
 zone/mob.cpp Mob::ShieldAbility	present	crates/zone/src/player_skills.rs	-	
 zone/mob.cpp Mob::ShieldAbilityClearVariables	present	crates/zone/src/player_skills.rs	-	
 zone/mob.cpp Mob::ShieldAbilityFinish	present	crates/zone/src/player_skills.rs	-	
-zone/mob.cpp Mob::Shout	present	crates/zone/src/quest.rs	-	
+zone/mob.cpp Mob::Shout	present	crates/zone/src/adventure.rs	-	
 zone/mob.cpp Mob::ShowBuffs	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::ShowStats	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/mob.cpp Mob::SlowMitigation	present	crates/zone/src/quest_mob_query_mut.rs	-	
@@ -11391,7 +11391,7 @@ zone/zone.cpp Zone::LoadZoneCFG	present	crates/zone/src/gmcmd_rest30.rs	-
 zone/zone.cpp Zone::LoadZoneDoors	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::LoadZoneObjects	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::PauseTimer	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/zone.cpp Zone::Process	present	crates/zone/src/instance_zone.rs	-	
+zone/zone.cpp Zone::Process	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::ReloadContentFlags	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::ReloadMaps	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::ReloadStaticData	present	crates/zone/src/gmcmd_rest32.rs	-	
@@ -12727,7 +12727,7 @@ common/discord/discord_manager.cpp DiscordManager::ProcessMessageQueue	present	c
 common/discord/discord_manager.cpp DiscordManager::QueuePlayerEventMessage	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/quest.rs	-	2 definitions
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMember	present	crates/world/src/dz_mgr.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMemberFromRepositoryResult	present	crates/zone/src/dz_db.rs	-	evidence.tsv
@@ -12750,7 +12750,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberIds	present	crates/zone/s
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSerialized	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::HasDatabaseMember	present	crates/zone/src/dz.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	present	crates/zone/src/dz_db.rs	-	evidence.tsv

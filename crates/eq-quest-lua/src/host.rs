@@ -2557,6 +2557,8 @@ pub trait QuestHost {
     fn sql_open(&self, _conn: SqlConn, _own: bool) -> Result<Rc<dyn SqlSession>, String> {
         Err("Failed to connect to db type [0]".into())
     }
+    /// The outermost handler returned: what it left open on a shared connection is rolled back.
+    fn sql_end_event(&self) {}
     /// The expedition functions that read or create (see ExpCall).
     fn expedition_call(&self, _call: ExpCall) -> ExpReply {
         ExpReply::default()

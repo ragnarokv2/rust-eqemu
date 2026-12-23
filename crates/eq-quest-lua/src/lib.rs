@@ -1848,13 +1848,17 @@ impl Inner {
             fill(&lua, &args)?;
             func.call::<Value>(args)
         })();
-        {
+        let done = {
             // the NPCs the event spawned are made once it returns: from then on the zone's lists hold them
             let mut st = self.st.borrow_mut();
             st.running.pop();
             if st.running.is_empty() {
                 st.reserved.clear();
             }
+            st.running.is_empty()
+        };
+        if done {
+            self.host.sql_end_event();
         }
         if let Some(t) = t {
             self.host

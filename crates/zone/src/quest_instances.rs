@@ -180,7 +180,7 @@ impl InstanceBackend {
         let mut shared = self.shared.borrow_mut();
         let slot = &mut shared[usize::from(conn == eq_quest_lua::SqlConn::Content)];
         Ok(slot
-            .get_or_insert_with(|| Rc::new(crate::quest_sql::Session::shared(rt, db, conn)))
+            .get_or_insert_with(|| crate::quest_sql::Session::shared(rt, db, conn))
             .clone())
     }
 

@@ -1502,6 +1502,9 @@ impl QuestHost for ThreadHost {
     ) -> Result<Rc<dyn eq_quest_lua::SqlSession>, String> {
         Ok(self.instances.sql_open(conn, own)?)
     }
+    fn sql_end_event(&self) {
+        self.instances.sql_end_event();
+    }
     // the entity variables and the zone variables are the zone's own stores (`quest_prox`), the ones
     // the cross zone messages and the GM commands use too
     fn entity_var(&self, id: u32, name: &str) -> Option<String> {
@@ -1774,8 +1777,9 @@ fn engine_thread(
     let mut mtimes: HashMap<PathBuf, std::time::SystemTime> = HashMap::new();
     let mut next_poll = Instant::now();
     loop {
-        // what the last request's scripts left open on the shared connection
+        // what a mod hook, which is no handler of `run`, left open on the shared connection
         host.instances.sql_end_event();
+        let sql_open = crate::quest_sql::sweep(crate::quest_sql::IDLE_CLOSE);
         // the poll is on a deadline, so a busy zone (a request every tick) cannot starve it
         let req = if watch {
             let now = Instant::now();
@@ -1796,6 +1800,13 @@ fn engine_thread(
                 }
             }
             match rx.recv_timeout(next_poll.saturating_duration_since(Instant::now())) {
+                Ok(r) => r,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => break,
+            }
+        } else if sql_open {
+            // wake up to close a script's idle connection
+            match rx.recv_timeout(Duration::from_secs(1)) {
                 Ok(r) => r,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => break,

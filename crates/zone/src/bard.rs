@@ -1029,6 +1029,8 @@ mod tests {
         s.spells.insert_for_test(other);
         s.start_song(id, &Arc::new(song), 0, id);
         s.entity.clients.get_mut(&id).unwrap().pp.mem_spells[0] = 802;
+        // a GM never fizzles: the cast is certain to start
+        s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
         let packet: Vec<u8> = [0u32, 802, 0, 0, 0]
             .iter()
             .flat_map(|v| v.to_le_bytes())

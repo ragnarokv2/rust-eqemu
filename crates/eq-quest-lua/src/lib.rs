@@ -710,6 +710,8 @@ pub(crate) struct State {
     /// the entity ids `spawn2` / `unique_spawn` reserved in the event being run: the NPC is made after the event returns, but
     /// the C++ makes it at once, so the entity lists find it meanwhile: (entity id, npc type)
     pub reserved: Vec<(u32, u32)>,
+    /// the init scripts are loading: an encounter they load does not drop what they reserved
+    pub loading: bool,
     pub timers: Vec<QTimer>,
     /// QuestManager::PTimerList: (owner, name, remaining ms)
     pub paused: Vec<(TimerOwner, String, u64)>,
@@ -769,6 +771,18 @@ impl QuestEngine {
         paths: QuestPaths,
         ext: Option<LuaExtension>,
     ) -> QuestEngine {
+        let e = Self::unloaded(host, paths, ext);
+        e.0.reload(false);
+        e
+    }
+
+    /// [`QuestEngine::with_extension`] that loads nothing yet: the zone calls [`QuestEngine::reload_quests`]
+    /// once it can answer what the init scripts ask.
+    pub fn unloaded(
+        host: Rc<dyn QuestHost>,
+        paths: QuestPaths,
+        ext: Option<LuaExtension>,
+    ) -> QuestEngine {
         let inner = Rc::new_cyclic(|me: &Weak<Inner>| Inner {
             own_event_names: Default::default(),
             me: me.clone(),
@@ -784,9 +798,7 @@ impl QuestEngine {
             loot_augments: std::cell::Cell::new([0; 6]),
             bot_items: RefCell::new(vec![]),
         });
-        let e = QuestEngine(inner);
-        e.0.reload(false);
-        e
+        QuestEngine(inner)
     }
 
     /// `QuestParserCollection::ReloadQuests(reset_timers)`: forget every loaded script and start a fresh
@@ -1352,8 +1364,13 @@ impl Inner {
         if let Some(ext) = &self.ext {
             ext(&lua, &self.host);
         }
+        self.st.borrow_mut().loading = true;
         self.run_init_scripts(&lua);
         self.load_mods();
+        // as after an event: what the init scripts spawned is made once this returns
+        let mut st = self.st.borrow_mut();
+        st.loading = false;
+        st.reserved.clear();
     }
 
     /// A script that defines `event_*` while running, in its own environment or in `_G`, is reported.
@@ -1852,7 +1869,7 @@ impl Inner {
             // the NPCs the event spawned are made once it returns: from then on the zone's lists hold them
             let mut st = self.st.borrow_mut();
             st.running.pop();
-            if st.running.is_empty() {
+            if st.running.is_empty() && !st.loading {
                 st.reserved.clear();
             }
         }

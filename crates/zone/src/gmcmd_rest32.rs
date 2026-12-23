@@ -329,6 +329,7 @@ impl Server {
             }
             32 | 33 => {
                 let mut out = self.quests_reload();
+                self.quest_flush_boxed().await;
                 self.zone_repop(kind == 33).await;
                 out.push("Zone repopped".into());
                 out

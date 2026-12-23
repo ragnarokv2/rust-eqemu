@@ -308,7 +308,7 @@ enum Req {
     /// load the scripts of these NPC types; the load errors come back
     Check(Vec<u32>, Sender<Vec<String>>),
     /// Hot reload: a fresh Lua state (timers kept unless `reset_timers`); the load errors come back
-    Reload(bool, Sender<Vec<String>>),
+    Reload(bool, Sender<Vec<String>>, Sender<Back>),
     /// Hot reload of one script file; the load errors come back
     ReloadFile(PathBuf, Sender<Vec<String>>),
     /// poll the loaded script files and reload the ones that changed
@@ -1740,7 +1740,7 @@ fn engine_thread(
     ext: Option<eq_quest_lua::LuaExtension>,
     mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
 ) {
-    let engine = QuestEngine::with_extension(host.clone(), paths, ext);
+    let engine = QuestEngine::unloaded(host.clone(), paths, ext);
     // what the zone thread reads to skip the timer pass while nothing is due
     let note_timers = |engine: &QuestEngine| {
         has_timers.store(engine.has_timers(), Ordering::Relaxed);
@@ -1799,12 +1799,19 @@ fn engine_thread(
             }
         };
         match req {
-            Req::Reload(reset, reply) => {
-                engine.reload_quests(reset);
+            Req::Reload(reset, errors, reply) => {
                 mtimes.clear();
-                note_timers(&engine);
-                note_mods(&engine);
-                let _ = reply.send(engine.errors());
+                // as an event: the init scripts ask the zone, which does what they ask while they run
+                run(
+                    Snapshot::new(),
+                    &|q| {
+                        q.reload_quests(reset);
+                        note_mods(q);
+                        let _ = errors.send(q.errors());
+                        0
+                    },
+                    reply,
+                );
             }
             Req::SetMods(dir) => {
                 engine.set_mods_dir(dir);
@@ -2107,8 +2114,14 @@ impl Quests {
         b
     }
 
-    /// Hot reload in the running engine thread; the load errors come back.
+    /// Hot reload in the running engine thread; the load errors come back. No zone answers the init scripts
+    /// (`Server::quests_load` is the zone's).
     pub fn reload(&self, reset_timers: bool) -> Vec<String> {
+        self.load(None, reset_timers).0
+    }
+
+    /// `QuestParserCollection::ReloadQuests`: the load errors, and what the init scripts left to apply.
+    fn load(&self, srv: Option<&mut Server>, reset_timers: bool) -> (Vec<String>, Vec<Action>) {
         self.mentions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -2117,7 +2130,9 @@ impl Quests {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
-        self.ask_errors(|tx| Req::Reload(reset_timers, tx))
+        let (tx, rx) = channel();
+        let r = self.call_on(srv, |reply| Req::Reload(reset_timers, tx, reply));
+        (rx.try_recv().unwrap_or_default(), r.actions)
     }
 
     /// Hot reload of one script file; the load errors come back.
@@ -2199,6 +2214,34 @@ impl Quests {
     /// [`Quests::start`] with the server fork's extra Lua (`ZoneHooks::lua_extension`)
     #[allow(clippy::too_many_arguments)]
     pub fn start_with(
+        quest_dirs: Vec<PathBuf>,
+        lua_module_dirs: Vec<PathBuf>,
+        zone: &str,
+        version: u32,
+        valid_spells: Vec<bool>,
+        rules: HashMap<String, String>,
+        zone_ids: (u32, u32, String),
+        ext: Option<eq_quest_lua::LuaExtension>,
+        metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
+    ) -> Quests {
+        let q = Self::unloaded(
+            quest_dirs,
+            lua_module_dirs,
+            zone,
+            version,
+            valid_spells,
+            rules,
+            zone_ids,
+            ext,
+            metrics,
+        );
+        q.reload(false);
+        q
+    }
+
+    /// The script thread with no script loaded yet.
+    #[allow(clippy::too_many_arguments)]
+    fn unloaded(
         quest_dirs: Vec<PathBuf>,
         lua_module_dirs: Vec<PathBuf>,
         zone: &str,
@@ -2625,12 +2668,13 @@ impl Server {
         )
     }
 
-    /// Quest engine for the zone that is booting (Zone::Init -> parse->ReloadQuests).
-    pub fn quests_start(&mut self) {
+    /// Quest engine for the zone (Zone::Init -> parse->ReloadQuests). `loaded` is `is_zone_loaded`. What the
+    /// init scripts ask that needs the database is left for `quest_flush`.
+    pub fn quests_start(&mut self, loaded: bool) {
         let Some(z) = self.zone.as_ref() else { return };
         let (q, m) = self.quest_paths();
         let spells = self.spells.valid();
-        let quests = Quests::start_with(
+        let quests = Quests::unloaded(
             q,
             m,
             &z.short_name,
@@ -2653,11 +2697,32 @@ impl Server {
         });
         quests.set_watch(self.cfg.quest_watch);
         quests.set_own_event_names(self.hooks.lua_own_event_names());
-        // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
-        quests.set_mods_dir(Some(self.cfg.dir.join("mods")));
-        std::sync::Arc::make_mut(&mut self.rules.formula).mods =
-            eq_formulas::mods::Mods(Some(quests.mod_bridge()));
+        if !loaded {
+            quests.set_loaded(false);
+        }
+        let bridge = quests.mod_bridge();
         self.quests = Some(quests);
+        self.quests_load(false);
+        // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
+        if let Some(q) = &self.quests {
+            q.set_mods_dir(Some(self.cfg.dir.join("mods")));
+        }
+        std::sync::Arc::make_mut(&mut self.rules.formula).mods =
+            eq_formulas::mods::Mods(Some(bridge));
+    }
+
+    /// `parse->ReloadQuests(reset_timers)`: the init scripts, and the encounters they load, act on this zone while
+    /// they run. What needs the database is left for `quest_flush`. Returns the load errors.
+    pub fn quests_load(&mut self, reset_timers: bool) -> Vec<String> {
+        let Some(q) = self.quests.take() else {
+            return vec![];
+        };
+        let (errors, actions) = q.load(Some(self), reset_timers);
+        if self.quests.is_none() {
+            self.quests = Some(q);
+        }
+        self.quest_apply(actions);
+        errors
     }
 
     pub(crate) fn quests_set_loaded(&self, loaded: bool) {
@@ -2669,10 +2734,7 @@ impl Server {
     /// Hot reload (`#reload quests`): the engine thread keeps running, so quest timers and pending
     /// work survive; the scripts and the Lua state start fresh. Returns the load errors.
     pub fn quests_reload(&mut self) -> Vec<String> {
-        self.quests
-            .as_ref()
-            .map(|q| q.reload(false))
-            .unwrap_or_default()
+        self.quests_load(false)
     }
 
     /// Hot reload of one quest script file. Returns the load errors.
@@ -3644,6 +3706,14 @@ impl Server {
             self.flush_client_events(id);
             self.client_save_character_data(id).await;
         }
+    }
+
+    /// `quest_flush` on the heap, for a caller deep in the zone boot or a command: `Box::pin` builds the future
+    /// on the stack of the function it is written in, so here that frame is gone before the flush runs.
+    pub(crate) fn quest_flush_boxed(
+        &mut self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(self.quest_flush())
     }
 
     /// The scripts' item summons (Client::SummonItem): need the database, so they run here.

@@ -633,15 +633,19 @@ impl Server {
     /// Reload one dynamic zone from the database into the cache and refresh the windows of everybody
     /// in this zone it concerns (its old and new members).
     pub async fn dz_reload(&mut self, dz_id: u32) {
-        self.dz_reload_with(dz_id, None).await;
+        self.dz_reload_with(dz_id, None, false).await;
     }
 
-    async fn dz_reload_with(&mut self, dz_id: u32, member: Option<(u32, u8)>) {
+    /// `keep_members`: the cached members stay, whatever the rows say by now.
+    async fn dz_reload_with(&mut self, dz_id: u32, member: Option<(u32, u8)>, keep_members: bool) {
         // a failed read keeps the cached dynamic zone: dropping it would take the expedition away from every member here
         // until the next message about it
-        let Some(loaded) = self.db.dz_load_checked(dz_id).await else {
+        let Some(mut loaded) = self.db.dz_load_checked(dz_id).await else {
             return;
         };
+        if keep_members && let (Some(new), Some(old)) = (&mut loaded, self.dzs.get(&dz_id)) {
+            new.members.clone_from(&old.members);
+        }
         self.dz_apply_with(dz_id, loaded, member);
     }
 
@@ -2188,10 +2192,12 @@ impl Server {
                 if sz == zone && si == inst {
                     return;
                 }
-                // HandleLockoutUpdate asks the cached m_members who is a member: they may all be removed by now,
-                // and they have the change already
+                // HandleLockoutUpdate asks the cached dz who is a member; the dz may be gone from the database by now
                 let cached = self.dzs.get(&dz_id).cloned();
-                self.dz_reload_with(dz_id, announced_member(op, d)).await;
+                // only a member message changes the members (C++ m_members): the rows can be ahead of the messages
+                let keep = !matches!(op, OP_DZ_ADD_REMOVE_MEMBER | OP_DZ_REMOVE_ALL_MEMBERS);
+                self.dz_reload_with(dz_id, announced_member(op, d), keep)
+                    .await;
                 if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
                     if let Some(dz) = cached.or_else(|| self.dzs.get(&dz_id).cloned())
                         && let Some((l, seconds)) = announced_lockout(&dz, d)

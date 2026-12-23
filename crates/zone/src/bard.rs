@@ -1014,8 +1014,9 @@ mod tests {
     }
 
     /// Only a song (or an item click) stops the pulsing song when its cast begins (spells.cpp:232); a gem cast of
-    /// any other spell leaves it. Interrupting that cast ends the song and sends nothing (InterruptSpell without
-    /// a spell id takes the song's, spells.cpp:1264). Before, the song stopped as soon as the cast began.
+    /// any other spell leaves it. Interrupting that cast ends the song and interrupts the cast (InterruptSpell
+    /// without a spell id takes the cast's, spells.cpp:1233-1238). Before, nothing was sent and the spell bar
+    /// stayed locked.
     #[tokio::test]
     async fn a_cast_that_is_no_song_leaves_the_song_until_it_is_interrupted() {
         let (mut s, id) = bard_fixture();
@@ -1041,10 +1042,38 @@ mod tests {
         s.interrupt_active_spell(id);
         let c = &s.entity.clients[&id];
         assert!(c.casting.active.is_none() && c.casting.song.is_none());
+        let interrupt = c
+            .outbox
+            .iter()
+            .find(|p| p.0 == eq_rof2::ops::OP_InterruptCast)
+            .expect("the cast is interrupted");
+        assert_eq!(interrupt.1[4..8], 439u32.to_le_bytes(), "INTERRUPT_SPELL");
         assert!(
-            c.outbox
-                .iter()
-                .all(|p| p.0 != eq_rof2::ops::OP_InterruptCast)
+            c.outbox.iter().any(|p| p.0 == eq_rof2::ops::OP_ManaChange),
+            "the spell bar is freed"
+        );
+    }
+
+    /// A fizzle is no interrupt: only a song that fails ends the pulsing song (spells.cpp:232). Before, any
+    /// fizzle ended it.
+    #[tokio::test]
+    async fn only_a_fizzled_song_ends_the_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        let mut other = heal_song(802, 1);
+        other.extra.ints.is_discipline = 1;
+        s.spells.insert_for_test(song.clone());
+        s.spells.insert_for_test(other);
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.send_cast_fizzle(id, 802, 0, 173);
+        assert!(
+            s.entity.clients[&id].casting.song.is_some(),
+            "still singing"
+        );
+        s.send_cast_fizzle(id, 801, 0, MISS_NOTE);
+        assert!(
+            s.entity.clients[&id].casting.song.is_none(),
+            "a missed note"
         );
     }
 

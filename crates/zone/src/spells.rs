@@ -1989,7 +1989,7 @@ impl Server {
                         "Your GM flag allows you to finish casting even though you're missing a required instrument.",
                     );
                 } else {
-                    self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
+                    self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
                     return false;
                 }
             }
@@ -2026,7 +2026,7 @@ impl Server {
                 );
             }
             if !gm {
-                self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
+                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
                 return false;
             }
             c.message(
@@ -2139,7 +2139,7 @@ impl Server {
                             > f64::from(chance)
                     })));
         if interrupted {
-            self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
+            self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
         }
         // CastedSpellFinished (spells.cpp:1478): a gem song starts here: its pulses, and its skill ups
@@ -2199,7 +2199,7 @@ impl Server {
                         ),
                     );
                 }
-                self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
+                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
                 return false;
             }
         }
@@ -2812,7 +2812,7 @@ impl Server {
     /// The fizzle of `Mob::CastSpell` (zone/spells.cpp:321-352): the fizzle line to the caster, the "fizzles" line to
     /// those near (`FilteredMessageCloseString`, spell filter), then `StopCasting` frees the spell bar with an
     /// `OP_ManaChange`. Unlike `InterruptSpell` it sends no `OP_InterruptCast`.
-    fn send_cast_fizzle(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+    pub(crate) fn send_cast_fizzle(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -2847,24 +2847,6 @@ impl Server {
 
     pub(crate) fn interrupt_active_spell(&mut self, id: u16) {
         self.interrupt_active_spell_msg(id, INTERRUPTED);
-    }
-
-    /// `Mob::InterruptSpell()` without a spell id, of a cast that is no song: with a song pulsing it takes the
-    /// song's id, ends the song and returns before anything is sent (spells.cpp:1264, :1291)
-    fn interrupt_cast(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
-        let song_cast = self
-            .spells
-            .get(spell_id)
-            .is_some_and(|s| crate::bard::is_bard_song(s));
-        let silent = !song_cast
-            && self
-                .entity
-                .clients
-                .get_mut(&id)
-                .is_some_and(|c| c.casting.song.take().is_some());
-        if !silent {
-            self.send_cast_interrupt(id, spell_id, slot, message);
-        }
     }
 
     /// `Mob::InterruptSpell(spellid)` of a script: the cast stops whatever it is; a valid `spell` names the
@@ -2929,7 +2911,7 @@ impl Server {
             .get_mut(&id)
             .and_then(|c| c.casting.active.take())
         {
-            self.interrupt_cast(id, cast.spell.id, cast.slot, message);
+            self.send_cast_interrupt(id, cast.spell.id, cast.slot, message);
             if cast.aa_rank != 0 {
                 self.aa_cast_failed(id, cast.aa_rank);
             }

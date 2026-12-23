@@ -51,11 +51,12 @@ pub struct DzLoc {
     pub heading: f32,
 }
 
-/// One statement of lockout rows. It holds the values themselves, so making it again adds nothing twice.
+/// One statement of lockout rows, kept whole for the log when it fails
 #[derive(Debug)]
 enum LockoutWrite {
     Expedition(u32, Vec<DzLockout>),
     Characters(Vec<u32>, DzLockout),
+    Duration(Vec<u32>, DzLockout, i32),
 }
 
 /// DzLockout: an event (or the replay timer) of an expedition that is locked until `expire_time`
@@ -710,11 +711,12 @@ impl Db {
             .collect()
     }
 
-    /// Makes one lockout write; false: the database did not take it.
-    async fn dz_lockout_write(&self, w: &LockoutWrite) -> bool {
+    /// One attempt, as in C++, and nothing queued: run late, a write could shorten a lockout added since or
+    /// bring back one removed.
+    async fn dz_write_lockouts(&self, w: LockoutWrite) {
         let r: R<()> = async {
             let c = &mut self.conn().await?;
-            match w {
+            match &w {
                 LockoutWrite::Expedition(dz_id, lockouts) => {
                     let entries: Vec<_> = lockouts.iter().map(entry).collect();
                     let repo = self.repo::<DynamicZoneLockouts>();
@@ -725,24 +727,19 @@ impl Db {
                     repo.insert_lockout_for_characters(c, ids, &char_entry(l))
                         .await?
                 }
+                LockoutWrite::Duration(ids, l, seconds) => {
+                    let repo = self.repo::<CharacterExpeditionLockouts>();
+                    repo.add_lockout_duration(c, ids, &char_entry(l), *seconds)
+                        .await?
+                }
             };
             Ok(())
         }
         .await;
-        let done = r.is_ok();
-        ok(r, "DzWriteLockout");
-        done
-    }
-
-    /// A lockout write is tried again at once and not queued: run late, it could shorten a lockout added
-    /// since or bring back one removed.
-    async fn dz_write_lockouts(&self, w: LockoutWrite) {
-        for _ in 0..3 {
-            if self.dz_lockout_write(&w).await {
-                return;
-            }
+        if r.is_err() {
+            log!(Error, "Lockout write given up: {w:?}");
         }
-        log!(Error, "Lockout write given up: {w:?}");
+        ok(r, "DzWriteLockout");
     }
 
     /// DynamicZone::SaveLockouts: the expedition's own rows
@@ -757,66 +754,21 @@ impl Db {
             .await;
     }
 
-    /// Add `seconds` to a lockout (DynamicZone::HandleLockoutDuration, insert_db). The new values are read
-    /// first and written as they are: an addition made again after a lost reply would add twice.
-    // shortcut: read then write, so another zone's change of the same row in between is overwritten; one
-    // transaction would fix it
+    /// Add `seconds` to a lockout (DynamicZone::HandleLockoutDuration, insert_db)
     pub async fn dz_add_character_lockout_duration(
         &self,
         char_ids: &[u32],
         l: &DzLockout,
         seconds: i32,
     ) {
-        if char_ids.is_empty() {
-            return;
-        }
-        let ids: Vec<String> = char_ids.iter().map(u32::to_string).collect();
-        let sql = format!(
-            "SELECT character_id, UNIX_TIMESTAMP(expire_time), duration FROM {} WHERE character_id IN ({}) AND expedition_name = '{}' AND event_name = '{}'",
-            self.t("character_expedition_lockouts"),
-            ids.join(","),
-            eq_db_repos::escape(&l.expedition),
-            eq_db_repos::escape(&l.event)
-        );
-        let mut rows: Option<Vec<(u32, i64, u32)>> = None;
-        for _ in 0..3 {
-            let r: R<_> = async { self.conn().await?.query(&sql).await }.await;
-            rows = ok(r.map(Some), "DzAddLockoutDuration");
-            if rows.is_some() {
-                break;
-            }
-        }
-        let Some(rows) = rows else {
-            log!(
-                Error,
-                "Lockout duration of {seconds}s given up for characters {char_ids:?}: {l:?}"
-            );
-            return;
-        };
-        for &id in char_ids {
-            let new = match rows.iter().find(|r| r.0 == id) {
-                Some(&(_, expire_time, duration)) => DzLockout {
-                    expire_time: expire_time + i64::from(seconds),
-                    duration: (i64::from(duration) + i64::from(seconds)).max(0) as u32,
-                    ..l.clone()
-                },
-                None => l.clone(),
-            };
-            self.dz_write_lockouts(LockoutWrite::Characters(vec![id], new))
-                .await;
-        }
+        let w = LockoutWrite::Duration(char_ids.to_vec(), l.clone(), seconds);
+        self.dz_write_lockouts(w).await;
     }
 
-    /// A lockout delete is tried again at once and not queued: run late, it could take a lockout added
-    /// since.
+    /// One attempt, like the writes
     async fn dz_delete_lockouts(&self, sql: String, what: &str) {
-        for _ in 0..3 {
-            let r: R<()> = async { self.conn().await?.query_drop(&sql).await }.await;
-            if r.is_ok() {
-                return;
-            }
-            ok(r, what);
-        }
+        let r: R<()> = async { self.conn().await?.query_drop(&sql).await }.await;
+        ok(r, what);
     }
 
     pub async fn dz_remove_character_lockout(&self, char_id: u32, expedition: &str, event: &str) {

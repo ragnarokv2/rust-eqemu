@@ -45,7 +45,7 @@ pub struct ZoneSpawns {
     pub grid_entries: Vec<GridEntries>,
     pub initgrids_timer: Timer,
     pub spawn2_timer: Timer,
-    /// The types `unique_spawn` made while the scripts loaded at this boot; taken by `load_zone_state`
+    /// The types `unique_spawn` made at this boot, until the saved state is read (`load_zone_state`)
     pub boot_unique: Option<Vec<u32>>,
     pub random: Box<dyn ZoneRandom>,
     /// Zone::m_loottables and friends
@@ -287,8 +287,9 @@ impl Server {
             self.boot_zone_variables().await;
         }
         // Zone::Init runs before `is_zone_loaded`: the scripts' load and the first spawns
+        let saving = self.rules.b("Zone:StateSavingOnShutdown");
         if let Some(z) = self.zone.as_mut() {
-            z.spawns.boot_unique = Some(Vec::new());
+            z.spawns.boot_unique = saving.then(Vec::new);
         }
         self.quests_start(false);
         self.quest_flush_boxed().await;
@@ -669,9 +670,13 @@ impl Server {
         log!(Info, "Loaded [{}] respawn timer(s)", times.len());
         // NPC::SpawnZoneController
         self.spawn_zone_controller();
-        if self.rules.b("Zone:StateSavingOnShutdown")
-            && self.load_zone_state(&spawn_times, &disabled).await
-        {
+        let restored = self.rules.b("Zone:StateSavingOnShutdown")
+            && self.load_zone_state(&spawn_times, &disabled).await;
+        // the list is this boot's only
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.boot_unique = None;
+        }
+        if restored {
             log!(
                 Info,
                 "Loaded zone state for zone [{short}] instance_id [{inst}]"

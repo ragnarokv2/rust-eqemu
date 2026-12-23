@@ -700,7 +700,8 @@ async fn a_kept_zone_state_is_not_restored_once_it_can_be_read_again() {
 }
 
 /// What script_init.lua spawns is there before the saved state is read (zone.cpp:1181, :1192). A saved
-/// `unique_spawn` boss is not restored on top of the new one; a plain `spawn2` adds up, as in the C++.
+/// `unique_spawn` NPC is not restored on top of the new one, from script_init or from the zone controller during the
+/// boot spawns; the other saved ones of its type are, and a plain `spawn2` adds up, as in the C++.
 #[tokio::test]
 async fn a_unique_spawn_in_script_init_is_one_copy_after_a_restart() {
     if db_pool().await.is_none() {
@@ -710,33 +711,48 @@ async fn a_unique_spawn_in_script_init_is_one_copy_after_a_restart() {
         let mut c = db.conn().await.unwrap();
         let types: Vec<u32> = c
             .query(format!(
-                "SELECT id FROM {PREFIX_Z}npc_types WHERE id >= 100 AND id <> 500 ORDER BY id LIMIT 2"
+                "SELECT id FROM {PREFIX_Z}npc_types WHERE id >= 100 AND id <> 500 ORDER BY id LIMIT 3"
             ))
             .await
             .unwrap();
         drop(c);
-        let (boss, add) = (types[0], types[1]);
-        let dir = crate::quest_events_raised::write_files(&[(
-            "quests/qeytoqrg/script_init.lua",
-            &format!(
-                "eq.unique_spawn({boss}, 0, 0, 0, 0, 0, 0) eq.spawn2({add}, 0, 0, 10, 0, 0, 0)"
+        let (boss, add, ctl) = (types[0], types[1], types[2]);
+        let dir = crate::quest_events_raised::write_files(&[
+            (
+                "quests/qeytoqrg/script_init.lua",
+                &format!(
+                    "eq.unique_spawn({boss}, 0, 0, 0, 0, 0, 0) eq.spawn2({add}, 0, 0, 10, 0, 0, 0)"
+                ),
             ),
-        )]);
+            (
+                "quests/qeytoqrg/zone_controller.lua",
+                &format!("function event_spawn(e) eq.unique_spawn({ctl}, 0, 0, 20, 0, 0, 0) end"),
+            ),
+        ]);
         // the NPCs of no spawn point
         let made = |s: &Server, npc_type| {
             let npcs = s.entity.npcs.values();
             npcs.filter(|n| n.spawn2_id == 0 && n.npc_type.npc_id == npc_type)
                 .count()
         };
-        for (boot, adds) in [(1, 1), (2, 2), (3, 3)] {
+        for (boot, bosses, adds) in [(1, 1, 1), (2, 3, 2), (3, 3, 3)] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let (mut s, _rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
             s.cfg.dir = dir.clone();
             s.cfg.quest_dir = "quests".into();
             assert!(s.startup().await);
             s.rules.set("Zone:StateSavingOnShutdown", "true");
+            s.rules.set("Zone:UseZoneController", "true");
             assert!(s.zone_bootup(ZONE.0, 0, false).await);
-            assert_eq!((made(&s, boss), made(&s, add)), (1, adds), "boot {boot}");
+            s.quest_flush().await;
+            let found = (made(&s, boss), made(&s, add), made(&s, ctl));
+            assert_eq!(found, (bosses, adds, 1), "boot {boot}");
+            // two more of the unique one's type, without a unique_spawn
+            if boot == 1 {
+                for x in [30.0, 40.0] {
+                    s.quest_spawn_npc(boss, [x, 0.0, 0.0, 0.0]).await.unwrap();
+                }
+            }
             s.zone_shutdown(false).await;
         }
         let _ = std::fs::remove_dir_all(&dir);

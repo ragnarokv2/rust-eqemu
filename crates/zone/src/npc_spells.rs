@@ -1428,29 +1428,18 @@ impl Server {
             {
                 self.npc_mana_regen(id);
             }
-            // a stunned NPC loses its cast
-            let (done, stunned) = {
-                // a cast that ended earlier in this pass may have killed this NPC: it is out of the list
-                // at once (its corpse has the id)
+            // a stun or a mez breaks a cast when it lands (`Mob::Stun`, `Mob::Mesmerize`), not here: a stunned
+            // NPC's uninterruptible or persistent cast runs on (`NPC::Process` calls `SpellProcess` before the stun)
+            let done = {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     continue;
                 };
-                let stunned = n.combat.stun.active() || n.buffs.mezzed;
-                let casting = n.mob.casting.active.as_mut();
-                (
-                    casting.as_ref().is_some()
-                        && n.mob
-                            .casting
-                            .active
-                            .as_mut()
-                            .is_some_and(|c| c.timer.check()),
-                    stunned && n.mob.casting.is_casting(),
-                )
+                n.mob
+                    .casting
+                    .active
+                    .as_mut()
+                    .is_some_and(|c| c.timer.check())
             };
-            if stunned {
-                self.npc_cast_finished(id, false);
-                continue;
-            }
             if done {
                 // boxed here, where a cast ends: the pass itself stays a small future
                 Box::pin(self.npc_finish_cast(id)).await;
@@ -3663,6 +3652,21 @@ mod tests {
         // the autocast timer restarts at the failed-cast delay
         let ai = s.entity.npcs[&nid].spell_ai.as_ref().unwrap();
         assert!(ai.autocast.enabled());
+    }
+
+    /// `Mob::Stun` breaks only an interruptible spell (spells.cpp:5769-5783), and no later pass looks at the stun again
+    #[tokio::test]
+    async fn an_uninterruptible_npc_cast_goes_on_through_a_stun() {
+        let (mut s, _client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let mut entry = (**s.spells.get(900).unwrap()).clone();
+        entry.uninterruptible = true;
+        s.spells.insert_for_test(entry);
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        s.stun_mob(nid, 60_000);
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
     }
 
     /// `CastSpell` zeroes a cast of the same spell before it returns for a caster that is casting (spells.cpp:153): a script's

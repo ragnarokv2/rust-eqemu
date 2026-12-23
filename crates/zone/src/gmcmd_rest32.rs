@@ -330,6 +330,8 @@ impl Server {
             32 | 33 => {
                 let mut out = self.quests_reload();
                 self.quest_flush_boxed().await;
+                // entity_list.ClearAreas, after the reload there (worldserver.cpp:4671)
+                self.quest_prox.areas.clear();
                 self.zone_repop(kind == 33).await;
                 out.push("Zone repopped".into());
                 out

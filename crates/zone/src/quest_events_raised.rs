@@ -742,7 +742,7 @@ async fn init_scripts_spawn_at_boot() {
 }
 
 /// `#reload quests` runs script_init again (lua_parser.cpp:1062): `spawn2` makes a second NPC and `unique_spawn` does
-/// not, as in the C++.
+/// not, as in the C++, and the areas of before are gone (worldserver.cpp:4643).
 #[tokio::test(flavor = "current_thread")]
 async fn a_reload_spawns_what_the_cpp_spawns() {
     let (mut s, dir) = boot(&[(
@@ -751,9 +751,10 @@ async fn a_reload_spawns_what_the_cpp_spawns() {
     )])
     .await;
     assert_eq!((of_type(&s, 100).len(), of_type(&s, 101).len()), (1, 1));
-    assert!(s.quests_reload().is_empty());
-    s.quest_flush().await;
+    s.quest_add_area(99, 0, [0.0; 6]);
+    s.server_reload(crate::hot_reload::kind::QUESTS, None).await;
     assert_eq!((of_type(&s, 100).len(), of_type(&s, 101).len()), (2, 1));
+    assert!(s.quest_prox.areas.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

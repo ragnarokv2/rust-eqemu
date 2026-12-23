@@ -35,9 +35,10 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, fleeing: bool, enraged
     .fold(0, |acc, (_, bit)| acc | bit)
 }
 
-/// An NPC `eq.spawn2` has promised and the zone has not made yet, as scripts see it.
-// shortcut: only its type is known until it is made (name, position, hit points read as empty); keep the npc_types
-// row and the spawn position with the reservation if a script needs them
+/// An NPC `eq.spawn2` has promised and the zone has not made yet, as scripts see it before they know more
+/// (`ThreadHost::spawn_slot` adds its name, level and hit points, `push` its position).
+// shortcut: the name is the npc type's, without the number the zone adds, and the stats are the row's before the
+// level roll and the loot; make the NPC at once if a script needs those
 pub(crate) fn pending_npc_info(npc_type: u32) -> EntInfo {
     EntInfo {
         kind: Some(EntKind::Npc),
@@ -646,8 +647,13 @@ impl Server {
         for (&id, c) in &self.entity.corpses {
             snap.insert(u32::from(id), self.corpse_info(c));
         }
+        let known = self.entity.reserved_info.lock().ok();
         for (id, npc_type) in self.entity.pending_npcs() {
-            snap.insert(u32::from(id), pending_npc_info(npc_type));
+            let info = known.as_ref().and_then(|k| k.get(&id).cloned());
+            snap.insert(
+                u32::from(id),
+                info.unwrap_or_else(|| pending_npc_info(npc_type)),
+            );
         }
         snap
     }

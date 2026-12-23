@@ -538,6 +538,12 @@ impl ThreadHost {
             _ => None,
         };
         let changes_tasks = a.task_client().map(|id| (id, a.clone()));
+        if let Action::Do(HostAction::Spawn {
+            id: Some(id), pos, ..
+        }) = &a
+        {
+            self.place_pending(*id, *pos);
+        }
         self.actions.borrow_mut().push(a);
         if let Some(id) = changed {
             self.reread(id);
@@ -545,6 +551,20 @@ impl ThreadHost {
         if let Some((id, a)) = changes_tasks {
             self.predict_tasks(id, a);
         }
+    }
+
+    /// Where a promised NPC will stand: the lists of this event and of the ones after it show it there.
+    fn place_pending(&self, id: u32, pos: [f32; 4]) {
+        let Some(mut info) = self.cur.borrow().get(&id).map(|e| (**e).clone()) else {
+            return;
+        };
+        (info.pos, info.spawn_point) = (pos, pos);
+        self.cur.borrow_mut().insert(id, Rc::new(info.clone()));
+        self.ask(move |s| {
+            if let Ok(mut k) = s.entity.reserved_info.lock() {
+                k.insert(id as u16, info);
+            }
+        });
     }
 
     /// Reads an entity again that the event's snapshot already holds.
@@ -666,27 +686,31 @@ impl ThreadHost {
 }
 
 impl ThreadHost {
-    /// True when the database answers that there is no such NPC type (a type the zone has loaded is
-    /// not looked up again); false when it cannot be asked.
-    fn npc_type_missing(&self, npc_type: u32) -> bool {
-        let Some((false, table)) = self.ask(move |s| {
-            let loaded = s
+    /// The name, level and hit points of an NPC type (of the zone's table, else the database). `Some(None)`: the
+    /// database answers that there is no such type; `None`: it cannot be asked.
+    #[allow(clippy::type_complexity)]
+    fn npc_type_basics(&self, npc_type: u32) -> Option<Option<(String, i32, i64)>> {
+        let (loaded, table) = self.ask(move |s| {
+            let t = s
                 .zone
                 .as_ref()
-                .is_some_and(|z| z.spawns.npctable.contains_key(&npc_type));
-            (loaded, s.db.t("npc_types"))
-        }) else {
-            return false;
-        };
+                .and_then(|z| z.spawns.npctable.get(&npc_type));
+            (
+                t.map(|t| (t.name.clone(), i32::from(t.level), t.max_hp)),
+                s.db.t("npc_types"),
+            )
+        })?;
+        if loaded.is_some() {
+            return Some(loaded);
+        }
         self.instances
             .write(async |db| {
                 use mysql_async::prelude::Queryable;
-                let sql = format!("SELECT id FROM {table} WHERE id = {npc_type}");
+                let sql = format!("SELECT name, level, hp FROM {table} WHERE id = {npc_type}");
                 let mut c = db.conn().await.ok()?;
-                c.query_first::<u32, _>(sql).await.ok()
+                c.query_first::<(String, i32, i64), _>(sql).await.ok()
             })
             .flatten()
-            .is_some_and(|row| row.is_none())
     }
 }
 
@@ -833,15 +857,20 @@ impl QuestHost for ThreadHost {
     }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
         // QuestManager::spawn2 / unique_spawn: nil for a type without a npc_types row
-        if self.npc_type_missing(npc_type) {
-            return None;
-        }
+        let basics = match self.npc_type_basics(npc_type) {
+            Some(None) => return None,
+            b => b.flatten(),
+        };
         let slot = self
             .ask(move |s| s.entity.reserve_spawn(npc_type, unique))
             .flatten();
         // EntityList::AddNPC is inside the call: the lists this event has read get it too
         if let Some(eq_quest_lua::SpawnSlot::Reserved(id)) = slot {
-            let info = crate::quest_api::pending_npc_info(npc_type);
+            let mut info = crate::quest_api::pending_npc_info(npc_type);
+            if let Some((name, level, hp)) = basics {
+                info.type_name.clone_from(&name);
+                (info.name, info.level, info.hp, info.max_hp) = (name, level, hp, hp);
+            }
             self.cur.borrow_mut().insert(id, Rc::new(info));
         }
         slot

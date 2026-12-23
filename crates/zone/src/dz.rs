@@ -152,13 +152,15 @@ pub(crate) async fn dz_write(
             members_only,
         } => {
             let fresh = lockout.as_ref()?;
-            db.dz_add_character_lockout_duration(&ids, fresh, (*seconds as f32 * mult) as i32)
+            // DynamicZoneLockout::AddLockoutTime scales by the multiplier, for every row
+            let seconds = (*seconds as f32 * mult) as i32;
+            db.dz_add_character_lockout_duration(&ids, fresh, seconds)
                 .await;
             if !members_only {
                 let l = match dz.lockouts.iter().find(|l| l.event == *event) {
                     Some(old) => DzLockout {
-                        expire_time: old.expire_time + i64::from(*seconds),
-                        duration: (i64::from(old.duration) + i64::from(*seconds)).max(0) as u32,
+                        expire_time: old.expire_time + i64::from(seconds),
+                        duration: (i64::from(old.duration) + i64::from(seconds)).max(0) as u32,
                         ..old.clone()
                     },
                     None => fresh.clone(),

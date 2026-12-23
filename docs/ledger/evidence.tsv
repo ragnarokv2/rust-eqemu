@@ -2848,7 +2848,6 @@ functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutPacket	pres
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutDurationPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
 functions	common/dynamic_zone_lockout.cpp DzLockout::DzLockout	present	crates/zone/src/dz_db.rs	pub struct DzLockout {
 functions	common/dynamic_zone_lockout.cpp DzLockout::AddLockoutTime	present	crates/zone/src/dz_db.rs	pub async fn dz_add_character_lockout_duration(
 functions	common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	fn is_caster_class(c: u8) -> bool {

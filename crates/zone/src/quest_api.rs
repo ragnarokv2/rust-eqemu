@@ -667,11 +667,15 @@ impl Server {
         a: super::quest::Action,
         touched: &[u32],
     ) -> Option<Snapshot> {
-        // an NPC still being made: what is done to it waits behind its spawn
+        // an NPC still being made: what is done to it, or with it, waits behind its spawn
+        let other = match &a {
+            super::quest::Action::Do(HostAction::MobOp { op, .. }) => mob_op_names(op),
+            _ => None,
+        };
         let pending = self.entity.pending_npcs();
         if pending
             .iter()
-            .any(|&(id, _)| touched.contains(&u32::from(id)))
+            .any(|&(id, _)| touched.contains(&u32::from(id)) || other == Some(u32::from(id)))
         {
             return None;
         }
@@ -3831,6 +3835,32 @@ pub(crate) fn acts_on(a: &HostAction, who: u32) -> bool {
         | H::NpcFactionHits { client, .. }
         | H::Faction { client, .. } => *client == who,
         _ => false,
+    }
+}
+
+/// The other mob a mob operation names (a `Set`'s number may be an entity id).
+fn mob_op_names(op: &eq_quest_lua::MobOp) -> Option<u32> {
+    use eq_quest_lua::MobOp as M;
+    match *op {
+        M::SetTarget(m)
+        | M::CopyHateList(m)
+        | M::SetFollowId(m)
+        | M::SetHate { target: m, .. }
+        | M::Follow { target: m, .. }
+        | M::HealDamage { caster: m, .. }
+        | M::TranslocateConfirm { caster: m, .. }
+        | M::CloneAppearance { other: m, .. }
+        | M::FilteredMessage { sender: m, .. } => Some(m),
+        M::FaceTarget(m) => m,
+        M::Set {
+            key: "SetPet" | "SetDuelTarget" | "SetHorseId",
+            args,
+        } => Some(args[0] as u32),
+        M::Set {
+            key: "CheckIncreaseSkill",
+            args,
+        } => Some(args[1] as u32),
+        _ => None,
     }
 }
 

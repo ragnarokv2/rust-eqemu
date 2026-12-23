@@ -1396,6 +1396,26 @@ end"#,
     assert!(at[0].is_some() && at.is_sorted(), "{at:?} {text}");
 }
 
+/// A call that names a promised NPC as its other mob waits for the spawn: a second signal of the tick turns to the NPC
+/// the first one spawned. Before, FaceTarget ran while the NPC was not there yet and did nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_call_naming_a_spawned_npc_waits_for_its_spawn() {
+    let (mut s, _, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local made = eq.get_entity_list():GetMobByNpcTypeID(300)
+  if made.valid then
+    e.self:FaceTarget(made)
+  else
+    eq.spawn2(300, 0, 0, 100, -70, 0, 0)
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    assert!(!s.entity.npcs[&nid].mv.commands.is_empty(), "it turns");
+}
+
 /// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
 /// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
 /// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`

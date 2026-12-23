@@ -437,7 +437,14 @@ impl Server {
             },
             slot_items: {
                 let mut v = vec![];
+                // GetItem(slotCursor) is the queue's front: the items behind it have no slot
+                let mut cursor_seen = false;
                 for (slot, inst) in c.items.inv.top_items() {
+                    if slot == crate::inventory_profile::invslot::slotCursor
+                        && std::mem::replace(&mut cursor_seen, true)
+                    {
+                        continue;
+                    }
                     v.push((slot, inst.id(), inst.augment_ids()));
                     for (idx, sub) in &inst.contents {
                         let s =

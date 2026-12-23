@@ -1689,6 +1689,28 @@ end",
         assert!(!t.contains("not recognized"), "{t}");
     }
 
+    /// GetItem(slotCursor) is the queue's front; the items behind it have no slot a script can ask for.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_script_sees_the_front_of_the_cursor_queue() {
+        let (mut s, cid, _nid, dir) = setup_in("function event_trade(e) end");
+        std::fs::write(
+            dir.join("testzone").join("player_v0.lua"),
+            "function event_say(e)
+  e.self:Message(15, 'cursor ' .. e.self:GetItemIDAt(33))
+  return 1
+end",
+        )
+        .unwrap();
+        let _ = s.server_reload(crate::hot_reload::kind::QUESTS, None).await;
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        for id in [1001, 1002, 1003] {
+            c.items.inv.push_cursor(item(id));
+        }
+        s.command_not_found(cid, b"#front", false).await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("cursor 1001"), "{t}");
+    }
+
     async fn hand(s: &mut Server, cid: u16, nid: u16, slots: &[(i16, u32)]) {
         let mut req = u32::from(nid).to_le_bytes().to_vec();
         req.extend(u32::from(cid).to_le_bytes());

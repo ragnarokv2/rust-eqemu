@@ -113,7 +113,8 @@ fn random(lua: &mlua::Lua, e: &Ent, v: Vec<u32>) -> mlua::Result<AnyUserData> {
 }
 
 /// `HateList::GetClosestEntOnHateList` (hate_list.cpp:153-205): the nearest of the entries in x and y (a tie goes to
-/// the later one); under divine aura, or with nobody left, the most hated of the whole list, of whatever kind.
+/// the later one), its squared distance no more than `close_distance` 99999.9; with the nearest under divine aura,
+/// or nobody that near, the most hated of the whole list, of whatever kind.
 fn closest(lua: &mlua::Lua, e: &Ent, v: Vec<u32>, skip_mezzed: bool) -> mlua::Result<AnyUserData> {
     let Some(me) = info(e) else {
         return picked(lua, e, 0);
@@ -125,7 +126,7 @@ fn closest(lua: &mlua::Lua, e: &Ent, v: Vec<u32>, skip_mezzed: bool) -> mlua::Re
             continue;
         }
         let d = (i.pos[0] - me.pos[0]).powi(2) + (i.pos[1] - me.pos[1]).powi(2);
-        if best.is_none_or(|b| d <= b.1) {
+        if d <= best.map_or(99_999.9, |b| b.1) {
             best = Some((id, d, i.state));
         }
     }

@@ -9803,6 +9803,33 @@ end"#,
     );
 }
 
+/// Nobody within `close_distance` (99999.9, compared with the squared distance, so about 316 units): the closest
+/// picks answer the most hated. Before, the nearest hater was picked however far it was.
+#[test]
+fn hate_closest_beyond_range_is_the_hate_top() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.self:GetHateClosest():GetID() .. "," .. e.self:GetHateClosestNPC():GetID() .. "," .. e.self:GetHateClosestClient():GetID())
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let n = m.get_mut(&7).unwrap();
+        n.hate_list = vec![3, 8];
+        n.hate_entries = vec![(3, 10, 50), (8, 5, 20)];
+        let x = n.pos[0];
+        m.get_mut(&3).unwrap().pos[0] = x + 500.0;
+        m.get_mut(&8).unwrap().pos[0] = x + 400.0;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("3,3,3")),
+        "{:?}",
+        host.calls()
+    );
+}
+
 #[test]
 fn timer_start_pause_resume_and_stop_events_reach_the_owner() {
     let d = Dir::new();

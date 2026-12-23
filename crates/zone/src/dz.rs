@@ -124,6 +124,65 @@ fn dz_op_lockout(dz: &Dz, mult: f32, op: &eq_quest_lua::DzOpKind) -> Option<DzLo
     }
 }
 
+/// The kinds of a lockout change in the message to the other zones (ServerDzLockout_Struct remove, members_only)
+const LOCKOUT_SET: u8 = 1;
+const LOCKOUT_REMOVED: u8 = 2;
+const LOCKOUT_MEMBERS_ONLY: u8 = 3;
+
+/// A change of `dz_write` as that message says it: the kind, the lockout, the seconds of a duration change
+fn dz_lockout_change(
+    op: &eq_quest_lua::DzOpKind,
+    lockout: Option<&DzLockout>,
+) -> Option<(u8, DzLockout, Option<i32>)> {
+    use eq_quest_lua::DzOpKind::*;
+    let kind = |members_only: bool| {
+        if members_only {
+            LOCKOUT_MEMBERS_ONLY
+        } else {
+            LOCKOUT_SET
+        }
+    };
+    Some(match op {
+        AddLockout { .. } => (LOCKOUT_SET, lockout?.clone(), None),
+        AddLockoutDuration {
+            seconds,
+            members_only,
+            ..
+        } => (kind(*members_only), lockout?.clone(), Some(*seconds)),
+        UpdateLockoutDuration { members_only, .. } => (kind(*members_only), lockout?.clone(), None),
+        RemoveLockout(event) => {
+            let l = DzLockout {
+                event: event.clone(),
+                ..Default::default()
+            };
+            (LOCKOUT_REMOVED, l, None)
+        }
+        _ => return None,
+    })
+}
+
+/// DynamicZoneBase::HandleLockoutUpdate / HandleLockoutDuration on the expedition's own lockouts: `longer`
+/// seconds (scaled) on the event's one, which is `l` when there is none; without `longer`, `l` in its place
+fn dz_change_list(list: &mut Vec<DzLockout>, kind: u8, l: &DzLockout, longer: Option<i32>) {
+    if kind == LOCKOUT_MEMBERS_ONLY {
+        return;
+    }
+    if kind == LOCKOUT_REMOVED {
+        list.retain(|x| !x.is_event(&l.event));
+        return;
+    }
+    match (list.iter_mut().find(|x| x.is_event(&l.event)), longer) {
+        (Some(x), Some(seconds)) => {
+            // AddLockoutTime: less than nothing left ends it at its start
+            let duration = (i64::from(x.duration) + i64::from(seconds)).max(0);
+            x.expire_time += duration - i64::from(x.duration);
+            x.duration = duration as u32;
+        }
+        (Some(x), None) => x.clone_from(l),
+        (None, _) => list.push(l.clone()),
+    }
+}
+
 /// The rows of one change (`dz`: as it was before; `zone_id`: see `Server::dz_op_zone`). None: nothing to
 /// write; else the lockout written, if the change has one.
 pub(crate) async fn dz_write(
@@ -157,19 +216,11 @@ pub(crate) async fn dz_write(
             db.dz_add_character_lockout_duration(&ids, fresh, seconds)
                 .await;
             if !members_only {
-                let l = match dz.lockouts.iter().find(|l| l.event == *event) {
-                    Some(old) => {
-                        // AddLockoutTime: less than nothing left ends it at its start
-                        let duration = (i64::from(old.duration) + i64::from(seconds)).max(0);
-                        DzLockout {
-                            expire_time: old.expire_time - i64::from(old.duration) + duration,
-                            duration: duration as u32,
-                            ..old.clone()
-                        }
-                    }
-                    None => fresh.clone(),
-                };
-                db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
+                let mut all = dz.lockouts.clone();
+                dz_change_list(&mut all, LOCKOUT_SET, fresh, Some(seconds));
+                if let Some(l) = all.iter().find(|l| l.is_event(event)) {
+                    db.dz_save_lockouts(dz.id, std::slice::from_ref(l)).await;
+                }
             }
         }
         // DynamicZone::RemoveLockout: the event's lockout of the expedition and of every member ("" is an event
@@ -622,15 +673,19 @@ impl Server {
         self.dz_reload_with(dz_id, None, false).await;
     }
 
-    /// `keep_members`: the cached members stay, whatever the rows say by now.
+    /// `keep_members`: the cached members stay, whatever the rows say by now. The cached lockouts always do
+    /// (C++ m_lockouts: only a lockout change moves them), so a change whose write failed still holds here.
     async fn dz_reload_with(&mut self, dz_id: u32, member: Option<(u32, u8)>, keep_members: bool) {
         // a failed read keeps the cached dynamic zone: dropping it would take the expedition away from every member here
         // until the next message about it
         let Some(mut loaded) = self.db.dz_load_checked(dz_id).await else {
             return;
         };
-        if keep_members && let (Some(new), Some(old)) = (&mut loaded, self.dzs.get(&dz_id)) {
-            new.members.clone_from(&old.members);
+        if let (Some(new), Some(old)) = (&mut loaded, self.dzs.get(&dz_id)) {
+            new.lockouts.clone_from(&old.lockouts);
+            if keep_members {
+                new.members.clone_from(&old.members);
+            }
         }
         self.dz_apply_with(dz_id, loaded, member);
     }
@@ -1079,6 +1134,27 @@ impl Server {
         }
     }
 
+    /// The zone's own lockouts of a dz take a change at once, whether or not the rows took it
+    pub(crate) fn dz_keep_change(
+        &mut self,
+        dz_id: u32,
+        op: &eq_quest_lua::DzOpKind,
+        lockout: Option<&DzLockout>,
+    ) {
+        if let Some((kind, l, longer)) = dz_lockout_change(op, lockout) {
+            self.dz_keep_lockout(dz_id, kind, &l, longer);
+        }
+    }
+
+    /// `longer`: as the script gave it, not yet scaled
+    fn dz_keep_lockout(&mut self, dz_id: u32, kind: u8, l: &DzLockout, longer: Option<i32>) {
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        if let Some(dz) = self.dzs.get_mut(&dz_id) {
+            let longer = longer.map(|s| (s as f32 * mult) as i32);
+            dz_change_list(&mut dz.lockouts, kind, l, longer);
+        }
+    }
+
     pub async fn dz_apply_op(&mut self, dz_id: u32, op: eq_quest_lua::DzOpKind) {
         if let eq_quest_lua::DzOpKind::SetLootEvent { id, kind, event } = op {
             self.dz_set_loot_event(dz_id, id, kind, event);
@@ -1096,12 +1172,13 @@ impl Server {
         };
         let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
         if let Some(l) = dz_write(&self.db, &dz, mult, self.dz_op_zone(&op), &op).await {
+            self.dz_keep_change(dz_id, &op, l.as_ref());
             self.dz_written(&dz, &op, l).await;
         }
     }
 
-    /// The zone's half of a change whose rows are written: the other zones, this zone's copy and the players
-    /// here. `dz` is as it was before the change, `lockout` what `dz_write` wrote.
+    /// The zone's half of a change whose rows are written: the other zones, this zone's copy (its lockouts are
+    /// `dz_keep_change`'s) and the players here. `dz` is as it was before the change, `lockout` what `dz_write` wrote.
     pub(crate) async fn dz_written(
         &mut self,
         dz: &Dz,
@@ -1124,14 +1201,13 @@ impl Server {
             RemoveAllMembers => OP_DZ_REMOVE_ALL_MEMBERS,
             SetDuration(_) | SetLootEvent { .. } => return,
         };
-        let longer = match op {
-            AddLockoutDuration { seconds, .. } => Some(*seconds),
-            _ => None,
-        };
-        // ServerDzLockout_Struct: the other zones need the lockout for those in the instance who are no members
-        match &lockout {
-            Some(l) => {
-                let mut tail = vec![1];
+        let change = dz_lockout_change(op, lockout.as_ref());
+        let longer = change.as_ref().and_then(|c| c.2);
+        // ServerDzLockout_Struct: the other zones change their own lockouts by it, and give it to those in the
+        // instance who are no members
+        match &change {
+            Some((kind, l, _)) => {
+                let mut tail = vec![*kind];
                 tail.extend(longer.unwrap_or(0).to_le_bytes());
                 tail.extend(l.expire_time.to_le_bytes());
                 tail.extend(l.duration.to_le_bytes());
@@ -2186,16 +2262,23 @@ impl Server {
                 }
                 // HandleLockoutUpdate asks the cached dz who is a member; the dz may be gone from the database by now
                 let cached = self.dzs.get(&dz_id).cloned();
+                // one first seen with this message has the change from the rows already
+                let had = cached.is_some();
                 // only a member message changes the members (C++ m_members): the rows can be ahead of the messages
                 let keep = !matches!(op, OP_DZ_ADD_REMOVE_MEMBER | OP_DZ_REMOVE_ALL_MEMBERS);
                 self.dz_reload_with(dz_id, announced_member(op, d), keep)
                     .await;
                 if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
                     if let Some(dz) = cached.or_else(|| self.dzs.get(&dz_id).cloned())
-                        && let Some((l, seconds)) = announced_lockout(&dz, d)
+                        && let Some((kind, l, seconds)) = announced_lockout(&dz, d)
                     {
                         let longer = (op == OP_DZ_LOCKOUT_DURATION).then_some(seconds);
-                        self.dz_lockout_non_members(&dz, &l, longer).await;
+                        if had {
+                            self.dz_keep_lockout(dz_id, kind, &l, longer);
+                        }
+                        if kind != LOCKOUT_REMOVED {
+                            self.dz_lockout_non_members(&dz, &l, longer).await;
+                        }
                     }
                     let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
                     for id in ids {
@@ -2207,10 +2290,13 @@ impl Server {
     }
 }
 
-/// The lockout `dz_written` wrote into the message and the seconds of a duration change (None: a removal). The
-/// event name ends at the first NUL of the padding.
-fn announced_lockout(dz: &Dz, d: &[u8]) -> Option<(DzLockout, i32)> {
-    let b = d.get(15..).filter(|b| b.first() == Some(&1))?;
+/// The change `dz_written` wrote into the message: the kind, the lockout and the seconds of a duration change.
+/// The event name ends at the first NUL of the padding.
+fn announced_lockout(dz: &Dz, d: &[u8]) -> Option<(u8, DzLockout, i32)> {
+    let b = d.get(15..)?;
+    let kind = *b
+        .first()
+        .filter(|k| (LOCKOUT_SET..=LOCKOUT_MEMBERS_ONLY).contains(k))?;
     let l = DzLockout {
         expedition: dz.name.clone(),
         event: String::from_utf8_lossy(&pod::cstr_u8(b.get(17..)?)).into_owned(),
@@ -2218,7 +2304,7 @@ fn announced_lockout(dz: &Dz, d: &[u8]) -> Option<(DzLockout, i32)> {
         duration: u32::from_le_bytes(b.get(13..17)?.try_into().ok()?),
         uuid: dz.uuid.clone(),
     };
-    Some((l, i32::from_le_bytes(b.get(1..5)?.try_into().ok()?)))
+    Some((kind, l, i32::from_le_bytes(b.get(1..5)?.try_into().ok()?)))
 }
 
 /// The member `dz_announce_member` wrote into the message
@@ -3179,12 +3265,12 @@ mod tests {
         let (mut s, _) = expedition_of_client();
         let (zone, inst) = s.dz_zone_ident();
         let m = lockout_message(zone, inst);
-        let (l, seconds) = announced_lockout(&dz(), &m).unwrap();
+        let (kind, l, seconds) = announced_lockout(&dz(), &m).unwrap();
         assert_eq!(
-            (l.event.as_str(), l.expire_time, l.duration, seconds),
-            ("Last", 1234, 600, 0)
+            (kind, l.event.as_str(), l.expire_time, l.duration, seconds),
+            (LOCKOUT_SET, "Last", 1234, 600, 0)
         );
-        // 15 header bytes, then the marker, seconds, expire time and duration
+        // 15 header bytes, then the kind, seconds, expire time and duration
         for len in 0..32 {
             assert!(announced_lockout(&dz(), &m[..len]).is_none(), "{len} bytes");
             s.world_handle_dz_message(OP_DZ_LOCKOUT, &m[..len]).await;

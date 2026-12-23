@@ -291,7 +291,7 @@ async fn run(db: &Db, cfg: &InstanceCfg, c: InstanceCall) -> u32 {
     }
 }
 
-fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
+pub(crate) fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
     let now = crate::instances::unix_now() as i64;
     DzInfo {
         name: d.name.clone(),

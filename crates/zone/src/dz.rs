@@ -158,11 +158,15 @@ pub(crate) async fn dz_write(
                 .await;
             if !members_only {
                 let l = match dz.lockouts.iter().find(|l| l.event == *event) {
-                    Some(old) => DzLockout {
-                        expire_time: old.expire_time + i64::from(seconds),
-                        duration: (i64::from(old.duration) + i64::from(seconds)).max(0) as u32,
-                        ..old.clone()
-                    },
+                    Some(old) => {
+                        // AddLockoutTime: less than nothing left ends it at its start
+                        let duration = (i64::from(old.duration) + i64::from(seconds)).max(0);
+                        DzLockout {
+                            expire_time: old.expire_time - i64::from(old.duration) + duration,
+                            duration: duration as u32,
+                            ..old.clone()
+                        }
+                    }
                     None => fresh.clone(),
                 };
                 db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;

@@ -700,7 +700,7 @@ impl Server {
             return;
         }
         let slot = u16::from_le_bytes([d[4], d[5]]) as i16;
-        let quantity = u32_at(d, 12);
+        let mut quantity = u32_at(d, 12);
         if !self.guild_tribute_master_in_reach(id, u32_at(d, 16)) {
             return;
         }
@@ -720,9 +720,12 @@ impl Server {
             return;
         }
         let (stackable, charges) = (inst.is_stackable(), inst.charges);
-        // one piece of anything that does not stack; a stack gives what it holds, never more
-        let held = if stackable { i64::from(charges) } else { 1 };
-        if quantity == 0 || i64::from(quantity) > held {
+        // one piece of anything that does not stack, however many the packet says; a stack gives what it
+        // holds, never more
+        if !stackable {
+            quantity = 1;
+        } else if quantity == 0 || i64::from(quantity) > i64::from(charges) {
+            self.refuse_guild_tribute_item(id, d);
             return;
         }
         // EQ::ItemInstance::GetItemGuildFavor
@@ -1378,9 +1381,9 @@ mod tests {
         d
     }
 
-    /// A thing that does not stack is given as one; a stack gives what it holds, never more; zero gives
-    /// nothing; a bag or an augmented item cannot be given. Before, an augmented item went with its augments,
-    /// and any quantity (zero too) took a thing that does not stack.
+    /// One piece of a thing that does not stack, however many the packet says; a stack gives what it holds,
+    /// never more; zero gives nothing; a bag or an augmented item cannot be given. Before, an augmented item
+    /// went with its augments, and a refused quantity got no answer.
     #[tokio::test]
     async fn hostile_item_donations_credit_only_what_leaves() {
         let (mut s, id, master, _rx) = world();
@@ -1398,14 +1401,11 @@ mod tests {
             s.cl(id).unwrap().items.inv.put_item(slot, inst);
         };
         let favor = |s: &Server| s.guilds.get_guild(5).unwrap().tribute.favor;
-        // a sword, a hundred million of them, and none of it: refused, the sword stays
+        // a sword, a hundred million of them
         put_item(&mut s, 23, 5200, 1);
-        for quantity in [100_000_000, 2, 0] {
-            s.handle_guild_tribute_donate_item(id, &donate_item(23, quantity, m))
-                .await;
-        }
-        assert_eq!(favor(&s), 0);
-        assert!(s.entity.clients[&id].items.inv.get(23).is_some());
+        s.handle_guild_tribute_donate_item(id, &donate_item(23, 100_000_000, m))
+            .await;
+        assert_eq!(favor(&s), 10);
         // augmented: the augment would be destroyed with it
         let mut sword =
             ItemInstance::create_base(s.get_item(5200).unwrap(), 1, &mut s.items.serials);
@@ -1414,17 +1414,19 @@ mod tests {
         s.cl(id).unwrap().items.inv.put_item(27, sword);
         s.handle_guild_tribute_donate_item(id, &donate_item(27, 1, m))
             .await;
-        assert_eq!(favor(&s), 0);
-        assert!(s.entity.clients[&id].items.inv.get(27).is_some());
-        // one sword
-        s.handle_guild_tribute_donate_item(id, &donate_item(23, 1, m))
-            .await;
         assert_eq!(favor(&s), 10);
+        assert!(s.entity.clients[&id].items.inv.get(27).is_some());
         // a stack of 2, a thousand asked: refused, nothing taken
         put_item(&mut s, 24, 5100, 2);
+        s.cl(id).unwrap().outbox.clear();
         s.handle_guild_tribute_donate_item(id, &donate_item(24, 1000, m))
             .await;
         assert_eq!(favor(&s), 10);
+        let outbox = &s.entity.clients[&id].outbox;
+        assert!(
+            outbox.iter().any(|p| p.0 == OP_GuildTributeDonateItem),
+            "answered"
+        );
         assert_eq!(
             s.entity.clients[&id].items.inv.get(24).map(|i| i.charges),
             Some(2)

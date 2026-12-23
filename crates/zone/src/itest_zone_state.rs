@@ -698,3 +698,48 @@ async fn a_kept_zone_state_is_not_restored_once_it_can_be_read_again() {
     })
     .await;
 }
+
+/// What script_init.lua spawns is there before the saved state is read (zone.cpp:1181, :1192). A saved
+/// `unique_spawn` boss is not restored on top of the new one; a plain `spawn2` adds up, as in the C++.
+#[tokio::test]
+async fn a_unique_spawn_in_script_init_is_one_copy_after_a_restart() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        let mut c = db.conn().await.unwrap();
+        let types: Vec<u32> = c
+            .query(format!(
+                "SELECT id FROM {PREFIX_Z}npc_types WHERE id >= 100 AND id <> 500 ORDER BY id LIMIT 2"
+            ))
+            .await
+            .unwrap();
+        drop(c);
+        let (boss, add) = (types[0], types[1]);
+        let dir = crate::quest_events_raised::write_files(&[(
+            "quests/qeytoqrg/script_init.lua",
+            &format!(
+                "eq.unique_spawn({boss}, 0, 0, 0, 0, 0, 0) eq.spawn2({add}, 0, 0, 10, 0, 0, 0)"
+            ),
+        )]);
+        // the NPCs of no spawn point
+        let made = |s: &Server, npc_type| {
+            let npcs = s.entity.npcs.values();
+            npcs.filter(|n| n.spawn2_id == 0 && n.npc_type.npc_id == npc_type)
+                .count()
+        };
+        for (boot, adds) in [(1, 1), (2, 2), (3, 3)] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let (mut s, _rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+            s.cfg.dir = dir.clone();
+            s.cfg.quest_dir = "quests".into();
+            assert!(s.startup().await);
+            s.rules.set("Zone:StateSavingOnShutdown", "true");
+            assert!(s.zone_bootup(ZONE.0, 0, false).await);
+            assert_eq!((made(&s, boss), made(&s, add)), (1, adds), "boot {boot}");
+            s.zone_shutdown(false).await;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    })
+    .await;
+}

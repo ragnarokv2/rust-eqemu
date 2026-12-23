@@ -61,7 +61,7 @@ pub(crate) fn scripts(s: &mut Server, files: &[(&str, &str)]) -> PathBuf {
 }
 
 /// Writes the files to a fresh directory.
-fn write_files(files: &[(&str, &str)]) -> PathBuf {
+pub(crate) fn write_files(files: &[(&str, &str)]) -> PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(

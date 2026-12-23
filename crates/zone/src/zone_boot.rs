@@ -696,6 +696,7 @@ impl Server {
         let hooks = self.hooks.clone();
         hooks.shutdown(self).await;
         self.save_and_world_kick_all().await;
+        self.save_unsaved_corpses().await;
         if self.zone.as_ref().is_some_and(|z| z.spawns.save_state)
             && self.rules.b("Zone:StateSavingOnShutdown")
         {

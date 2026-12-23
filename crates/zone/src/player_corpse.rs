@@ -197,13 +197,15 @@ impl PlayerCorpseData {
         }
     }
 
-    /// A refused save is made again, each time after twice as long, six times and then no more: the corpse
-    /// stays `changed`, so whatever saves it next still tries. True: this one gave up.
+    /// A refused save is made again, each time after twice as long, six times, then every 10 minutes for as
+    /// long as the zone runs, so a database that is repaired later still gets the corpse. True: the quick
+    /// tries are over (say so once).
     pub(crate) fn save_later(&mut self) -> bool {
-        self.failed_saves += 1;
-        if self.failed_saves <= 6 {
-            self.retry.start(10_000 << (self.failed_saves - 1));
-        }
+        self.failed_saves = self.failed_saves.saturating_add(1);
+        self.retry.start(match self.failed_saves {
+            n @ ..=6 => 10_000 << (n - 1),
+            _ => 600_000,
+        });
         self.failed_saves == 7
     }
 
@@ -996,7 +998,21 @@ impl Server {
         true
     }
 
-    /// What a corpse that is given up on holds, for whoever has to restore it
+    /// A last try for the corpses whose save was refused: they go with the zone.
+    pub(crate) async fn save_unsaved_corpses(&mut self) {
+        let unsaved: Vec<u16> = self
+            .entity
+            .corpses
+            .iter()
+            .filter(|(_, c)| c.player.as_ref().is_some_and(|p| p.changed))
+            .map(|(&id, _)| id)
+            .collect();
+        for id in unsaved {
+            self.save_player_corpse(id).await;
+        }
+    }
+
+    /// What a corpse whose save keeps being refused holds, for whoever has to restore it
     fn log_unsaved_corpse(&self, id: u16) {
         let Some(c) = self.entity.corpses.get(&id) else {
             return;
@@ -1004,7 +1020,7 @@ impl Server {
         let items: Vec<u32> = c.loot.items.iter().map(|i| i.item_id).collect();
         log!(
             Error,
-            "Corpse of character [{}] is still not saved after 7 tries, no more are timed. Coin: {:?}, items: {items:?}",
+            "Corpse of character [{}] is still not saved after 7 tries, now tried every 10 minutes while the zone runs. Coin: {:?}, items: {items:?}",
             c.player.as_ref().map_or(0, |p| p.character_id),
             c.loot.coin
         );
@@ -3094,6 +3110,77 @@ mod tests {
         .await;
     }
 
+    /// A corpse refused past the quick tries is written once the database is repaired: by the 10 minute
+    /// timer, or by the last try of a zone that stops first.
+    #[tokio::test]
+    async fn a_given_up_corpse_is_written_after_a_repair() {
+        use mysql_async::prelude::Queryable;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        for stops in [false, true] {
+            crate::itest::with_scratch(tables, |db| async move {
+                let (inventory, corpses) = (db.t("inventory"), db.t("character_corpses"));
+                let mut admin = db.conn().await.unwrap();
+                for q in [
+                    format!("REPLACE INTO {inventory} (character_id, slot_id, item_id, charges) VALUES (7, 23, 1001, 1)"),
+                    format!("CREATE TRIGGER {corpses}_no BEFORE INSERT ON {corpses} FOR EACH ROW SIGNAL SQLSTATE '45000'"),
+                ] {
+                    admin.query_drop(q).await.unwrap();
+                }
+                let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+                s.db = db.clone();
+                s.writer = crate::writer::DbWriter::new(db.clone());
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                d.ID = 1001;
+                let mut serials = crate::item_instance::Serials::default();
+                let item = crate::item_instance::ItemInstance::new(std::sync::Arc::new(d), 1, &mut serials);
+                {
+                    let cl = s.cl(c).unwrap();
+                    cl.character_id = 7;
+                    cl.items.loaded = true;
+                    cl.items.inv.put_item(23, item);
+                }
+                let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+                let id = s.add_player_corpse(corpse, None);
+                s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap().changed = true;
+                for _ in 0..8 {
+                    s.save_player_corpse(id).await;
+                }
+                admin
+                    .query_drop(format!("DROP TRIGGER {corpses}_no"))
+                    .await
+                    .unwrap();
+                if stops {
+                    s.zone_shutdown(true).await;
+                } else {
+                    // the 10 minutes are over
+                    let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap();
+                    assert_eq!(p.retry.duration(), 600_000);
+                    assert!(p.retry.enabled());
+                    let due = crate::timer::current_time64() + 600_001;
+                    crate::timer::set_for_test64(due);
+                    s.process_corpses().await;
+                }
+                let _ = s.writer.flush_all().await;
+                let rows: Vec<u32> = admin
+                    .query(format!("SELECT id FROM {corpses}"))
+                    .await
+                    .unwrap();
+                assert_eq!(rows.len(), 1, "stops: {stops}");
+                let held: Vec<u32> = admin
+                    .query(format!("SELECT item_id FROM {inventory}"))
+                    .await
+                    .unwrap();
+                assert!(held.is_empty(), "the death's writes were made: {held:?}");
+            })
+            .await;
+        }
+    }
+
     /// A second death in the same second as a stored corpse makes its own corpse (before, it was taken for
     /// the stored one, and what it took stayed with the character as well). A try whose COMMIT's reply was
     /// lost is found again, not made twice.
@@ -3151,9 +3238,10 @@ mod tests {
         .await;
     }
 
-    /// A new corpse the database keeps refusing (a lock wait timeout that does not end) is not saved for ever
+    /// A new corpse the database keeps refusing (a lock wait timeout that does not end) is tried six times
+    /// with growing pauses, then every 10 minutes
     #[tokio::test]
-    async fn a_refused_new_corpse_is_not_retried_without_end() {
+    async fn a_refused_new_corpse_is_retried_slowly_without_end() {
         let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
         let corpse = crate::death::Corpse {
             position: [0.0; 4],
@@ -3171,7 +3259,7 @@ mod tests {
             time: 0,
             row: Default::default(),
         };
-        for tries in 1..=7 {
+        for tries in 1..=9 {
             let p = s
                 .entity
                 .corpses
@@ -3193,7 +3281,8 @@ mod tests {
                 .player
                 .as_mut()
                 .unwrap();
-            assert_eq!(p.retry.enabled(), tries < 7, "try {tries}");
+            assert!(p.retry.enabled(), "try {tries}");
+            assert_eq!(p.retry.duration() == 600_000, tries >= 7, "try {tries}");
             assert!(p.changed, "what saves it next still tries");
             death = p.death_save.take().unwrap();
         }

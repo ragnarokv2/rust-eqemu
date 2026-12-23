@@ -184,6 +184,7 @@ them itself, so a server whose scripts were converted from Perl turns this on: t
 | `is_equipable` | first: the first answer that differs from the stock test |
 | `equip_slots` | first: the first mask that differs from the item's |
 | `on_swap` | handled |
+| `pets_moved_with` | combine: the pets of all plugins, each once |
 
 ### `WorldHooks` (`crates/world/src/hooks.rs`)
 

@@ -1233,6 +1233,10 @@ impl Server {
         } else {
             (zone_id, instance_id)
         };
+        // before ZonePC: the pet goes by the caller's point, also when the mode replaces it for the client
+        if self.move_within_zone(id, zone_id, instance_id, to, mode) {
+            return;
+        }
         // ZonePC: the safe-coords modes ask for the target zone's safe point, and the request carries it (a request for
         // the client's own zone is a move inside it)
         let mut to = to;

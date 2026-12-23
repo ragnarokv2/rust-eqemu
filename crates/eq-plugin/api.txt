@@ -1,5 +1,5 @@
-# The hooks of eq-plugin API 1.90: trait, method, signature. Written by `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; do not edit.
-version	1.90
+# The hooks of eq-plugin API 1.91: trait, method, signature. Written by `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; do not edit.
+version	1.91
 ZoneHooks	player_trade	fn player_trade(&self, z: &Server, trade: &crate::trade_pc::PlayerTradeLog)
 ZoneHooks	client_packet	fn client_packet<'a>( &'a self, z: &'a mut Server, client: u16, op: EmuOp, d: &'a [u8], ) -> Fut<'a, bool>
 ZoneHooks	character_loaded	fn character_loaded<'a>( &'a self, z: &'a Server, client: u16, char_id: u32, pp: &'a mut PlayerProfile_Struct, ) -> Fut<'a, ()>
@@ -38,6 +38,7 @@ ZoneHooks	transfer_check	fn transfer_check<'a>( &'a self, z: &'a Server, client:
 ZoneHooks	tradeskill_supply	fn tradeskill_supply<'a>( &'a self, z: &'a Server, client: u16, short: &'a [(u32, u32)], ) -> Fut<'a, Vec<u32>>
 ZoneHooks	tradeskill_take_supply	fn tradeskill_take_supply<'a>( &'a self, z: &'a mut Server, client: u16, taken: &'a [(u32, u32)], ) -> Fut<'a, bool>
 ZoneHooks	world_message	fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool
+ZoneHooks	pets_moved_with	fn pets_moved_with(&self, z: &Server, owner: u16) -> Vec<u16>
 NpcHooks	content_version	fn content_version(&self, _rules: &Rules, version: u16) -> u16
 NpcHooks	spawn2_row	fn spawn2_row(&self, _rules: &Rules, _version: u16, _row: &mut Spawn2Row, _enabled: &mut bool)
 NpcHooks	before_populate	fn before_populate<'a>(&'a self, _s: &'a mut Server) -> HookFuture<'a>

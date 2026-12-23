@@ -824,6 +824,39 @@ impl Server {
             .map(|(&id, _)| id)
     }
 
+    /// `Client::ProcessMovePC` for a move inside this zone (zoning.cpp:694-711): a client the zone drives is only placed
+    /// (true: there is nothing else to do), and the pet of any other goes along unless the client was summoned.
+    pub(crate) fn move_within_zone(
+        &mut self,
+        id: u16,
+        zone_id: u32,
+        instance_id: u32,
+        to: [f32; 4],
+        mode: crate::client::ZoneMode,
+    ) -> bool {
+        if !self
+            .zone
+            .as_ref()
+            .is_some_and(|z| z.zone_id == zone_id && z.instance_id == instance_id)
+        {
+            return false;
+        }
+        if self.client_ai_controlled(id) {
+            // GMMove(x, y, z): the heading is its default
+            self.gm_move_client(id, [to[0], to[1], to[2], 0.01]);
+            return true;
+        }
+        if mode != crate::client::ZoneMode::SummonPC {
+            for pet in self.hooks.clone().pets_moved_with(self, id) {
+                if let Some(p) = self.entity.npcs.get_mut(&pet).and_then(|n| n.pet.as_mut()) {
+                    p.set_order(PetOrder::Follow);
+                }
+                self.gm_move_npc(pet, [to[0] + 15.0, to[1], to[2], 0.01]);
+            }
+        }
+        false
+    }
+
     /// `(IsPet() || IsTempPet()) && IsPetOwnerOfClientBot()`: the owning client or bot of a pet.
     pub(crate) fn pet_bonus_owner(&self, id: u16) -> Option<u16> {
         let owner = self.entity.npcs.get(&id)?.pet.as_ref()?.owner;
@@ -2811,6 +2844,43 @@ mod tests {
     use super::*;
     use crate::random::Scripted;
     use std::sync::Arc;
+
+    /// ProcessMovePC for a move inside the zone (zoning.cpp:694-711): the pet goes along, 15 to the east and
+    /// following, unless the client was summoned or leaves the zone.
+    #[tokio::test]
+    async fn a_move_inside_the_zone_takes_the_pet() {
+        use crate::client::ZoneMode::{EvacToSafeCoords, GMSummon, SummonPC, ZoneSolicited};
+        let (mut s, id, pet) = crate::spell_effects::tests::zone_fixture();
+        let mut state = PetState::new(id, b"Owner".to_vec(), pet_type::NORMAL, 0, 0);
+        state.set_order(PetOrder::Guard);
+        s.entity.npcs.get_mut(&pet).unwrap().pet = Some(state);
+        let at = |s: &Server| s.entity.npcs[&pet].position;
+        let home = at(&s);
+        s.move_pc_mode(id, 2, 0, [100.0, 200.0, 5.0, 0.0], SummonPC);
+        s.move_pc_mode(id, 9, 0, [100.0, 200.0, 5.0, 0.0], ZoneSolicited);
+        assert_eq!(at(&s), home);
+
+        // zone 0 is here, and the pet goes by the caller's point, not the safe point the mode asks for
+        s.move_pc_mode(id, 0, 0, [100.0, 200.0, 5.0, 0.0], EvacToSafeCoords);
+        assert_eq!(at(&s), [115.0, 200.0, 5.0, 0.01]);
+        let p = s.entity.npcs[&pet].pet.as_ref().unwrap();
+        assert!(p.order == PetOrder::Follow);
+
+        s.zone_pc(id, 2, 0, [10.0, 20.0, 5.0, 0.0], 1, GMSummon);
+        assert_eq!(at(&s), [25.0, 20.0, 5.0, 0.01]);
+
+        // a client the zone drives (feared) is placed and nothing else: its pet stays
+        let run = crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        );
+        s.entity.clients.get_mut(&id).unwrap().fear_run = Some(Box::new(run));
+        s.move_pc_mode(id, 2, 0, [50.0, 60.0, 5.0, 0.0], ZoneSolicited);
+        assert_eq!(at(&s), [25.0, 20.0, 5.0, 0.01]);
+        assert_eq!(s.entity.clients[&id].position[..2], [50.0, 60.0]);
+    }
 
     /// NPC::Death's SetPet(0): the pet of an NPC that is dead or gone depops, one of a live NPC stays, and a
     /// pet of PetType::None is then a pet no more.

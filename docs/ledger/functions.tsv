@@ -11632,7 +11632,7 @@ zone/zoning.cpp Client::MoveZoneInstance	present	crates/eq-quest-lua/src/act_api
 zone/zoning.cpp Client::MoveZoneInstanceGroup	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/zoning.cpp Client::MoveZoneInstanceRaid	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/zoning.cpp Client::MoveZoneRaid	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
-zone/zoning.cpp Client::ProcessMovePC	present	crates/zone/src/zone_shard.rs	-	
+zone/zoning.cpp Client::ProcessMovePC	present	crates/zone/src/pets.rs	-	
 zone/zoning.cpp Client::SendPEQZoneFlagInfo	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/zoning.cpp Client::SendZoneCancel	present	crates/zone/src/zoning.rs	-	
 zone/zoning.cpp Client::SendZoneError	present	crates/zone/src/zoning.rs	-	

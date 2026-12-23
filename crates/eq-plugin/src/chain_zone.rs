@@ -456,4 +456,16 @@ impl ZoneHooks for Chain {
     fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool {
         self.p.iter().any(|h| h.world_message(z, op, d))
     }
+
+    /// combine: the pets of all plugins, each once
+    fn pets_moved_with(&self, z: &Server, owner: u16) -> Vec<u16> {
+        let mut pets: Vec<u16> = self
+            .p
+            .iter()
+            .flat_map(|h| h.pets_moved_with(z, owner))
+            .collect();
+        pets.sort_unstable();
+        pets.dedup();
+        pets
+    }
 }

@@ -337,6 +337,11 @@ pub trait ZoneHooks: Send + Sync {
     fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool {
         false
     }
+
+    /// The pets that go with `owner` on a move inside the zone (ProcessMovePC); stock: `GetPet()`
+    fn pets_moved_with(&self, z: &Server, owner: u16) -> Vec<u16> {
+        z.pet_of(owner).into_iter().collect()
+    }
 }
 
 /// A fork's change to one client's experience for a kill ([`ZoneHooks::kill_exp_mods`])

@@ -52,7 +52,7 @@ pub mod lua {
 /// with the source.
 pub const API_VERSION: ApiVersion = ApiVersion {
     major: 1,
-    minor: 90,
+    minor: 91,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

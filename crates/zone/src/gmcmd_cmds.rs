@@ -366,8 +366,8 @@ impl Server {
     // ---- movement -----------------------------------------------------------------------
 
     /// Client::MovePC / ProcessMovePC / ZonePC for the modes the commands use (ZoneSolicited,
-    /// ZoneToSafeCoords, GMSummon, GMHiddenSummon). Dragged corpses, buyers, pets
-    /// following, sharding and the instance routing are not ported.
+    /// ZoneToSafeCoords, GMSummon, GMHiddenSummon). Dragged corpses, buyers, sharding
+    /// and the instance routing are not ported.
     pub(crate) fn zone_pc(
         &mut self,
         id: u16,
@@ -385,6 +385,9 @@ impl Server {
             None => return,
         };
         let zone_id = if zone_id == 0 { cur_zone } else { zone_id };
+        if self.move_within_zone(id, zone_id, instance_id, to, mode) {
+            return;
+        }
         if mode == ZoneMode::GMSummon {
             self.gm_msg_yellow(id, "You have been summoned by a GM!");
         }

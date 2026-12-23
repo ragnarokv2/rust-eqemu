@@ -717,6 +717,8 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.message(chat_color::RED, "The merchant does not want that item.");
             }
+            // the client already took it out of its window, as above
+            self.send_item_packet_at(id, slot, crate::inventory::packet_type::TRADE);
             return;
         }
         if stackable {
@@ -1010,6 +1012,11 @@ mod tests {
             assert_eq!(s.alt_currency_value(id, CURRENCY).await, 3 * quote);
             let left = if quote == 0 { 20 } else { 17 };
             assert_eq!(count_of(&mut s, id, WARES), left, "list {list}");
+            // refused: the client has taken the item out of its window, so the slot is sent again
+            if quote == 0 {
+                let c = s.cl(id).unwrap();
+                assert!(c.outbox.iter().any(|(o, _)| *o == OP_ItemPacket));
+            }
         }
     }
 

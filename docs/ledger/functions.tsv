@@ -10142,7 +10142,7 @@ zone/queryserv.cpp QueryServ::QueryServ	present	crates/zone/src/lib.rs	-	evidenc
 zone/queryserv.cpp QueryServ::SendPacket	present	crates/zone/src/lib.rs	-	evidence.tsv
 zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-	
 zone/queryserv.cpp QueryServ::~QueryServ	excluded	a destructor	-	evidence.tsv
-zone/quest_db.cpp QuestDB::QuestDB	present	crates/zone/src/quest_sql.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/quest_db.cpp QuestDB::QuestDB	excluded	construction	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded	Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubGlobal	excluded	S1 bots	-	evidence.tsv

@@ -459,12 +459,20 @@ impl World {
             5 => LDoNTheme::Tak,
             _ => return,
         };
-        if let Some(mut c) = self.db.conn().await {
-            let _ = self
+        let failed = match self.db.conn().await {
+            Some(mut c) => self
                 .db
                 .repo::<AdventureStats>()
                 .update_adventure_stats_entry(&mut c, character_id, theme, win, false)
-                .await;
+                .await
+                .err()
+                .map(|e| e.to_string()),
+            None => Some("no database connection".into()),
+        };
+        if let Some(e) = failed {
+            eq_log::error!(
+                "[adventure] Stats of character {character_id} not written (win {win}): {e}"
+            );
         }
     }
 

@@ -2720,6 +2720,13 @@ impl Server {
             }
             return;
         }
+        // a guard the C++ lacks: the promote right does not demote
+        if new_rank >= gci.rank {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "That would not be a promotion.");
+            }
+            return;
+        }
         self.guilds
             .set_guild_rank(&self.db, gci.char_id, new_rank)
             .await;

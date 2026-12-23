@@ -105,7 +105,7 @@ pub struct MobInfo {
     pub resumed_from_suspend: bool,
     /// entity id of the target (0 = none)
     pub target: u32,
-    /// entity ids on the hate list, most hated first (NPCs only)
+    /// entity ids on the hate list, in the order added (NPCs only)
     pub hate_list: Vec<u32>,
     /// an NPC's loot: (item id, corpse slot) in list order, and its loot table id
     pub loot: Vec<(u32, u16)>,
@@ -1500,6 +1500,15 @@ pub enum ListOp {
     ClearClientPetitionQueue,
 }
 
+/// `EntityFilterType`: which entries of a hate list a pick takes. A bot is no NPC (`Bot::IsNPC` is false).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HateFilter {
+    All,
+    Bots,
+    Clients,
+    Npcs,
+}
+
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MobQuery {
@@ -1513,6 +1522,8 @@ pub enum MobQuery {
     },
     /// `Mob::GetHateDamageTop(other)`: the entity id (0 = none)
     HateDamageTop,
+    /// `HateList::GetMobWithMostHateOnList` over the entries the filter takes: the entity id (0 = none)
+    HateTop(HateFilter),
     /// `GetActSpellDamage(spell, value[, target])` (0 = no target), and the DoT and heal ones
     ActSpellDamage {
         spell: u32,

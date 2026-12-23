@@ -670,6 +670,16 @@ impl Server {
         self.request_guild_favor_and_timer(gid);
     }
 
+    /// GuildTributeDonateItemReply_Struct with no favor: the item stays
+    fn refuse_guild_tribute_item(&mut self, id: u16, d: &[u8]) {
+        let mut p = vec![0u8; 24];
+        p[0..16].copy_from_slice(&d[0..16]);
+        p[16..20].copy_from_slice(&d[20..24]);
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_GuildTributeDonateItem, p);
+        }
+    }
+
     /// Handle_OP_GuildTributeDonateItem
     pub async fn handle_guild_tribute_donate_item(&mut self, id: u16, d: &[u8]) {
         if self.refused_for_outage(id) {
@@ -686,13 +696,7 @@ impl Server {
             .transfer_blocked(id, Transfer::GuildTribute, None, true)
             .await
         {
-            // GuildTributeDonateItemReply_Struct with no favor
-            let mut p = vec![0u8; 24];
-            p[0..16].copy_from_slice(&d[0..16]);
-            p[16..20].copy_from_slice(&d[20..24]);
-            if let Some(c) = self.cl(id) {
-                c.queue(OP_GuildTributeDonateItem, p);
-            }
+            self.refuse_guild_tribute_item(id, d);
             return;
         }
         let slot = u16::from_le_bytes([d[4], d[5]]) as i16;
@@ -708,14 +712,21 @@ impl Server {
         let Some(inst) = c.items.inv.get(slot).filter(|i| !i.is_class_bag()) else {
             return;
         };
-        let (stackable, charges) = (inst.is_stackable(), inst.charges);
-        // one piece of anything that does not stack; a stack gives what it holds, never more
-        if stackable {
-            if quantity == 0 || i64::from(quantity) > i64::from(charges) {
-                return;
+        if let Some(why) = crate::tribute::tribute_refusal(inst) {
+            if let Some(c) = self.cl(id) {
+                c.message(crate::inventory::chat_color::RED, why);
             }
-        } else {
+            self.refuse_guild_tribute_item(id, d);
+            return;
+        }
+        let (stackable, charges) = (inst.is_stackable(), inst.charges);
+        // one piece of anything that does not stack, however many the packet says; a stack gives what it
+        // holds, never more
+        if !stackable {
             quantity = 1;
+        } else if quantity == 0 || i64::from(quantity) > i64::from(charges) {
+            self.refuse_guild_tribute_item(id, d);
+            return;
         }
         // EQ::ItemInstance::GetItemGuildFavor
         let favor = inst.item.GuildFavor.saturating_mul(quantity);
@@ -1371,7 +1382,8 @@ mod tests {
     }
 
     /// One piece of a thing that does not stack, however many the packet says; a stack gives what it holds,
-    /// never more; zero gives nothing; a bag cannot be given.
+    /// never more; zero gives nothing; a bag or an augmented item cannot be given. Before, an augmented item
+    /// went with its augments, and a refused quantity got no answer.
     #[tokio::test]
     async fn hostile_item_donations_credit_only_what_leaves() {
         let (mut s, id, master, _rx) = world();
@@ -1394,11 +1406,27 @@ mod tests {
         s.handle_guild_tribute_donate_item(id, &donate_item(23, 100_000_000, m))
             .await;
         assert_eq!(favor(&s), 10);
+        // augmented: the augment would be destroyed with it
+        let mut sword =
+            ItemInstance::create_base(s.get_item(5200).unwrap(), 1, &mut s.items.serials);
+        let aug = ItemInstance::create_base(s.get_item(5100).unwrap(), 1, &mut s.items.serials);
+        sword.put_augment(0, aug);
+        s.cl(id).unwrap().items.inv.put_item(27, sword);
+        s.handle_guild_tribute_donate_item(id, &donate_item(27, 1, m))
+            .await;
+        assert_eq!(favor(&s), 10);
+        assert!(s.entity.clients[&id].items.inv.get(27).is_some());
         // a stack of 2, a thousand asked: refused, nothing taken
         put_item(&mut s, 24, 5100, 2);
+        s.cl(id).unwrap().outbox.clear();
         s.handle_guild_tribute_donate_item(id, &donate_item(24, 1000, m))
             .await;
         assert_eq!(favor(&s), 10);
+        let outbox = &s.entity.clients[&id].outbox;
+        assert!(
+            outbox.iter().any(|p| p.0 == OP_GuildTributeDonateItem),
+            "answered"
+        );
         assert_eq!(
             s.entity.clients[&id].items.inv.get(24).map(|i| i.charges),
             Some(2)

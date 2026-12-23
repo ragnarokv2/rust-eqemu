@@ -1221,6 +1221,249 @@ end"#,
     assert_eq!(made.expect("spawned").max_hp, 999);
 }
 
+/// The zone of [`populated_with`] that can make NPC type 300.
+fn with_spawnable(script: &str) -> (Server, u16, u16) {
+    let (mut s, cid, nid) = populated_with(script, 1, 1);
+    let mut zone = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "testzone", 0, 0);
+    let made = NpcType {
+        npc_id: 300,
+        name: "Made".into(),
+        max_hp: 10,
+        current_hp: 10,
+        level: 1,
+        ..Default::default()
+    };
+    zone.spawns.npctable.insert(300, Arc::new(made));
+    s.zone = Some(zone);
+    (s, cid, nid)
+}
+
+/// QuestManager::spawn2 adds the NPC inside the call (`EntityList::AddNPC`): the event that spawned it finds it in
+/// the entity lists, also in one it read before, and what it says to it is not lost. Before, only the calls by entity
+/// id and NPC type knew of it: GetNPCList left it out and its Say went nowhere.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_npc_is_in_the_lists_of_its_event() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local function count()
+    local n = 0
+    for npc in eq.get_entity_list():GetNPCList().entries do
+      if npc:GetNPCTypeID() == 300 then n = n + 1 end
+    end
+    return n
+  end
+  local before = count()
+  local made = eq.spawn2(300, 0, 0, 1, 2, 3, 0)
+  made:Say("made says")
+  e.self:Say("lists " .. before .. " " .. count() .. " " .. eq.count_spawned_npcs({300}) .. " "
+    .. tostring(eq.is_npc_spawned({300})))
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("lists 0 1 1 true"), "{text}");
+    assert!(text.contains("made says"), "{text}");
+}
+
+/// `GetHateTop` and the typed picks are the mob with the most hate, not the first on the list
+/// (`GetMobWithMostHateOnList`); the closest is measured in x and y, skips the mezzed when asked and gives way to the
+/// most hated when it is under divine aura (`GetClosestEntOnHateList`); random picks differ within one event. Before,
+/// the first entry was the top, the closest client was measured in 3D, and every pick of one millisecond was the same.
+#[tokio::test(flavor = "current_thread")]
+async fn hate_picks_go_by_hate_distance_and_chance() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  local me = e.self
+  local picked, n = {}, 0
+  for _ = 1, 64 do
+    local name = me:GetHateRandom():GetName()
+    if not picked[name] then picked[name], n = true, n + 1 end
+  end
+  me:Say("top " .. me:GetHateTop():GetName() .. " " .. me:GetHateTopClient():GetName() .. " close "
+    .. me:GetHateClosestClient():GetName() .. " " .. me:GetHateClosestClient(true):GetName() .. " random " .. n)
+end"#,
+        1,
+        2,
+    );
+    let other = *s.entity.clients.keys().find(|&&id| id != cid).unwrap();
+    for (id, pos, hate) in [(cid, [1.0, 0.0, 50.0], 10), (other, [5.0, 0.0, 0.0], 500)] {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.position = [pos[0], pos[1], pos[2], 0.0];
+        s.npc_add_to_hate_list(nid, id, hate, false);
+    }
+    let mut told = vec![];
+    for (divine_aura, mezzed) in [(false, false), (true, false), (false, true)] {
+        let b = &mut s.entity.clients.get_mut(&cid).unwrap().buffs;
+        (b.divine_aura, b.mezzed) = (divine_aura, mezzed);
+        s.quest_event_npc(
+            Event::Say,
+            nid,
+            Some(EntRef::client(cid.into())),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        told.push(said(&mut s, cid));
+    }
+    for (text, close) in told
+        .iter()
+        .zip(["Bench0 Bench0", "Bench1 Bench1", "Bench0 Bench1"])
+    {
+        let want = format!("top Bench1 Bench1 close {close} random 2");
+        assert!(text.contains(&want), "{want}: {text}");
+    }
+}
+
+/// Two signals queued in one tick: the NPC the first one spawns is there for the second (the C++ adds it at once), so
+/// it is not spawned twice, and what the second does to it happens once it is made. Before, the second signal saw no
+/// NPC and spawned another.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawn_is_seen_by_the_next_event_of_the_tick() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local list = eq.get_entity_list()
+  if not list:IsMobSpawnedByNpcTypeID(300) then
+    eq.spawn2(300, 0, 0, 1, 2, 3, 0)
+  end
+  if e.signal == 2 then
+    local made = list:GetMobByNpcTypeID(300)
+    made:Say("second says")
+    made:SetHP(7)
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "2", 0, &[]);
+    s.quest_flush().await;
+    let made: Vec<_> = s
+        .entity
+        .npcs
+        .values()
+        .filter(|n| n.npc_type.npc_id == 300)
+        .collect();
+    assert_eq!(made.len(), 1, "one spawn");
+    assert_eq!(made[0].current_hp, 7);
+    let text = said(&mut s, cid);
+    assert!(text.contains("second says"), "{text}");
+}
+
+/// The NPC `eq.spawn2` returns has its name, position and hit points at once (`EntityList::AddNPC` is inside the
+/// call), for its event and for the next one of the tick. Before, a listed one had no name, stood at 0 0 0 and had
+/// no hit points.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_npc_has_its_name_position_and_hp_at_once() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  if e.signal == 1 then eq.spawn2(300, 0, 0, 1, 2, 3, 0) end
+  for npc in eq.get_entity_list():GetNPCList().entries do
+    if npc:GetNPCTypeID() == 300 then
+      e.self:Say("listed " .. e.signal .. " " .. npc:GetName() .. " " .. math.floor(npc:GetX()) .. " "
+        .. math.floor(npc:GetY()) .. " " .. math.floor(npc:GetZ()) .. " " .. npc:GetHP() .. " " .. npc:GetMaxHP())
+    end
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "2", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("listed 1 Made 1 2 3 10 10"), "{text}");
+    assert!(text.contains("listed 2 Made 1 2 3 10 10"), "{text}");
+}
+
+/// The C++ says everything inside the call, so what a promised NPC says stays ahead of what others say after it,
+/// in its event and in the next one of the tick. Before, the others' lines went out first.
+#[tokio::test(flavor = "current_thread")]
+async fn chat_after_a_spawned_npc_s_keeps_its_order() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  if e.signal == 1 then
+    eq.spawn2(300, 0, 0, 1, 2, 3, 0):Say("line one")
+    e.self:Say("line two")
+  else
+    eq.get_entity_list():GetMobByNpcTypeID(300):Say("line three")
+    e.self:Say("line four")
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "2", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let at = ["one", "two", "three", "four"].map(|n| text.find(&format!("line {n}")));
+    assert!(at[0].is_some() && at.is_sorted(), "{at:?} {text}");
+}
+
+/// A call that names a promised NPC as its other mob waits for the spawn: a second signal of the tick turns to the NPC
+/// the first one spawned. Before, FaceTarget ran while the NPC was not there yet and did nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_call_naming_a_spawned_npc_waits_for_its_spawn() {
+    let (mut s, _, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local made = eq.get_entity_list():GetMobByNpcTypeID(300)
+  if made.valid then
+    e.self:FaceTarget(made)
+  else
+    eq.spawn2(300, 0, 0, 100, -70, 0, 0)
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    assert!(!s.entity.npcs[&nid].mv.commands.is_empty(), "it turns");
+}
+
+/// A spawn that fails (no such NPC type) takes what the script did with it: nothing stays queued, said or kept on
+/// the id it was given.
+#[tokio::test(flavor = "current_thread")]
+async fn a_failed_spawn_leaves_nothing_on_its_id() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local made = eq.spawn2(999, 0, 0, 1, 2, 3, 0)
+  if made.valid then
+    made:SetEntityVariable("x", "1")
+    made:SetHP(3)
+    made:Say("ghost says")
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    assert!(s.entity.reserved.lock().unwrap().is_empty());
+    assert!(s.quest_pending.is_empty());
+    assert!(
+        s.quest_prox.npc_vars.is_empty(),
+        "{:?}",
+        s.quest_prox.npc_vars
+    );
+    let text = said(&mut s, cid);
+    assert!(!text.contains("ghost"), "{text}");
+}
+
+/// Depop on an NPC the same event spawned removes it, as in C++ where it is there at once.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_npc_can_be_depopped_at_once() {
+    let (mut s, _, nid) = with_spawnable(
+        r#"function event_signal(e)
+  eq.spawn2(300, 0, 0, 1, 2, 3, 0):Depop()
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    let left: Vec<_> = s
+        .entity
+        .npcs
+        .values()
+        .filter(|n| n.npc_type.npc_id == 300 && !n.p_depop)
+        .map(|n| n.id)
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert!(s.entity.reserved.lock().unwrap().is_empty());
+}
+
 /// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
 /// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
 /// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`

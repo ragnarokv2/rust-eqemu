@@ -210,16 +210,18 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             if ids.is_empty() {
                 return Ok(0);
             }
-            Ok((crate::api::npc_list(&i.host)
+            let listed = crate::api::npc_list(&i.host);
+            let spawned = i.st.borrow();
+            // what this event spawned and the host's list does not have (the zone's has it)
+            let unlisted = spawned
+                .reserved
+                .iter()
+                .filter(|(id, t)| ids.contains(t) && !listed.iter().any(|e| e.id == *id));
+            Ok((listed
                 .iter()
                 .filter(|e| ids.contains(&i.host.npc_type_id(e.id)))
                 .count()
-                + i.st
-                    .borrow()
-                    .reserved
-                    .iter()
-                    .filter(|(_, t)| ids.contains(t))
-                    .count()) as u32)
+                + unlisted.count()) as u32)
         })?,
     )?;
     // get_instance_ids(zone_name) of the initiator / get_instance_ids_by_char_id(zone_name, char_id): the

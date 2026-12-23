@@ -674,6 +674,20 @@ Two	X	5	"
                 threshold,
             } => i64::from(kind == 7 && (!offensive || threshold == 50)),
             Q::HateDamageTop => i64::from(CLIENT),
+            // the mock's list is in the order of hate
+            Q::HateTop(filter) => {
+                use crate::HateFilter as F;
+                let mobs = self.mobs.borrow();
+                let takes = |t: &MobInfo| match filter {
+                    F::All => true,
+                    F::Bots => t.bot_id != 0,
+                    F::Clients => t.kind == Some(EntKind::Client),
+                    F::Npcs => t.kind == Some(EntKind::Npc) && t.bot_id == 0,
+                };
+                mobs.get(&id)
+                    .and_then(|m| m.hate_list.iter().find(|t| mobs.get(*t).is_some_and(takes)))
+                    .map_or(0, |&t| i64::from(t))
+            }
             // the reads of the live zone state: a doubled spell value, half resisted, immune
             Q::ActSpellDamage { value, target, .. } => value * 2 + i64::from(target),
             Q::ResistSpell { .. } => i64::from(50.0f32.to_bits()),
@@ -9784,6 +9798,33 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
         host.calls().iter().any(|c| c.contains("101;10;8,8,8;true")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// Nobody within `close_distance` (99999.9, compared with the squared distance, so about 316 units): the closest
+/// picks answer the most hated. Before, the nearest hater was picked however far it was.
+#[test]
+fn hate_closest_beyond_range_is_the_hate_top() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.self:GetHateClosest():GetID() .. "," .. e.self:GetHateClosestNPC():GetID() .. "," .. e.self:GetHateClosestClient():GetID())
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let n = m.get_mut(&7).unwrap();
+        n.hate_list = vec![3, 8];
+        n.hate_entries = vec![(3, 10, 50), (8, 5, 20)];
+        let x = n.pos[0];
+        m.get_mut(&3).unwrap().pos[0] = x + 500.0;
+        m.get_mut(&8).unwrap().pos[0] = x + 400.0;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("3,3,3")),
         "{:?}",
         host.calls()
     );

@@ -1,7 +1,7 @@
 //! EntityList (zone/entity.cpp): the zone's clients and the id pool, and the fan-out helpers.
 //! This port has no NPCs, doors, objects or corpses yet, so the mob list is the client list.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
@@ -27,6 +27,8 @@ pub struct EntityList {
     /// made): (id, npc type). `get_free_id` skips them; reserved from the script thread's questions
     /// (`&Server`), hence the lock.
     pub reserved: std::sync::Mutex<Vec<(u16, u32)>>,
+    /// what scripts read of a promised NPC until it is made
+    pub reserved_info: std::sync::Mutex<HashMap<u16, eq_quest_lua::MobInfo>>,
 }
 
 impl Default for EntityList {
@@ -40,6 +42,7 @@ impl Default for EntityList {
             objects: BTreeMap::new(),
             free_ids: (1..=1500).collect(),
             reserved: Default::default(),
+            reserved_info: Default::default(),
         }
     }
 }
@@ -106,6 +109,14 @@ impl EntityList {
         Some(SpawnSlot::Reserved(u32::from(id)))
     }
 
+    /// The NPCs promised to a script and not made yet: (entity id, npc type). The C++ has them from the call on.
+    pub fn pending_npcs(&self) -> Vec<(u16, u32)> {
+        let mut r = self.reserved.lock().map(|r| r.clone()).unwrap_or_default();
+        // u32::MAX holds an id for a door or a ground object
+        r.retain(|&(_, t)| t != u32::MAX);
+        r
+    }
+
     /// The reserved id goes to its NPC now.
     pub fn take_reserved(&mut self, id: u16) {
         self.release_reserved(id);
@@ -118,6 +129,9 @@ impl EntityList {
     pub fn release_reserved(&self, id: u16) {
         if let Ok(mut r) = self.reserved.lock() {
             r.retain(|(r, _)| *r != id);
+        }
+        if let Ok(mut i) = self.reserved_info.lock() {
+            i.remove(&id);
         }
     }
 

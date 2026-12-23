@@ -107,6 +107,33 @@ async fn a_demotion_only_lowers_the_rank() {
     .await;
 }
 
+/// A promotion only raises the rank: the promote right does not lower a member. Before, an officer
+/// "promoted" a senior member down to recruit.
+#[tokio::test]
+async fn a_promotion_only_raises_the_rank() {
+    with_scratch(&GUILD_TABLES, |db| async move {
+        let (mut s, id, cid, name) = guild_zone(&db, 4).await;
+        let rank = async || column(&db, "guild_members", "rank", &format!("char_id = {cid}")).await;
+        // the member on file is rank 4; the client sending is a senior officer
+        s.cl(id).unwrap().guildrank = 2;
+        let action = crate::guilds::GUILD_ACTION_MEMBERS_PROMOTE as usize;
+        s.guilds.guilds.get_mut(&7).unwrap().permissions[action] = 0xFF;
+        let promote = |rank: u32| {
+            let mut p = vec![0u8; 136];
+            p[..name.len()].copy_from_slice(&name);
+            p[132..136].copy_from_slice(&rank.to_le_bytes());
+            p
+        };
+        for bad in [8, 5, 4] {
+            s.handle_guild_promote(id, &promote(bad)).await;
+            assert_eq!(rank().await, ["4"], "rank {bad}");
+        }
+        s.handle_guild_promote(id, &promote(3)).await;
+        assert_eq!(rank().await, ["3"]);
+    })
+    .await;
+}
+
 /// `UpdateDbDeleteGuild`: a guild with items in its bank is not deleted.
 #[tokio::test]
 async fn a_guild_with_bank_items_is_not_deleted() {

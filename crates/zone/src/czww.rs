@@ -6,6 +6,8 @@
 //! `min_status..=max_status` (a max of 0 means no upper bound). The parsed packet is one
 //! `Msg` (who + what); applying it is the same for every target kind.
 //!
+//! The layouts are `common/servertalk.h` under `pack(1)`: no padding between fields.
+//!
 //! The LDoN updates are the adventure code's (`ldon.rs` receives them; `What::LdonUpdate` is the sender's
 //! form and `encode` writes the packed structs it reads). The CZ move packet carries `std::string` members that the C++ copies as raw bytes
 //! (undefined behavior between processes); here it has the fixed layout `CZ_MOVE_SIZE`.
@@ -55,9 +57,9 @@ fn str_at(d: &[u8], o: usize, len: usize) -> Option<String> {
     Some(eq_db_repos::latin1_decode(&f[..end]))
 }
 
-/// The who of a CZ packet: `kind` at byte 0, the identifier at 4, the character name at `name_at`.
-fn cz_who(d: &[u8], name_at: usize) -> Option<Who> {
-    let id = i32_at(d, 4)? as u32;
+/// The who of a CZ packet: `kind` at byte 0, the identifier at `id_at`, the character name at `name_at`.
+fn cz_who(d: &[u8], id_at: usize, name_at: usize) -> Option<Who> {
+    let id = i32_at(d, id_at)? as u32;
     Some(match *d.first()? {
         0 => Who::Character(id),
         1 => Who::Group(id),
@@ -89,50 +91,50 @@ fn f32_at(d: &[u8], o: usize) -> Option<f32> {
 pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
     let (who, what) = match op {
         OP_CZ_MESSAGE => (
-            cz_who(d, 524)?,
+            cz_who(d, 1, 521)?,
             What::Message {
-                typ: u32_at(d, 8)?,
-                text: str_at(d, 12, 512)?,
+                typ: u32_at(d, 5)?,
+                text: str_at(d, 9, 512)?,
             },
         ),
         OP_CZ_MARQUEE => (
-            cz_who(d, 8 + 20 + 512)?,
+            cz_who(d, 1, 537)?,
             What::Marquee {
-                typ: u32_at(d, 8)?,
-                priority: u32_at(d, 12)?,
-                fade_in: u32_at(d, 16)?,
-                fade_out: u32_at(d, 20)?,
-                duration: u32_at(d, 24)?,
-                text: str_at(d, 28, 512)?,
+                typ: u32_at(d, 5)?,
+                priority: u32_at(d, 9)?,
+                fade_in: u32_at(d, 13)?,
+                fade_out: u32_at(d, 17)?,
+                duration: u32_at(d, 21)?,
+                text: str_at(d, 25, 512)?,
             },
         ),
-        OP_CZ_SIGNAL => (cz_who(d, 12)?, What::Signal(i32_at(d, 8)?)),
+        OP_CZ_SIGNAL => (cz_who(d, 1, 9)?, What::Signal(i32_at(d, 5)?)),
         OP_CZ_SET_ENTITY_VARIABLE => (
-            cz_who(d, 520)?,
+            cz_who(d, 1, 517)?,
             What::EntityVariable {
-                name: str_at(d, 8, 256)?,
-                value: str_at(d, 264, 256)?,
+                name: str_at(d, 5, 256)?,
+                value: str_at(d, 261, 256)?,
             },
         ),
         OP_CZ_SPELL => (
-            cz_who(d, 12)?,
+            cz_who(d, 2, 10)?,
             What::Spell {
                 cast: *d.get(1)? == 0,
-                spell_id: u32_at(d, 8)?,
+                spell_id: u32_at(d, 6)?,
             },
         ),
         OP_CZ_TASK_UPDATE => (
-            cz_who(d, 21)?,
+            cz_who(d, 2, 19)?,
             What::Task {
                 sub: *d.get(1)?,
-                task: u32_at(d, 8)?,
-                sub_id: i32_at(d, 12)?,
-                count: i32_at(d, 16)?,
-                enforce_level: *d.get(20)? != 0,
+                task: u32_at(d, 6)?,
+                sub_id: i32_at(d, 10)?,
+                count: i32_at(d, 14)?,
+                enforce_level: *d.get(18)? != 0,
             },
         ),
-        OP_CZ_DIALOGUE_WINDOW => (cz_who(d, 8 + 4096)?, What::Dialogue(str_at(d, 8, 4096)?)),
-        OP_CZ_LDON_UPDATE => (cz_who(d, 20)?, What::Ldon),
+        OP_CZ_DIALOGUE_WINDOW => (cz_who(d, 1, 4101)?, What::Dialogue(str_at(d, 5, 4096)?)),
+        OP_CZ_LDON_UPDATE => (cz_who(d, 2, 14)?, What::Ldon),
         OP_CZ_MOVE => {
             if d.len() < CZ_MOVE_SIZE {
                 return None;
@@ -152,7 +154,7 @@ pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
             {
                 return None;
             }
-            let who = cz_who(d, 24)?;
+            let who = cz_who(d, 4, 24)?;
             let what = match *d.get(1)? {
                 0 => What::MoveZone { zone, pos },
                 1 => What::MoveInstance {
@@ -182,9 +184,9 @@ pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
             },
         ),
         OP_WW_SIGNAL => {
-            let signal = i32_at(d, 4)?;
+            let signal = i32_at(d, 1)?;
             let who = match *d.first()? {
-                0 => ww_who(d, 8)?,
+                0 => ww_who(d, 5)?,
                 1 => Who::AllNpcs,
                 _ => return None,
             };
@@ -203,32 +205,32 @@ pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
             (who, what)
         }
         OP_WW_SPELL => (
-            ww_who(d, 8)?,
+            ww_who(d, 5)?,
             What::Spell {
                 cast: *d.first()? == 0,
-                spell_id: u32_at(d, 4)?,
+                spell_id: u32_at(d, 1)?,
             },
         ),
         OP_WW_TASK_UPDATE => (
-            ww_who(d, 17)?,
+            ww_who(d, 14)?,
             What::Task {
                 sub: *d.first()?,
-                task: u32_at(d, 4)?,
-                sub_id: i32_at(d, 8)?,
-                count: i32_at(d, 12)?,
-                enforce_level: *d.get(16)? != 0,
+                task: u32_at(d, 1)?,
+                sub_id: i32_at(d, 5)?,
+                count: i32_at(d, 9)?,
+                enforce_level: *d.get(13)? != 0,
             },
         ),
         OP_WW_MOVE => {
             let zone = str_at(d, 1, 32)?;
-            let who = ww_who(d, 36)?;
+            let who = ww_who(d, 35)?;
             let what = match *d.first()? {
                 0 => What::MoveZone {
                     zone,
                     pos: [0.0; 4],
                 },
                 1 => What::MoveInstance {
-                    instance_id: u16::from_le_bytes([*d.get(34)?, *d.get(35)?]),
+                    instance_id: u16::from_le_bytes([*d.get(33)?, *d.get(34)?]),
                     pos: [0.0; 4],
                 },
                 _ => return None,
@@ -236,7 +238,7 @@ pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
             (who, what)
         }
         OP_WW_DIALOGUE_WINDOW => (ww_who(d, 4096)?, What::Dialogue(str_at(d, 0, 4096)?)),
-        OP_WW_LDON_UPDATE => (ww_who(d, 12)?, What::Ldon),
+        OP_WW_LDON_UPDATE => (ww_who(d, 9)?, What::Ldon),
         _ => return None,
     };
     Some(Msg { who, what })
@@ -263,7 +265,7 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
     if let Who::Status { min, max } = m.who {
         return Some(match &m.what {
             What::Message { typ, text } => {
-                let mut b = vec![0u8; 520];
+                let mut b = vec![0u8; 518];
                 put_u32(&mut b, 0, *typ);
                 put_str(&mut b, 4, 512, text);
                 (OP_WW_MESSAGE, with_status(b, 516, min, max))
@@ -276,7 +278,7 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
                 duration,
                 text,
             } => {
-                let mut b = vec![0u8; 536];
+                let mut b = vec![0u8; 534];
                 for (i, v) in [typ, priority, fade_in, fade_out, duration]
                     .into_iter()
                     .enumerate()
@@ -287,32 +289,32 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
                 (OP_WW_MARQUEE, with_status(b, 532, min, max))
             }
             What::Signal(sig) => {
-                let mut b = vec![0u8; 12];
-                put_u32(&mut b, 4, *sig as u32);
-                (OP_WW_SIGNAL, with_status(b, 8, min, max))
+                let mut b = vec![0u8; 7];
+                put_u32(&mut b, 1, *sig as u32);
+                (OP_WW_SIGNAL, with_status(b, 5, min, max))
             }
             What::EntityVariable { name, value } => {
-                let mut b = vec![0u8; 516];
+                let mut b = vec![0u8; 515];
                 put_str(&mut b, 1, 256, name);
                 put_str(&mut b, 257, 256, value);
                 (OP_WW_SET_ENTITY_VARIABLE, with_status(b, 513, min, max))
             }
             What::MoveZone { zone, .. } => {
-                let mut b = vec![0u8; 40];
+                let mut b = vec![0u8; 37];
                 put_str(&mut b, 1, 32, zone);
-                (OP_WW_MOVE, with_status(b, 36, min, max))
+                (OP_WW_MOVE, with_status(b, 35, min, max))
             }
             What::MoveInstance { instance_id, .. } => {
-                let mut b = vec![0u8; 40];
+                let mut b = vec![0u8; 37];
                 b[0] = 1;
-                b[34..36].copy_from_slice(&instance_id.to_le_bytes());
-                (OP_WW_MOVE, with_status(b, 36, min, max))
+                b[33..35].copy_from_slice(&instance_id.to_le_bytes());
+                (OP_WW_MOVE, with_status(b, 35, min, max))
             }
             What::Spell { cast, spell_id } => {
-                let mut b = vec![0u8; 12];
+                let mut b = vec![0u8; 7];
                 b[0] = u8::from(!*cast);
-                put_u32(&mut b, 4, *spell_id);
-                (OP_WW_SPELL, with_status(b, 8, min, max))
+                put_u32(&mut b, 1, *spell_id);
+                (OP_WW_SPELL, with_status(b, 5, min, max))
             }
             What::Task {
                 sub,
@@ -321,16 +323,16 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
                 count,
                 enforce_level,
             } => {
-                let mut b = vec![0u8; 20];
+                let mut b = vec![0u8; 16];
                 b[0] = *sub;
-                put_u32(&mut b, 4, *task);
-                put_u32(&mut b, 8, *sub_id as u32);
-                put_u32(&mut b, 12, *count as u32);
-                b[16] = u8::from(*enforce_level);
-                (OP_WW_TASK_UPDATE, with_status(b, 17, min, max))
+                put_u32(&mut b, 1, *task);
+                put_u32(&mut b, 5, *sub_id as u32);
+                put_u32(&mut b, 9, *count as u32);
+                b[13] = u8::from(*enforce_level);
+                (OP_WW_TASK_UPDATE, with_status(b, 14, min, max))
             }
             What::Dialogue(text) => {
-                let mut b = vec![0u8; 4100];
+                let mut b = vec![0u8; 4098];
                 put_str(&mut b, 0, 4096, text);
                 (OP_WW_DIALOGUE_WINDOW, with_status(b, 4096, min, max))
             }
@@ -352,13 +354,13 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
     if matches!(m.who, Who::AllNpcs) {
         return Some(match &m.what {
             What::Signal(sig) => {
-                let mut b = vec![0u8; 12];
+                let mut b = vec![0u8; 7];
                 b[0] = 1;
-                put_u32(&mut b, 4, *sig as u32);
+                put_u32(&mut b, 1, *sig as u32);
                 (OP_WW_SIGNAL, b)
             }
             What::EntityVariable { name, value } => {
-                let mut b = vec![0u8; 516];
+                let mut b = vec![0u8; 515];
                 b[0] = 1;
                 put_str(&mut b, 1, 256, name);
                 put_str(&mut b, 257, 256, value);
@@ -378,17 +380,18 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
         Who::Npc(i) => (6, *i as i32, String::new()),
         _ => return None,
     };
-    let head = |b: &mut [u8]| {
+    // every CZ struct but the move one is (kind u8, [subtype u8,] identifier i32, ...)
+    let head = |b: &mut [u8], id_at: usize| {
         b[0] = kind;
-        put_u32(b, 4, id as u32);
+        put_u32(b, id_at, id as u32);
     };
     Some(match &m.what {
         What::Message { typ, text } => {
-            let mut b = vec![0u8; 588];
-            head(&mut b);
-            put_u32(&mut b, 8, *typ);
-            put_str(&mut b, 12, 512, text);
-            put_str(&mut b, 524, 64, &name);
+            let mut b = vec![0u8; 585];
+            head(&mut b, 1);
+            put_u32(&mut b, 5, *typ);
+            put_str(&mut b, 9, 512, text);
+            put_str(&mut b, 521, 64, &name);
             (OP_CZ_MESSAGE, b)
         }
         What::Marquee {
@@ -399,39 +402,39 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
             duration,
             text,
         } => {
-            let mut b = vec![0u8; 604];
-            head(&mut b);
+            let mut b = vec![0u8; 601];
+            head(&mut b, 1);
             for (i, v) in [typ, priority, fade_in, fade_out, duration]
                 .into_iter()
                 .enumerate()
             {
-                put_u32(&mut b, 8 + i * 4, *v);
+                put_u32(&mut b, 5 + i * 4, *v);
             }
-            put_str(&mut b, 28, 512, text);
-            put_str(&mut b, 540, 64, &name);
+            put_str(&mut b, 25, 512, text);
+            put_str(&mut b, 537, 64, &name);
             (OP_CZ_MARQUEE, b)
         }
         What::Signal(sig) => {
-            let mut b = vec![0u8; 76];
-            head(&mut b);
-            put_u32(&mut b, 8, *sig as u32);
-            put_str(&mut b, 12, 64, &name);
+            let mut b = vec![0u8; 73];
+            head(&mut b, 1);
+            put_u32(&mut b, 5, *sig as u32);
+            put_str(&mut b, 9, 64, &name);
             (OP_CZ_SIGNAL, b)
         }
         What::EntityVariable { name: n, value } => {
-            let mut b = vec![0u8; 584];
-            head(&mut b);
-            put_str(&mut b, 8, 256, n);
-            put_str(&mut b, 264, 256, value);
-            put_str(&mut b, 520, 64, &name);
+            let mut b = vec![0u8; 581];
+            head(&mut b, 1);
+            put_str(&mut b, 5, 256, n);
+            put_str(&mut b, 261, 256, value);
+            put_str(&mut b, 517, 64, &name);
             (OP_CZ_SET_ENTITY_VARIABLE, b)
         }
         What::Spell { cast, spell_id } => {
-            let mut b = vec![0u8; 76];
-            head(&mut b);
+            let mut b = vec![0u8; 74];
+            head(&mut b, 2);
             b[1] = u8::from(!*cast);
-            put_u32(&mut b, 8, *spell_id);
-            put_str(&mut b, 12, 64, &name);
+            put_u32(&mut b, 6, *spell_id);
+            put_str(&mut b, 10, 64, &name);
             (OP_CZ_SPELL, b)
         }
         What::Task {
@@ -441,26 +444,26 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
             count,
             enforce_level,
         } => {
-            let mut b = vec![0u8; 88];
-            head(&mut b);
+            let mut b = vec![0u8; 83];
+            head(&mut b, 2);
             b[1] = *sub;
-            put_u32(&mut b, 8, *task);
-            put_u32(&mut b, 12, *sub_id as u32);
-            put_u32(&mut b, 16, *count as u32);
-            b[20] = u8::from(*enforce_level);
-            put_str(&mut b, 21, 64, &name);
+            put_u32(&mut b, 6, *task);
+            put_u32(&mut b, 10, *sub_id as u32);
+            put_u32(&mut b, 14, *count as u32);
+            b[18] = u8::from(*enforce_level);
+            put_str(&mut b, 19, 64, &name);
             (OP_CZ_TASK_UPDATE, b)
         }
         What::Dialogue(text) => {
-            let mut b = vec![0u8; 4168];
-            head(&mut b);
-            put_str(&mut b, 8, 4096, text);
-            put_str(&mut b, 4104, 64, &name);
+            let mut b = vec![0u8; 4165];
+            head(&mut b, 1);
+            put_str(&mut b, 5, 4096, text);
+            put_str(&mut b, 4101, 64, &name);
             (OP_CZ_DIALOGUE_WINDOW, b)
         }
         What::MoveZone { zone, pos } => {
             let mut b = vec![0u8; CZ_MOVE_SIZE];
-            head(&mut b);
+            head(&mut b, 4);
             for (i, v) in pos.iter().enumerate() {
                 put_u32(&mut b, 8 + i * 4, v.to_bits());
             }
@@ -470,7 +473,7 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
         }
         What::MoveInstance { instance_id, pos } => {
             let mut b = vec![0u8; CZ_MOVE_SIZE];
-            head(&mut b);
+            head(&mut b, 4);
             b[1] = 1;
             b[2..4].copy_from_slice(&instance_id.to_le_bytes());
             for (i, v) in pos.iter().enumerate() {
@@ -496,6 +499,17 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
         }
         What::Ldon => return None,
     })
+}
+
+/// CZClientMessageString_Struct, (name, chat type, string id, arguments): string id u32, chat type u16,
+/// client name [64], args size u32, then the NUL separated arguments.
+pub fn client_message_string(d: &[u8]) -> Option<(String, u32, u32, Vec<&[u8]>)> {
+    let (string_id, name, size) = (u32_at(d, 0)?, str_at(d, 6, 64)?, u32_at(d, 70)?);
+    let typ = u32::from(u16::from_le_bytes([d[4], d[5]]));
+    let args = d.get(74..).unwrap_or_default();
+    let args = &args[..args.len().min(size as usize)];
+    let args = args.split(|&b| b == 0).filter(|a| !a.is_empty()).collect();
+    Some((name, typ, string_id, args))
 }
 
 /// The OP_Marquee packet of Client::SendMarqueeMessage; None when there is nothing to show.
@@ -542,18 +556,11 @@ impl Server {
         self.apply_cz(m).await;
     }
 
-    /// CZClientMessageString_Struct: string id u32, chat type u16, client name [64], args size u32, args
+    /// `ServerOP_CZClientMessageString`: to one character by name
     fn cz_client_message_string(&mut self, d: &[u8]) {
-        let (Some(string_id), Some(name), Some(size)) =
-            (u32_at(d, 0), str_at(d, 6, 64), u32_at(d, 72))
-        else {
+        let Some((name, typ, string_id, args)) = client_message_string(d) else {
             return;
         };
-        let typ = u32::from(u16::from_le_bytes([d[4], d[5]]));
-        let args = d.get(76..).unwrap_or_default();
-        let args = &args[..args.len().min(size as usize)];
-        // the arguments are NUL separated
-        let args: Vec<&[u8]> = args.split(|&b| b == 0).filter(|a| !a.is_empty()).collect();
         let Some(id) = self.entity.by_name(name.as_bytes()) else {
             return;
         };
@@ -898,12 +905,12 @@ mod tests {
     }
 
     fn cz_message(kind: u8, id: i32, typ: u32, text: &str, name: &str) -> Vec<u8> {
-        let mut b = vec![0u8; 588];
+        let mut b = vec![0u8; 585];
         b[0] = kind;
-        b[4..8].copy_from_slice(&id.to_le_bytes());
-        b[8..12].copy_from_slice(&typ.to_le_bytes());
-        put(&mut b, 12, text);
-        put(&mut b, 524, name);
+        b[1..5].copy_from_slice(&id.to_le_bytes());
+        b[5..9].copy_from_slice(&typ.to_le_bytes());
+        put(&mut b, 9, text);
+        put(&mut b, 521, name);
         b
     }
 
@@ -944,6 +951,152 @@ mod tests {
         assert_eq!(&b[5..9], &(-7i32).to_le_bytes());
     }
 
+    /// The packet at the offsets of the C++ struct: (offset, bytes) pairs over zeroes.
+    fn c_struct(len: usize, fields: &[(usize, &[u8])]) -> Vec<u8> {
+        let mut b = vec![0u8; len];
+        for (at, v) in fields {
+            b[*at..*at + v.len()].copy_from_slice(v);
+        }
+        b
+    }
+
+    /// Every packet is its `common/servertalk.h` struct under `pack(1)`: size and field offsets. Before,
+    /// the fields were aligned as if the structs were not packed, so nothing lined up with the C++.
+    #[test]
+    fn the_packets_are_the_packed_c_structs() {
+        let n = |v: u32| v.to_le_bytes();
+        let to = |who: Who, what: What| encode(&Msg { who, what }).unwrap().1;
+        let bob = || Who::Name("Bob".into());
+        let text = || What::Message {
+            typ: 15,
+            text: "hi".into(),
+        };
+        let marquee = || What::Marquee {
+            typ: 1,
+            priority: 2,
+            fade_in: 3,
+            fade_out: 4,
+            duration: 5,
+            text: "m".into(),
+        };
+        let var = || What::EntityVariable {
+            name: "a".into(),
+            value: "b".into(),
+        };
+        let spell = || What::Spell {
+            cast: false,
+            spell_id: 55,
+        };
+        let task = || What::Task {
+            sub: 3,
+            task: 1000,
+            sub_id: 6,
+            count: 7,
+            enforce_level: true,
+        };
+        let dialogue = || What::Dialogue("d".into());
+        assert_eq!(
+            to(bob(), text()),
+            c_struct(585, &[(0, &[5]), (5, &n(15)), (9, b"hi"), (521, b"Bob")])
+        );
+        assert_eq!(
+            to(Who::Group(9), marquee()),
+            c_struct(
+                601,
+                &[
+                    (0, &[1]),
+                    (1, &n(9)),
+                    (5, &n(1)),
+                    (9, &n(2)),
+                    (13, &n(3)),
+                    (17, &n(4)),
+                    (21, &n(5)),
+                    (25, b"m"),
+                ]
+            )
+        );
+        assert_eq!(
+            to(Who::Npc(77), What::Signal(9)),
+            c_struct(73, &[(0, &[6]), (1, &n(77)), (5, &n(9))])
+        );
+        assert_eq!(
+            to(bob(), var()),
+            c_struct(581, &[(0, &[5]), (5, b"a"), (261, b"b"), (517, b"Bob")])
+        );
+        assert_eq!(
+            to(Who::Raid(9), spell()),
+            c_struct(74, &[(0, &[2, 1]), (2, &n(9)), (6, &n(55))])
+        );
+        assert_eq!(
+            to(bob(), task()),
+            c_struct(
+                83,
+                &[
+                    (0, &[5, 3]),
+                    (6, &n(1000)),
+                    (10, &n(6)),
+                    (14, &n(7)),
+                    (18, &[1]),
+                    (19, b"Bob"),
+                ]
+            )
+        );
+        assert_eq!(
+            to(bob(), dialogue()),
+            c_struct(4165, &[(0, &[5]), (5, b"d"), (4101, b"Bob")])
+        );
+
+        let ww = || Who::Status { min: 10, max: 80 };
+        let st: &[u8] = &[10, 80];
+        assert_eq!(
+            to(ww(), text()),
+            c_struct(518, &[(0, &n(15)), (4, b"hi"), (516, st)])
+        );
+        assert_eq!(to(ww(), marquee()).len(), 534);
+        assert_eq!(
+            to(ww(), What::Signal(9)),
+            c_struct(7, &[(1, &n(9)), (5, st)])
+        );
+        assert_eq!(
+            to(Who::AllNpcs, What::Signal(9)),
+            c_struct(7, &[(0, &[1]), (1, &n(9))])
+        );
+        assert_eq!(
+            to(ww(), var()),
+            c_struct(515, &[(1, b"a"), (257, b"b"), (513, st)])
+        );
+        let instance = What::MoveInstance {
+            instance_id: 12,
+            pos: [0.0; 4],
+        };
+        assert_eq!(
+            to(ww(), instance),
+            c_struct(37, &[(0, &[1]), (33, &[12, 0]), (35, st)])
+        );
+        assert_eq!(
+            to(ww(), spell()),
+            c_struct(7, &[(0, &[1]), (1, &n(55)), (5, st)])
+        );
+        assert_eq!(
+            to(ww(), task()),
+            c_struct(
+                16,
+                &[
+                    (0, &[3]),
+                    (1, &n(1000)),
+                    (5, &n(6)),
+                    (9, &n(7)),
+                    (13, &[1]),
+                    (14, st),
+                ]
+            )
+        );
+        assert_eq!(
+            to(ww(), dialogue()),
+            c_struct(4098, &[(0, b"d"), (4096, st)])
+        );
+    }
+
     #[test]
     fn packets_parse_at_the_c_struct_offsets() {
         let m = parse(OP_CZ_MESSAGE, &cz_message(5, 0, 15, "hi", "Bob")).unwrap();
@@ -956,20 +1109,20 @@ mod tests {
             }
         );
         // CZSignal: kind 6 is an NPC type id
-        let mut b = vec![0u8; 76];
+        let mut b = vec![0u8; 73];
         b[0] = 6;
-        b[4..8].copy_from_slice(&77i32.to_le_bytes());
-        b[8..12].copy_from_slice(&(-3i32).to_le_bytes());
+        b[1..5].copy_from_slice(&77i32.to_le_bytes());
+        b[5..9].copy_from_slice(&(-3i32).to_le_bytes());
         let m = parse(OP_CZ_SIGNAL, &b).unwrap();
         assert_eq!((m.who, m.what), (Who::Npc(77), What::Signal(-3)));
         // CZTaskUpdate
-        let mut b = vec![0u8; 88];
+        let mut b = vec![0u8; 83];
         b[1] = 2;
-        b[4..8].copy_from_slice(&9i32.to_le_bytes());
-        b[8..12].copy_from_slice(&1234u32.to_le_bytes());
-        b[12..16].copy_from_slice(&5i32.to_le_bytes());
-        b[16..20].copy_from_slice(&1i32.to_le_bytes());
-        b[20] = 1;
+        b[2..6].copy_from_slice(&9i32.to_le_bytes());
+        b[6..10].copy_from_slice(&1234u32.to_le_bytes());
+        b[10..14].copy_from_slice(&5i32.to_le_bytes());
+        b[14..18].copy_from_slice(&1i32.to_le_bytes());
+        b[18] = 1;
         let m = parse(OP_CZ_TASK_UPDATE, &b).unwrap();
         assert_eq!(m.who, Who::Character(9));
         assert_eq!(
@@ -983,7 +1136,7 @@ mod tests {
             }
         );
         // WWMessage {type, message[512], min_status, max_status}
-        let mut b = vec![0u8; 520];
+        let mut b = vec![0u8; 518];
         b[0..4].copy_from_slice(&13u32.to_le_bytes());
         put(&mut b, 4, "all");
         b[516] = 10;
@@ -1071,11 +1224,11 @@ mod tests {
         s.world_cz_ww(OP_WW_MARQUEE, &m).await;
         assert_eq!(got(&s, b, OP_Marquee), 1);
         assert_eq!(got(&s, a, OP_Marquee), 0);
-        let mut v = vec![0u8; 584];
+        let mut v = vec![0u8; 581];
         v[0] = 0;
-        v[4..8].copy_from_slice(&103i32.to_le_bytes());
-        put(&mut v, 8, "flag");
-        put(&mut v, 264, "on");
+        v[1..5].copy_from_slice(&103i32.to_le_bytes());
+        put(&mut v, 5, "flag");
+        put(&mut v, 261, "on");
         s.world_cz_ww(OP_CZ_SET_ENTITY_VARIABLE, &v).await;
         assert_eq!(s.quest_prox.npc_vars[&(c, "flag".to_string())], "on");
         let _ = Arc::new(0);

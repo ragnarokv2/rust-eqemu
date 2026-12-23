@@ -35,6 +35,9 @@ const WONT_SELL_NONSTDRACE2: u32 = 1164;
 const WONT_SELL_NONSTDRACE3: u32 = 1165;
 const WONT_SELL_DEEDS1: u32 = 1166;
 
+pub(crate) const SELL_HOLDS_ITEMS: &str =
+    "Take out the augments or the bag's contents before selling that.";
+
 /// string ids (zone/string_ids.h)
 pub const MERCHANT_BUSY: u32 = 1143;
 pub const ALREADY_SOLD: u32 = 1376;
@@ -1573,8 +1576,15 @@ impl Server {
             return;
         }
 
-        // a script that answers -1 cancels the sale (a dummy packet keeps the client's item)
-        if self.quest_merchant_presell(id, npc_id, mp.itemslot, &inst) {
+        // the sale takes the whole item, so its augments or a bag's contents would be destroyed. Neither C++
+        // sell handler looks (`Handle_OP_ShopPlayerSell`); kept as a guard against item loss
+        let holds_items = !inst.contents.is_empty();
+        if holds_items && let Some(cl) = self.cl(id) {
+            cl.message(chat_color::RED, SELL_HOLDS_ITEMS);
+        }
+
+        // a refused sale, ours or a script's (it answers -1): a dummy packet keeps the client's item
+        if holds_items || self.quest_merchant_presell(id, npc_id, mp.itemslot, &inst) {
             let mco = Merchant_Purchase_Struct {
                 npcid: npc_id as u32,
                 itemslot: u32::MAX,
@@ -2967,6 +2977,52 @@ mod tests {
         let inv = &s.entity.clients[&id].items.inv;
         assert!(inv.get(slot).is_none());
         assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(1001));
+    }
+
+    /// Selling takes the whole item, so one with augments or with things in it is not bought.
+    /// Before, the augments and the bag's contents were destroyed.
+    #[tokio::test]
+    async fn an_item_that_holds_others_is_not_bought() {
+        let (mut s, id, npc) = shop_fixture(vec![]);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        d.NoDrop = 1;
+        let d = std::sync::Arc::new(d);
+        let mut item = ItemInstance::new(d.clone(), 1, &mut s.items.serials);
+        item.contents
+            .insert(0, ItemInstance::new(d, 1, &mut s.items.serials));
+        s.cl(id).unwrap().items.inv.put_item(23, item);
+        let sell = Merchant_Purchase_Struct {
+            npcid: u32::from(npc),
+            itemslot: 23,
+            quantity: 1,
+            price: 0,
+        };
+        s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+        assert!(s.cl(id).unwrap().items.inv.get(23).is_some());
+        assert_eq!(sale_answers(&s, id), [(u32::MAX, 0)]);
+    }
+
+    /// A bag with nothing in it and sockets with no augment are nothing to lose: the item sells.
+    #[tokio::test]
+    async fn an_empty_bag_and_empty_sockets_still_sell() {
+        for bag in [true, false] {
+            crate::itest::with_scratch(SELLER_TABLES, |db| async move {
+                let (mut s, id, _, slot, sell) = a_seller(&db, 1).await;
+                let ware = s.cl(id).unwrap().items.inv.inv.get_mut(&slot).unwrap();
+                let d = std::sync::Arc::make_mut(&mut ware.item);
+                if bag {
+                    (d.ItemClass, d.BagSlots) = (1, 10);
+                } else {
+                    d.AugSlotType[0] = 7;
+                }
+                s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+                s.finish_one().await;
+                s.run_deferred().await;
+                assert!(s.cl(id).unwrap().items.inv.get(slot).is_none(), "bag {bag}");
+            })
+            .await;
+        }
     }
 
     /// EVENT_MERCHANT_SELL runs while the sold item is still in its slot (client_packet.cpp:14526, before

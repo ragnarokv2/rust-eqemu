@@ -1255,18 +1255,19 @@ impl Server {
         self.accept_task(client_id, task_id, mob, true).await;
     }
 
-    /// The NPC part of `ClientTaskState::CanAcceptNewTask`: the offering NPC is still there and within
-    /// MAX_TASK_SELECT_DISTANCE (60) of the client.
+    /// The giver part of `ClientTaskState::CanAcceptNewTask`: the offering mob is still there and within
+    /// MAX_TASK_SELECT_DISTANCE (60) of the client. Any mob: a script's `Client:TaskSelector` offers with the
+    /// client as its own giver.
     pub(crate) fn task_giver_near(&self, client_id: u16, mob: Option<u16>) -> bool {
         let Some(pos) = self.entity.clients.get(&client_id).map(|c| c.position) else {
             return false;
         };
-        mob.and_then(|m| self.entity.npcs.get(&m)).is_some_and(|n| {
-            let (dx, dy, dz) = (
-                pos[0] - n.position[0],
-                pos[1] - n.position[1],
-                pos[2] - n.position[2],
-            );
+        let giver = mob.and_then(|m| {
+            (self.entity.npcs.get(&m).map(|n| n.position))
+                .or_else(|| self.entity.clients.get(&m).map(|c| c.position))
+        });
+        giver.is_some_and(|g| {
+            let (dx, dy, dz) = (pos[0] - g[0], pos[1] - g[1], pos[2] - g[2]);
             (dx * dx + dy * dy + dz * dz).sqrt() <= 60.0
         })
     }
@@ -2874,6 +2875,23 @@ mod accept_tests {
     #[tokio::test]
     async fn a_task_that_was_never_offered_is_not_accepted() {
         let (mut s, id) = setup(quest(|_| {}));
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+    }
+
+    /// `Client:TaskSelector` offers with the client as its own giver (Lua_Client::TaskSelector), and
+    /// CanAcceptNewTask takes any mob that is there; an NPC that has left is refused. Before, only an NPC was
+    /// looked for, so a script's offer could not be accepted.
+    #[tokio::test]
+    async fn a_task_the_client_offers_itself_is_accepted() {
+        let (mut s, id) = setup(quest(|_| {}));
+        s.handle_task_quest_set_selector(id, id, &[TASK], false);
+        s.handle_accept_new_task(id, &accept(TASK, id)).await;
+        assert!(s.entity.clients[&id].tasks.is_task_active(TASK));
+
+        let (mut s, id) = setup(quest(|_| {}));
+        s.handle_task_quest_set_selector(id, NPC, &[TASK], false);
+        s.entity.npcs.remove(&NPC);
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
     }

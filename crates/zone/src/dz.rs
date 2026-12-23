@@ -1091,17 +1091,17 @@ impl Server {
     }
 
     /// One leader message through world: a text (`id` 0) as CZMessage_Struct, a string id as
-    /// CZClientMessageString_Struct (packed: string_id, u16 chat_type, client_name[64], args_size, args)
+    /// CZClientMessageString_Struct (both packed: see czww.rs)
     fn world_tell_by_name(&mut self, color: u32, name: &str, id: u32, args: &[String]) {
         let n = name.len().min(63);
         if id == 0 {
             let text = args.first().map_or("", String::as_str);
-            let mut b = vec![0u8; 588];
+            let mut b = vec![0u8; 585];
             b[0] = 5;
-            b[8..12].copy_from_slice(&color.to_le_bytes());
+            b[5..9].copy_from_slice(&color.to_le_bytes());
             let t = text.len().min(511);
-            b[12..12 + t].copy_from_slice(&text.as_bytes()[..t]);
-            b[524..524 + n].copy_from_slice(&name.as_bytes()[..n]);
+            b[9..9 + t].copy_from_slice(&text.as_bytes()[..t]);
+            b[521..521 + n].copy_from_slice(&name.as_bytes()[..n]);
             self.world.send(crate::czww::OP_CZ_MESSAGE, &b);
         } else {
             let mut a = vec![];
@@ -3106,8 +3106,8 @@ mod tests {
             b
         };
         s.cl(client).unwrap().outbox.clear();
-        s.world_cz_message(got[0].0, &rename(&got[0].1, 524));
-        s.world_cz_message(got[1].0, &rename(&got[1].1, 6));
+        s.world_cz_ww(got[0].0, &rename(&got[0].1, 521)).await;
+        s.world_cz_ww(got[1].0, &rename(&got[1].1, 6)).await;
         assert_eq!(s.cl(client).unwrap().outbox.len(), 2);
     }
 

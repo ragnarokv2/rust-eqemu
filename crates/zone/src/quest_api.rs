@@ -35,6 +35,18 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, fleeing: bool, enraged
     .fold(0, |acc, (_, bit)| acc | bit)
 }
 
+/// An NPC `eq.spawn2` has promised and the zone has not made yet, as scripts see it before they know more
+/// (`ThreadHost::spawn_slot` adds its name, level and hit points, `push` its position).
+// shortcut: the name is the npc type's, without the number the zone adds, and the stats are the row's before the
+// level roll and the loot; make the NPC at once if a script needs those
+pub(crate) fn pending_npc_info(npc_type: u32) -> EntInfo {
+    EntInfo {
+        kind: Some(EntKind::Npc),
+        npc_type_id: npc_type,
+        ..Default::default()
+    }
+}
+
 impl Server {
     /// `Client::GetSTR` .. `GetCHA`: the stat as `CalcSTR` .. `CalcCHA` left it (base, items, spells, AAs,
     /// capped)
@@ -635,6 +647,14 @@ impl Server {
         for (&id, c) in &self.entity.corpses {
             snap.insert(u32::from(id), self.corpse_info(c));
         }
+        let known = self.entity.reserved_info.lock().ok();
+        for (id, npc_type) in self.entity.pending_npcs() {
+            let info = known.as_ref().and_then(|k| k.get(&id).cloned());
+            snap.insert(
+                u32::from(id),
+                info.unwrap_or_else(|| pending_npc_info(npc_type)),
+            );
+        }
         snap
     }
 
@@ -647,6 +667,18 @@ impl Server {
         a: super::quest::Action,
         touched: &[u32],
     ) -> Option<Snapshot> {
+        // an NPC still being made: what is done to it, or with it, waits behind its spawn
+        let other = match &a {
+            super::quest::Action::Do(HostAction::MobOp { op, .. }) => mob_op_names(op),
+            _ => None,
+        };
+        let pending = self.entity.pending_npcs();
+        if pending
+            .iter()
+            .any(|&(id, _)| touched.contains(&u32::from(id)) || other == Some(u32::from(id)))
+        {
+            return None;
+        }
         match a {
             super::quest::Action::Do(h) => {
                 if !self.quest_now_ok(&h) {
@@ -814,9 +846,11 @@ impl Server {
                 }
                 let Some(nid) = heap(|| self.quest_spawn_npc_as(npc_type, pos, reserved)).await
                 else {
-                    // not made: the script's NPC never appears and the id is free again
+                    // not made: the script's NPC never appears and the id is free again, without what the script
+                    // stored on it
                     if let Some(r) = reserved {
                         self.entity.release_reserved(r);
+                        self.quest_prox.npc_vars.retain(|(m, _), _| *m != r);
                     }
                     return;
                 };
@@ -3518,6 +3552,53 @@ mod create_tests {
         let d = &s.entity.doors[&did];
         assert_eq!((d.entity_id, d.row.opentype, d.row.size), (did, 58, 100));
     }
+
+    /// EntityList::CreateDoor reads the zone's doors again: what the script changes after eq.create_door is on
+    /// the doors read then. Before, the change was made at once and the queued create_door threw it away.
+    #[tokio::test]
+    async fn a_door_change_after_create_door_stays() {
+        crate::itest::with_scratch(&[("doors", "zone = 'qeynos2'")], |db| async move {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s.load_zone_doors().await;
+            let (door_id, open_type) = s
+                .entity
+                .doors
+                .values()
+                .map(|d| (u32::from(d.door_id), d.row.opentype))
+                .next()
+                .unwrap();
+            let did = match s.entity.reserve_spawn(u32::MAX, false) {
+                Some(eq_quest_lua::SpawnSlot::Reserved(id)) => u32::from(id as u16),
+                other => panic!("{other:?}"),
+            };
+            s.quest_apply(vec![
+                crate::quest::Action::Do(HostAction::CreateDoor {
+                    entity_id: did,
+                    model: "DOOR2".into(),
+                    pos: [1.0, 2.0, 3.0, 4.0],
+                    open_type: 58,
+                    size: 100,
+                }),
+                crate::quest::Action::Do(HostAction::DoorOp {
+                    door_id,
+                    op: eq_quest_lua::DoorOp::SetOpenType(open_type as u32 + 1),
+                }),
+            ]);
+            s.quest_flush().await;
+            let d = s
+                .entity
+                .doors
+                .values()
+                .find(|d| u32::from(d.door_id) == door_id)
+                .unwrap();
+            assert_eq!(d.row.opentype, open_type + 1);
+        })
+        .await;
+    }
 }
 
 #[cfg(test)]
@@ -3756,6 +3837,32 @@ pub(crate) fn acts_on(a: &HostAction, who: u32) -> bool {
         | H::NpcFactionHits { client, .. }
         | H::Faction { client, .. } => *client == who,
         _ => false,
+    }
+}
+
+/// The other mob a mob operation names (a `Set`'s number may be an entity id).
+fn mob_op_names(op: &eq_quest_lua::MobOp) -> Option<u32> {
+    use eq_quest_lua::MobOp as M;
+    match *op {
+        M::SetTarget(m)
+        | M::CopyHateList(m)
+        | M::SetFollowId(m)
+        | M::SetHate { target: m, .. }
+        | M::Follow { target: m, .. }
+        | M::HealDamage { caster: m, .. }
+        | M::TranslocateConfirm { caster: m, .. }
+        | M::CloneAppearance { other: m, .. }
+        | M::FilteredMessage { sender: m, .. } => Some(m),
+        M::FaceTarget(m) => m,
+        M::Set {
+            key: "SetPet" | "SetDuelTarget" | "SetHorseId",
+            args,
+        } => Some(args[0] as u32),
+        M::Set {
+            key: "CheckIncreaseSkill",
+            args,
+        } => Some(args[1] as u32),
+        _ => None,
     }
 }
 

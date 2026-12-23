@@ -692,7 +692,7 @@ impl Server {
         cl.queue(op, b);
     }
 
-    fn send_item_packet_at(&mut self, id: u16, slot: i16, ptype: i32) {
+    pub(crate) fn send_item_packet_at(&mut self, id: u16, slot: i16, ptype: i32) {
         let inst = self.cl(id).and_then(|c| c.items.inv.get(slot).cloned());
         if let Some(i) = inst {
             self.send_item_packet(id, slot, &i, ptype);

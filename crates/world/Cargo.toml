@@ -30,3 +30,7 @@ mysql_async = { version = "0.37", default-features = false, features = ["minimal
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 axum = "0.8"
+
+[dev-dependencies]
+# tests read what world writes with the zone's own reader
+rust-zone = { path = "../zone" }

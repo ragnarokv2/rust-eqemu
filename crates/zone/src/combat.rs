@@ -1,5 +1,6 @@
 //! Client and NPC ordinary melee (zone/attack.cpp, aggro.cpp and the combat ticks).
 
+use eq_quest_lua::HateFilter;
 use std::collections::HashMap;
 
 use eq_formulas::combat::{
@@ -514,6 +515,9 @@ pub(crate) struct HatePick<'a> {
     smart: bool,
     melee_range_mod: i32,
     hitbox: f32,
+    /// a linkdead client counts: the pick a script reads, as upstream, whose pick does not ask
+    /// shortcut: the AI's picks leave one out (its attacks skip a linkdead client); upstream NPCs keep on it
+    linkdead: bool,
     hp_ratios: std::cell::RefCell<HashMap<u16, f32>>,
 }
 
@@ -532,6 +536,7 @@ impl<'a> HatePick<'a> {
             smart: rules.b("Aggro:SmartAggroList"),
             melee_range_mod: rules.i("Aggro:MeleeRangeAggroMod"),
             hitbox: rules.r("Combat:HitBoxMod"),
+            linkdead: false,
             hp_ratios: Default::default(),
         }
     }
@@ -542,6 +547,11 @@ impl<'a> HatePick<'a> {
     /// client type in melee range with the most hate. Without it the plain hate top.
     /// shortcut: `is_entity_frenzy` (the frenzied entry that always takes the top) is not modelled; the hate list has none.
     pub(crate) fn most_hate(&self, n: &Npc) -> Option<u16> {
+        self.most_hate_of(n, HateFilter::All)
+    }
+
+    /// [`Self::most_hate`] over the entries `filter` takes (hate_list.cpp:396-403)
+    fn most_hate_of(&self, n: &Npc, filter: HateFilter) -> Option<u16> {
         let (r, a) = (self.rules, Body::from(n));
         let owner = n.pet.as_ref().map(|p| p.owner);
         let mut top: Option<(u16, i64)> = None;
@@ -549,10 +559,20 @@ impl<'a> HatePick<'a> {
         for (id, _, stored) in n.combat.hate.entries() {
             let held = |t: Option<(u16, i64)>| t.map_or(-1, |t| t.1);
             let client = self.clients.get(&id);
+            let npc = self.alive.get(&id);
+            if !match filter {
+                HateFilter::All => true,
+                HateFilter::Bots => npc.is_some_and(|o| o.is_bot),
+                HateFilter::Clients => client.is_some(),
+                HateFilter::Npcs => npc.is_some_and(|o| !o.is_bot),
+            } {
+                continue;
+            }
             // (the mob's body, sitting, its buffs' sanctuary and passive, wounded, a client type)
             let (body, sitting, sanctuary, passive, wounded, client_type) = if let Some(c) = client
             {
-                if owner == Some(id) || !(c.connected() && !c.zoning && !c.combat.dead) {
+                let here = c.connected() || (self.linkdead && c.is_ld());
+                if owner == Some(id) || !here || c.zoning || c.combat.dead {
                     continue;
                 }
                 let b = &c.buffs;
@@ -564,7 +584,7 @@ impl<'a> HatePick<'a> {
                     None,
                     true,
                 )
-            } else if let Some(o) = self.alive.get(&id) {
+            } else if let Some(o) = npc {
                 (
                     o.body,
                     false,
@@ -797,7 +817,7 @@ impl Client {
         if self.class_mask == 0 {
             self.class_ == class
         } else {
-            self.class_mask & (1u32 << class) != 0
+            self.class_mask & crate::hooks::class_mask_bit(class) != 0
         }
     }
 
@@ -3552,8 +3572,14 @@ impl Server {
         }
     }
 
-    /// `HateList::GetMobWithMostHateOnList(this)` for the NPC `nid` (the scan's pick, for the entries of its own list).
-    fn mob_with_most_hate(&self, nid: u16) -> Option<u16> {
+    /// `HateList::GetMobWithMostHateOnList(this)` for the NPC `nid` (the scan's pick, for the entries of its own list
+    /// that `filter` takes; `linkdead` as in [`HatePick`]).
+    pub(crate) fn mob_with_most_hate(
+        &self,
+        nid: u16,
+        filter: HateFilter,
+        linkdead: bool,
+    ) -> Option<u16> {
         let n = self.entity.npcs.get(&nid)?;
         let alive: HashMap<u16, Hated> = n
             .combat
@@ -3561,7 +3587,9 @@ impl Server {
             .ids()
             .filter_map(|id| Some((id, Hated::of(self.entity.npcs.get(&id)?)?)))
             .collect();
-        HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules).most_hate(n)
+        let mut pick = HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules);
+        pick.linkdead = linkdead;
+        pick.most_hate_of(n, filter)
     }
 
     /// The NPCs that have `id` targeted: `Mob::RemoveFromHateList` takes it off their hate lists and `SetTarget(the mob with the
@@ -3610,7 +3638,7 @@ impl Server {
             }
         }
         if target == Some(who) {
-            let next = self.mob_with_most_hate(nid);
+            let next = self.mob_with_most_hate(nid, HateFilter::All, false);
             self.npc_set_target(nid, next);
         }
         found
@@ -4142,6 +4170,19 @@ mod tests {
             client_mob(&c, &db, &rules).has_skill[skill::PARRY],
             "two classes"
         );
+    }
+
+    /// Mob::HasClass with a class mask: a class id of 32 and above (the bare-handed second swing asks for 34,
+    /// `MonkGM`) is in no mask. Before, asking for it panicked in debug and answered yes to any Cleric's mask
+    /// in release.
+    #[test]
+    fn a_class_past_the_mask_is_not_in_it() {
+        let (mut c, _rules) = warrior_with(0, 0);
+        c.class_mask = (1 << class::CLERIC) | (1 << class::WARRIOR);
+        assert!(c.has_class(class::CLERIC));
+        for k in [32, 34, 255] {
+            assert!(!c.has_class(k), "{k}");
+        }
     }
 
     /// `CanThisClassDualWield` asks `HasSkill(DualWield)` (mob.cpp:4636): a Dual Wield value on a class with no cap for it is not a
@@ -6274,7 +6315,11 @@ mod tests {
         let mut add = |s: &mut crate::Server, name: &str, client: bool, buff: &str| {
             let id = if client {
                 let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
-                c.client_state = ClientState::Connected;
+                c.client_state = if buff == "ld" {
+                    ClientState::LinkDead
+                } else {
+                    ClientState::Connected
+                };
                 c.conn_state = ConnState::ClientConnectFinished;
                 c.name = name.as_bytes().to_vec();
                 c.current_hp = 100;
@@ -6306,7 +6351,20 @@ mod tests {
         for (id, h) in entries {
             list.add(id, h, 0);
         }
-        s.mob_with_most_hate(center).map(|id| ids[&id].clone())
+        s.mob_with_most_hate(center, HateFilter::All, true)
+            .map(|id| ids[&id].clone())
+    }
+
+    /// A script's hate top takes a linkdead client: `GetMobWithMostHateOnList` does not ask. Before, it was passed
+    /// over.
+    #[test]
+    fn a_scripts_hate_top_may_be_linkdead() {
+        for smart in [true, false] {
+            assert_eq!(
+                hate_top(smart, &[("Gone", 500, "ld"), ("Zed", 10, "")], &[]).as_deref(),
+                Some("Gone")
+            );
+        }
     }
 
     /// Sanctuary, divine aura, mez and fear apply to every mob on the list, an NPC too (hate_list.cpp:405-425).

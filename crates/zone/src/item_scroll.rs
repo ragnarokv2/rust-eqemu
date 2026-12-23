@@ -15,7 +15,7 @@ const REPLACE_POPUP_ID: u32 = 1_000_001;
 
 /// The bit of a class in an item's `Classes` (`1 << (class - 1)`): none for class 0 and for a class id over 32
 /// (`#set class_permanent` takes any number; the shift would wrap around to a player class's bit).
-fn class_bit(class: u8) -> u32 {
+pub(crate) fn class_bit(class: u8) -> u32 {
     u32::from(class)
         .checked_sub(1)
         .and_then(|n| 1u32.checked_shl(n))

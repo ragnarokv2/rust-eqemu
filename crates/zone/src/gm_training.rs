@@ -386,8 +386,12 @@ impl Server {
             if have == 0 {
                 // a new skill: SkillCaps::GetSkillTrainLevel finds the cap row (and says level 1)
                 // with more than one class in the mask, for any of them, as `client_cap` above
-                let single = mask == 0 || mask == 1u32 << class;
-                let classes = if single { 1u32 << class } else { mask };
+                let single = mask == 0 || mask == crate::hooks::class_mask_bit(class);
+                let classes = if single {
+                    crate::hooks::class_mask_bit(class)
+                } else {
+                    mask
+                };
                 let t_level = u16::from((1u8..=16).any(|c| {
                     let key = (c, max_level, skill as u8);
                     classes & (1u32 << c) != 0 && self.combat_data.caps.contains_key(&key)

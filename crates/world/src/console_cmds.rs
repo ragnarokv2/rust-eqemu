@@ -406,13 +406,13 @@ impl World {
                         a[1].parse::<i32>().unwrap_or(0)
                     ),
                 );
-                // CZSignal_Struct { uint8 update_type; int update_identifier; int signal_id; char client_name[64] ... } + name
-                let mut b = vec![0u8; 76];
+                // CZSignal_Struct (packed): u8 update_type, i32 identifier, i32 signal_id, client_name[64]
+                let mut b = vec![0u8; 73];
                 b[0] = CZ_UPDATE_TYPE_CLIENT_NAME;
-                b[8..12].copy_from_slice(&a[1].parse::<i32>().unwrap_or(0).to_le_bytes());
+                b[5..9].copy_from_slice(&a[1].parse::<i32>().unwrap_or(0).to_le_bytes());
                 let name = a[0].as_bytes();
                 let n = name.len().min(63);
-                b[12..12 + n].copy_from_slice(&name[..n]);
+                b[9..9 + n].copy_from_slice(&name[..n]);
                 self.zones_send_all(crate::ops::CZSignal, &b);
             }
             "whoami" => {
@@ -728,6 +728,60 @@ mod tests {
         assert!(t.contains("There are no zones locked."));
         assert!(t.contains("#zonelock sub-commands"));
         assert!(t.contains("No zone with the short name 'nowhere' exists."));
+    }
+
+    /// What the console sends is what a zone reads (`common/servertalk.h`, packed). Before, the signal, spell
+    /// and move packets were written as if the structs were not packed.
+    #[tokio::test]
+    async fn a_zone_reads_what_the_cross_zone_commands_send() {
+        use rust_zone::czww::{Msg, What, Who, parse};
+        let mut w = world();
+        let mut rx = open(&mut w, "127.0.0.1:5000").await;
+        text(&mut rx);
+        let mut zone = crate::adventure::tests::add_zone(&mut w, 1, 1, 0);
+        w.console_event(ConsoleEv::Lines(
+            1,
+            b"signalcharbyname Alice 42\nczcast group 3 77\nczcast name Alice 77\nczmove group 3 5\nwwcast 12 1 200\nwwmove 5 1 200\nwwmarquee 5 hello world\n"
+                .to_vec(),
+        ))
+        .await;
+        let mut got = vec![];
+        while let Ok(f) = zone.try_recv() {
+            let (op, body) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            got.push(parse(op, body).unwrap_or_else(|| panic!("opcode {op:#x} is not read")));
+        }
+        let msg = |who, what| Msg { who, what };
+        let spell = |spell_id| What::Spell {
+            cast: true,
+            spell_id,
+        };
+        let everyone = Who::Status { min: 1, max: 200 };
+        let to = |instance_id| What::MoveInstance {
+            instance_id,
+            pos: [0.0; 4],
+        };
+        assert_eq!(
+            got,
+            vec![
+                msg(Who::Name("Alice".into()), What::Signal(42)),
+                msg(Who::Group(3), spell(77)),
+                msg(Who::Name("Alice".into()), spell(77)),
+                msg(Who::Group(3), to(5)),
+                msg(everyone.clone(), spell(12)),
+                msg(everyone, to(5)),
+                msg(
+                    Who::Status { min: 0, max: 0 },
+                    What::Marquee {
+                        typ: 5,
+                        priority: 510,
+                        fade_in: 0,
+                        fade_out: 0,
+                        duration: 5000,
+                        text: "hello world".into(),
+                    },
+                ),
+            ]
+        );
     }
 
     #[tokio::test]

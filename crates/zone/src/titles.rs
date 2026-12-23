@@ -118,7 +118,7 @@ impl Server {
                     return false;
                 }
                 // Class::None is 0
-                if t.class_ >= 0 && !c.has_class(t.class_ as u8) {
+                if t.class_ >= 0 && !u8::try_from(t.class_).is_ok_and(|k| c.has_class(k)) {
                     return false;
                 }
                 let spent = c.pp.aapoints_spent as i64;

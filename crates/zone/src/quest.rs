@@ -124,6 +124,13 @@ impl Action {
         }
     }
 
+    fn is_chat(&self) -> bool {
+        matches!(
+            self,
+            Action::Say(..) | Action::Shout(..) | Action::Emote(..) | Action::Message(..)
+        )
+    }
+
     /// The client whose tasks a queued action changes.
     fn task_client(&self) -> Option<u32> {
         match self {
@@ -538,6 +545,12 @@ impl ThreadHost {
             _ => None,
         };
         let changes_tasks = a.task_client().map(|id| (id, a.clone()));
+        if let Action::Do(HostAction::Spawn {
+            id: Some(id), pos, ..
+        }) = &a
+        {
+            self.place_pending(*id, *pos);
+        }
         self.actions.borrow_mut().push(a);
         if let Some(id) = changed {
             self.reread(id);
@@ -545,6 +558,20 @@ impl ThreadHost {
         if let Some((id, a)) = changes_tasks {
             self.predict_tasks(id, a);
         }
+    }
+
+    /// Where a promised NPC will stand: the lists of this event and of the ones after it show it there.
+    fn place_pending(&self, id: u32, pos: [f32; 4]) {
+        let Some(mut info) = self.cur.borrow().get(&id).map(|e| (**e).clone()) else {
+            return;
+        };
+        (info.pos, info.spawn_point) = (pos, pos);
+        self.cur.borrow_mut().insert(id, Rc::new(info.clone()));
+        self.ask(move |s| {
+            if let Ok(mut k) = s.entity.reserved_info.lock() {
+                k.insert(id as u16, info);
+            }
+        });
     }
 
     /// Reads an entity again that the event's snapshot already holds.
@@ -666,27 +693,31 @@ impl ThreadHost {
 }
 
 impl ThreadHost {
-    /// True when the database answers that there is no such NPC type (a type the zone has loaded is
-    /// not looked up again); false when it cannot be asked.
-    fn npc_type_missing(&self, npc_type: u32) -> bool {
-        let Some((false, table)) = self.ask(move |s| {
-            let loaded = s
+    /// The name, level and hit points of an NPC type (of the zone's table, else the database). `Some(None)`: the
+    /// database answers that there is no such type; `None`: it cannot be asked.
+    #[allow(clippy::type_complexity)]
+    fn npc_type_basics(&self, npc_type: u32) -> Option<Option<(String, i32, i64)>> {
+        let (loaded, table) = self.ask(move |s| {
+            let t = s
                 .zone
                 .as_ref()
-                .is_some_and(|z| z.spawns.npctable.contains_key(&npc_type));
-            (loaded, s.db.t("npc_types"))
-        }) else {
-            return false;
-        };
+                .and_then(|z| z.spawns.npctable.get(&npc_type));
+            (
+                t.map(|t| (t.name.clone(), i32::from(t.level), t.max_hp)),
+                s.db.t("npc_types"),
+            )
+        })?;
+        if loaded.is_some() {
+            return Some(loaded);
+        }
         self.instances
             .write(async |db| {
                 use mysql_async::prelude::Queryable;
-                let sql = format!("SELECT id FROM {table} WHERE id = {npc_type}");
+                let sql = format!("SELECT name, level, hp FROM {table} WHERE id = {npc_type}");
                 let mut c = db.conn().await.ok()?;
-                c.query_first::<u32, _>(sql).await.ok()
+                c.query_first::<(String, i32, i64), _>(sql).await.ok()
             })
             .flatten()
-            .is_some_and(|row| row.is_none())
     }
 }
 
@@ -833,11 +864,23 @@ impl QuestHost for ThreadHost {
     }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
         // QuestManager::spawn2 / unique_spawn: nil for a type without a npc_types row
-        if self.npc_type_missing(npc_type) {
-            return None;
+        let basics = match self.npc_type_basics(npc_type) {
+            Some(None) => return None,
+            b => b.flatten(),
+        };
+        let slot = self
+            .ask(move |s| s.entity.reserve_spawn(npc_type, unique))
+            .flatten();
+        // EntityList::AddNPC is inside the call: the lists this event has read get it too
+        if let Some(eq_quest_lua::SpawnSlot::Reserved(id)) = slot {
+            let mut info = crate::quest_api::pending_npc_info(npc_type);
+            if let Some((name, level, hp)) = basics {
+                info.type_name.clone_from(&name);
+                (info.name, info.level, info.hp, info.max_hp) = (name, level, hp, hp);
+            }
+            self.cur.borrow_mut().insert(id, Rc::new(info));
         }
-        self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
-            .flatten()
+        slot
     }
     fn client_item_at(
         &self,
@@ -2777,6 +2820,10 @@ impl Server {
         self.quests = None;
         std::sync::Arc::make_mut(&mut self.rules.formula).mods = eq_formulas::mods::Mods(None);
         self.quest_pending.clear();
+        // the spawns that were queued with it are not made either
+        if let Ok(mut r) = self.entity.reserved.lock() {
+            r.clear();
+        }
     }
 
     /// QuestParserCollection::EventNPC. `init` is the other party (`e.other`), `extra` the C++
@@ -3457,8 +3504,24 @@ impl Server {
     /// Does what a script asked for. Chat lines go out now; items need the database, so they wait
     /// for `quest_flush` (the events fire from synchronous code too, e.g. NPC spawn).
     pub(crate) fn quest_apply(&mut self, actions: Vec<Action>) {
+        let promised = self.entity.pending_npcs();
+        let pending = |id: u32| promised.iter().any(|&(p, _)| u32::from(p) == id);
+        // the NPC of a death event is gone by the flush: what it says cannot wait
+        let departed = self.quest_prox.departed.as_ref().map(|d| u32::from(d.0));
         for a in actions {
             match a {
+                // said by (or to) an NPC still being made: it waits behind the spawn, and the chat after it waits
+                // too, so the lines keep their order
+                Action::Say(id, _)
+                | Action::Emote(id, _)
+                | Action::Shout(id, _)
+                | Action::Message(id, ..)
+                    if pending(id)
+                        || departed != Some(id)
+                            && self.quest_pending.iter().any(Action::is_chat) =>
+                {
+                    self.quest_pending.push(a)
+                }
                 // GENERIC_SAY / GENERIC_EMOTE through MessageCloseString(dist 200, type 10)
                 Action::Var(w) => match w {
                     VarWrite::Entity(id, name, Some(v)) => {
@@ -3478,6 +3541,21 @@ impl Server {
                     }
                     VarWrite::ZoneClear => self.quest_prox.zone_vars.clear(),
                 },
+                // Lua_Door: what a script changes about a door is there for the click that raised the event.
+                // (The save is async and waits; what follows it waits too, so it saves what C++ saves. So does
+                // eq.create_door, and EntityList::CreateDoor reads the doors again: a change after it waits, or is lost.)
+                Action::Do(HostAction::DoorOp { door_id, op })
+                    if op != eq_quest_lua::DoorOp::CreateDatabaseEntry
+                        && !self.quest_pending.iter().any(|p| match p {
+                            Action::Do(HostAction::DoorOp {
+                                door_id: d,
+                                op: eq_quest_lua::DoorOp::CreateDatabaseEntry,
+                            }) => *d == door_id,
+                            p => matches!(p, Action::Do(HostAction::CreateDoor { .. })),
+                        }) =>
+                {
+                    self.quest_door_op(door_id, op)
+                }
                 Action::Say(id, msg) => {
                     if self.rules.b("Chat:QuestDialogueUsesDialogueWindow") {
                         self.say_in_dialogue_windows(id as u16, &msg);
@@ -3819,6 +3897,8 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
+            } else if a.is_chat() {
+                self.quest_apply(vec![a]);
             } else if let Action::SpeakWith(client_id, _, npc) = a
                 && self.handle_task_speak_with(client_id as u16, npc).await
             {

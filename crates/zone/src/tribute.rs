@@ -30,6 +30,13 @@ fn u32_at(d: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
 }
 
+/// Why an item is not taken for favor, personal or guild: the augments in it would be destroyed with it (the
+/// C++ takes it, tribute.cpp:216 and client_packet.cpp:17170).
+pub(crate) fn tribute_refusal(inst: &crate::item_instance::ItemInstance) -> Option<&'static str> {
+    inst.is_augmented()
+        .then_some("You cannot tribute an augmented item.")
+}
+
 impl Server {
     /// One tribute of the table (the list is read once, by the first request).
     async fn tribute_by_id(&mut self, id: u32) -> Option<TributeData> {
@@ -250,6 +257,10 @@ impl Server {
         let Some(inst) = c.items.inv.get(slot).filter(|i| !i.is_class_bag()) else {
             return 0;
         };
+        if let Some(why) = tribute_refusal(inst) {
+            c.message(CHAT_RED, why);
+            return 0;
+        }
         // what it is worth
         let mut pts = inst.item.Favor as i32;
         if pts < 1 {
@@ -575,6 +586,22 @@ mod tests {
         s.entity.npcs.get_mut(&master).unwrap().position = [900.0, 0.0, 0.0, 0.0];
         s.handle_tribute_money(id, &le(&[1, m, 0])).await;
         assert_eq!({ s.entity.clients[&id].pp.platinum }, 6);
+    }
+
+    /// An augmented item is not taken: the augments in it would be destroyed with it. Before, all of it went
+    /// for the item's favor.
+    #[tokio::test]
+    async fn an_augmented_item_is_not_tributed() {
+        let (mut s, id, master) = world();
+        let mut sword =
+            ItemInstance::create_base(s.get_item(5000).unwrap(), 1, &mut s.items.serials);
+        let aug = ItemInstance::create_base(s.get_item(5001).unwrap(), 1, &mut s.items.serials);
+        sword.put_augment(0, aug);
+        s.cl(id).unwrap().items.inv.put_item(23, sword);
+        s.handle_tribute_item(id, &le(&[23, 1, u32::from(master), 0]))
+            .await;
+        assert!(s.entity.clients[&id].items.inv.get(23).is_some());
+        assert_eq!({ s.entity.clients[&id].pp.tribute_points }, 0);
     }
 
     fn choose(t: &[u32; 5], tiers: &[u32; 5]) -> Vec<u8> {

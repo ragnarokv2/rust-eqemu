@@ -1754,7 +1754,7 @@ mod tests {
         assert_eq!(balance(&mut s, id), 150);
     }
 
-    /// A reload that cannot read, so a purchase is still paid for.
+    /// A reload that cannot read keeps the list, so a purchase is still paid for.
     #[tokio::test]
     async fn a_failed_currency_reload_does_not_make_wares_free() {
         let (mut s, id, npc) = trading();

@@ -385,7 +385,7 @@ mod tests {
         (c.combat.feigned, c.combat.appearance) = (true, crate::npc::EA_SITTING);
         s.spell_finished(id, id, &Arc::new(sp)).await;
         let c = &s.entity.clients[&id];
-        assert!(!c.combat.feigned && !c.combat.sitting());
+        assert!(!c.combat.feigned && c.combat.appearance == crate::npc::EA_STANDING);
         assert_ne!(c.horse_id, 0);
         assert!(
             c.outbox

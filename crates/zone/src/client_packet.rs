@@ -1418,31 +1418,29 @@ impl Server {
         }
     }
 
-    /// `EntityList::SendZoneAppearance` (entity.cpp:4766-4768): the size of every other NPC or client whose size is
-    /// not its base size (an NPC's `npc_types.size`, a client's 0), as OP_SpawnAppearance (RoF2: OP_ChangeSize).
+    /// `EntityList::SendZoneAppearance` (entity.cpp:4763-4768): of every other NPC or client, the animation if it
+    /// does not stand, and the size if it is not its base size (an NPC's `npc_types.size`, a client's 0), as
+    /// OP_SpawnAppearance (RoF2: OP_ChangeSize).
     pub(crate) fn send_zone_appearance(&mut self, id: u16) {
-        let sized: Vec<(u16, f32)> = self
-            .entity
-            .npcs
-            .iter()
-            .filter(|(_, n)| n.size != n.npc_type.size)
-            .map(|(&i, n)| (i, n.size))
-            .chain(
-                self.entity
-                    .clients
-                    .iter()
-                    .filter(|(_, c)| c.size != 0.0)
-                    .map(|(&i, c)| (i, c.size)),
-            )
-            .filter(|&(i, _)| i != id)
-            .collect();
+        let npcs = self.entity.npcs.iter().map(|(&i, n)| {
+            let size = (n.size != n.npc_type.size).then_some(n.size);
+            (i, n.appearance, size)
+        });
+        let clients = self.entity.clients.iter().map(|(&i, c)| {
+            let size = (c.size != 0.0).then_some(c.size);
+            (i, c.combat.appearance, size)
+        });
+        let mobs: Vec<(u16, u8, Option<f32>)> = npcs.chain(clients).filter(|m| m.0 != id).collect();
         let Some(c) = self.cl(id) else { return };
-        for (mob, size) in sized {
-            let mut sa: SpawnAppearance_Struct = pod::zeroed();
-            sa.spawn_id = mob;
-            sa.r#type = 29; // AppearanceType::Size
-            sa.parameter = size as u32;
-            c.queue_connected(OP_SpawnAppearance, pod::to_vec(&sa));
+        for (mob, appearance, size) in mobs {
+            let anim = (appearance != crate::npc::EA_STANDING)
+                .then(|| (14, crate::npc::appearance_value(appearance)));
+            // AppearanceType::Animation 14, AppearanceType::Size 29
+            for (typ, parameter) in anim.into_iter().chain(size.map(|s| (29, s as u32))) {
+                let mut sa: SpawnAppearance_Struct = pod::zeroed();
+                (sa.spawn_id, sa.r#type, sa.parameter) = (mob, typ, parameter);
+                c.queue_connected(OP_SpawnAppearance, pod::to_vec(&sa));
+            }
         }
     }
 
@@ -1836,7 +1834,7 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.send_guild_zone_in_packets(id).await;
         self.phase("cc: guild", t);
-        // EntityList::SendZoneAppearance: who sits or lies is in the spawn packet (StandState); the sizes
+        // EntityList::SendZoneAppearance: animations and sizes
         self.send_zone_appearance(id);
         // EntityList::SendNimbusEffects: the particle effects (up to 3) of every other mob that has some
         let nimbus: Vec<(u16, [u32; 3])> = self
@@ -3578,9 +3576,9 @@ mod exp_bar_tests {
         let other = s.entity.clients.get_mut(&ids[1]).unwrap();
         other.combat.nimbus = [0, 77, 0];
         other.mob.appearance_effects[0] = (12, 4);
-        other.combat.appearance = crate::npc::EA_SITTING;
+        other.combat.client_action(crate::npc::EA_SITTING);
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 110);
-        other.combat.appearance = crate::npc::EA_STANDING;
+        other.combat.client_action(crate::npc::EA_STANDING);
         other.combat.feigned = true;
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 115);
         other.combat.feigned = false;

@@ -4,8 +4,7 @@
 //! (`Client::fear_run`) whose position follows the client's. Input that would act for the client is ignored
 //! while it runs (`IsAIControlled`: position updates, casting, item clicks, auto attack, chat, animations).
 //! `Character:ProcessFearedProximity` keeps the proximity events of a running client. The charm side of
-//! `AI_Process` is `client_charm.rs`. Not ported: restoring the target and the sitting animation on release (the
-//! client stands).
+//! `AI_Process` is `client_charm.rs`. Not ported: restoring the target on release.
 
 use std::sync::Arc;
 
@@ -19,7 +18,6 @@ pub(crate) const NOT_IN_CONTROL: u32 = 12368;
 const APPEARANCE_ANIMATION: u16 = 14;
 const APPEARANCE_LINKDEAD: u16 = 18;
 const ANIM_FREEZE: u32 = 102;
-const ANIM_STANDING: u32 = 100;
 const RED: u32 = 13;
 
 impl Server {
@@ -98,13 +96,15 @@ impl Server {
             return;
         }
         c.message_string(RED, PLAYER_REGAIN);
+        let anim = crate::npc::appearance_value(c.combat.appearance);
         // Charm_Struct { owner_id 0, pet_id, command 0 } to everyone
         let mut b = 0u32.to_le_bytes().to_vec();
         b.extend(u32::from(id).to_le_bytes());
         b.extend(0u32.to_le_bytes());
         self.entity
             .queue_clients(None, false, eq_rof2::ops::OP_Charm, &b);
-        self.send_appearance(id, APPEARANCE_ANIMATION, ANIM_STANDING, true);
+        // mob_ai.cpp:540
+        self.send_appearance(id, APPEARANCE_ANIMATION, anim, true);
         self.send_appearance(id, APPEARANCE_LINKDEAD, 0, true);
     }
 

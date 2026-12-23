@@ -77,8 +77,11 @@ pub struct Combat {
     /// AA points a `SetEXP` just gave, for the `QueryServ:PlayerLogAARate` query
     pub aa_points_gained: u32,
     pub death_timer: Option<Timer>,
-    /// `Mob::_appearance` (EmuAppearance)
+    /// `Mob::_appearance` (EmuAppearance): how others see the client; a script changes only this
     pub appearance: u8,
+    /// `Client::playeraction` (same numbers): what the client last reported, for IsSitting / IsStanding /
+    /// IsCrouching and what hangs on them
+    pub playeraction: u8,
     aggro_scan: Option<Timer>,
     same_delay_wield: u8,
     pub(crate) timers: AttackTimers,
@@ -159,7 +162,12 @@ pub struct Combat {
 
 impl Combat {
     pub fn sitting(&self) -> bool {
-        self.appearance == crate::npc::EA_SITTING
+        self.playeraction == crate::npc::EA_SITTING
+    }
+
+    /// The client's own OP_SpawnAppearance: it sets both.
+    pub(crate) fn client_action(&mut self, ea: u8) {
+        (self.appearance, self.playeraction) = (ea, ea);
     }
 }
 
@@ -277,6 +285,7 @@ impl Default for Combat {
             aa_points_gained: 0,
             death_timer: None,
             appearance: crate::npc::EA_STANDING,
+            playeraction: crate::npc::EA_STANDING,
             aggro_scan: None,
             same_delay_wield: 0,
             timers: AttackTimers::default(),
@@ -1826,7 +1835,7 @@ impl Server {
         if parameter == 110 {
             c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
         }
-        c.combat.appearance = appearance;
+        c.combat.client_action(appearance);
         if parameter == 100 {
             c.camp_timer.disable();
             c.bot_camp_timer.disable();
@@ -1873,6 +1882,8 @@ impl Server {
         let Some(target) = c.combat.target.filter(|_| {
             c.in_zone()
                 && !c.combat.feigned
+                // client_process.cpp:337
+                && c.combat.appearance != crate::npc::EA_DEAD
                 && c.combat.auto_attack
                 // a bard sings and swings; anything else being cast stops the attack
                 && c
@@ -5648,7 +5659,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = [1.1, 6.0, 3.0, 256.0];
-        c.combat.appearance = crate::npc::EA_SITTING;
+        c.combat.client_action(crate::npc::EA_SITTING);
         c.pp.gm = 1;
         c.current_hp = 500;
         let id = s.entity.add_client(c);
@@ -5795,7 +5806,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = [1.1, 6.0, 3.0, 256.0];
-        c.combat.appearance = crate::npc::EA_SITTING;
+        c.combat.client_action(crate::npc::EA_SITTING);
         c.pp.gm = 1;
         c.current_hp = 50;
         let id = s.entity.add_client(c);
@@ -5870,7 +5881,7 @@ mod tests {
             c.client_state = ClientState::Connected;
             c.conn_state = ConnState::ClientConnectFinished;
             c.position = [1.1, 6.0, 3.0, heading];
-            c.combat.appearance = crate::npc::EA_STANDING;
+            c.combat.client_action(crate::npc::EA_STANDING);
             c.pp.skills[skill::RIPOSTE] = 250;
             c.pp.gm = 1;
             c.current_hp = 50;

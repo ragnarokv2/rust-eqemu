@@ -3929,6 +3929,7 @@ end"#,
             max_mana: 500,
             max_end: 300,
             appearance: 1,
+            posture: 1,
             ..Default::default()
         },
     );
@@ -5553,6 +5554,7 @@ end"#,
             name: "Guard".into(),
             casting: true,
             appearance: 1,
+            posture: 1,
             npc_stats: vec![("ac", 120.0)],
             ..Default::default()
         },

@@ -3198,7 +3198,7 @@ mod tests {
             .npc_vars
             .insert((900, "flag".into()), "npc".into());
         s.quest_proximity_update(old, [1.0, 2.0, 3.0]);
-        // (the /afk toggle is throttled to one in 250 ms from the first sight of the client)
+        // (the /afk toggle is throttled to one in 250 ms)
         crate::timer::set_for_test(10_000);
         s.reset_afk_timer(old);
         crate::timer::set_for_test(11_000);

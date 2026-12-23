@@ -29,6 +29,9 @@ pub(crate) struct AfkState {
 
 impl AfkState {
     fn new(character_id: u32) -> Self {
+        // the C++ starts the timer with the Client, so it has run out before the first /afk
+        let mut toggle = Timer::new(250);
+        toggle.trigger();
         AfkState {
             character_id,
             idle: false,
@@ -36,7 +39,7 @@ impl AfkState {
             manual: false,
             reset: false,
             last_moved: current_time(),
-            toggle: Timer::new(250),
+            toggle,
         }
     }
 }
@@ -245,5 +248,23 @@ impl Server {
                 c.outbox.push((eq_rof2::ops::OP_ClientUpdate, u));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::client::Client;
+    use crate::itest::{dead_db, server, test_zone_row};
+
+    #[tokio::test]
+    async fn the_first_afk_of_a_client_is_taken_and_a_second_at_once_is_not() {
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        let id = s.entity.add_client(c);
+        s.afk_appearance(id, 1);
+        assert!(s.entity.clients[&id].is_afk);
+        s.afk_appearance(id, 0);
+        assert!(s.entity.clients[&id].is_afk);
     }
 }

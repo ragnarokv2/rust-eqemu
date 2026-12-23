@@ -149,7 +149,6 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         ),
         item(25, SHURIKEN, 20),
         item(26, SATCHEL, 1),
-        item(4010 + 3 * 200, CLOTH_VEIL, 1),
         item(27, NO_PRICE, 1),
         item(28, LORE, 1),
         item(29, CLOTH_VEIL, 1),
@@ -329,7 +328,8 @@ async fn run(
     window!(w, "sell the rest of the stack", [cap], notes().await, {
         a.send_raw(ops::OP_ShopPlayerSell, sell(m, 31, 25));
     });
-    window!(w, "sell a bag with an item in it", [cap], notes().await, {
+    // empty: a filled bag is refused here, C++ destroys what is in it (`an_item_that_holds_others_is_not_bought`)
+    window!(w, "sell a bag", [cap], notes().await, {
         a.send_raw(ops::OP_ShopPlayerSell, sell(m, 26, 1));
     });
     window!(

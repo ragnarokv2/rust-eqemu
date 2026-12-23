@@ -1203,7 +1203,11 @@ impl Server {
                     .get(&attacker)
                     .and_then(|c| item_view(c, invslot::slotHands))
                     .is_some_and(|g| g.magic);
-                if matches!(a.class, class::MONK | class::BEASTLORD) {
+                // Mob::GetClass (attack.cpp:1167); a client through `has_class`, the port's class hook
+                if self.entity.clients.get(&attacker).map_or_else(
+                    || matches!(a.class, class::MONK | class::BEASTLORD),
+                    |c| c.has_class(class::MONK) || c.has_class(class::BEASTLORD),
+                ) {
                     if !(gloves || a.level >= 30) {
                         return 0;
                     }
@@ -8713,6 +8717,27 @@ mod tests {
                 "throwing {throwing}"
             );
         }
+    }
+
+    /// `Mob::GetWeaponDamage` against a magic-only target (attack.cpp:1167): the bare hands of a monk of level 30
+    /// hit it, asked through `has_class` for a client. Before, a client whose class mask holds monk besides its
+    /// class did nothing.
+    #[test]
+    fn a_monk_in_the_class_mask_hits_a_magic_only_target() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 30, NEAR);
+        let against = Mob {
+            special: {
+                let mut x = Mob::default().special;
+                x[spec::MELEE_IMMUNITY_EXCEPT_MAGICAL] = 1;
+                x
+            },
+            ..Mob::default()
+        };
+        assert_eq!(s.weapon_damage_against(c, &against, None, false), 0);
+        s.entity.clients.get_mut(&c).unwrap().class_mask =
+            (1 << class::WARRIOR) | (1 << class::MONK);
+        assert!(s.weapon_damage_against(c, &against, None, false) > 0);
     }
 
     /// The shot of a script asks the target's `dead` flag, not its `HasDied()` (special_attacks.cpp:1020-1022, 1624-1626), for any shooter:

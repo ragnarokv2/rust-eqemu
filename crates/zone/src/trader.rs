@@ -124,7 +124,7 @@ fn serial16(sn: u32) -> [i8; 17] {
 /// What a claim puts in `trader.active_transaction`, so that only its buyer gives the row back.
 /// shortcut: the column is one byte, so buyers whose ids are equal modulo 255 share a mark; a wider
 /// column if that ever frees a row it should not.
-fn claim_mark(buyer: u32) -> u8 {
+pub(crate) fn claim_mark(buyer: u32) -> u8 {
     (buyer % 255) as u8 + 1
 }
 

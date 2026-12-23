@@ -551,11 +551,8 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
             0,
             "a request, whatever the client sent"
         );
-        let held = arrows_row().await;
-        assert!(
-            matches!(held[..], [(10, 100, 1..)]),
-            "the row is held: {held:?}"
-        );
+        let mine = crate::trader::claim_mark(cids[1]);
+        assert_eq!(arrows_row().await, vec![(10, 100, mine)], "the row is held");
         assert_ne!(coin(cids[1]).await, before, "the coin is taken");
         let mut refused = request.clone();
         refused[272..276].copy_from_slice(&2u32.to_le_bytes());
@@ -589,7 +586,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
         // ---- the sale is made only of what was paid for, and only when the buyer can get it ----
         let answered = |a: &[u8]| u32_at(a, 272);
         let held = arrows_row().await;
-        assert!(matches!(held[..], [(10, 100, 1..)]), "held: {held:?}");
+        assert_eq!(held, vec![(10, 100, mine)]);
         // the item is not the one the buyer paid for (an augment more or less)
         let mut other = request.clone();
         other[284..288].copy_from_slice(&9999u32.to_le_bytes());

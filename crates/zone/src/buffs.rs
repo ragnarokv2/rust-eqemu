@@ -580,14 +580,14 @@ impl Server {
         let disc = !npc && spell.extra.ints.is_discipline != 0 && spell.formula.target_type == 6;
         let (start, end) = if npc {
             (0, NpcSlots::of(&self.rules).buff)
+        } else if mob.is_bot {
+            // Mob::GetFirstBuffSlot / GetLastBuffSlot: a bot has no song or discipline slot, and NPC::GetCurrentBuffSlots
+            (0, NpcSlots::of(&self.rules).buff.min(TOTAL_SLOTS))
         } else if spell.short_buff {
             // Client::GetFirstBuffSlot asks for the song window first: a short-window discipline goes there
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else if disc {
             (DISC_SLOT, DISC_SLOT + 1)
-        } else if mob.is_bot {
-            // Bot::GetMaxBuffSlots (bot.h:686) is LONG_BUFFS, not a client's level and AA limited count
-            (0, LONG_SLOTS)
         } else {
             (0, current_buff_slots(&mob))
         };

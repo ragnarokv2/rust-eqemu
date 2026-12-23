@@ -163,12 +163,12 @@ impl Server {
                     if !self.bot_disc_ready(bot, sid, "discipline") {
                         continue;
                     }
-                    let has_disc_buff = self.entity.npcs.get(&bot).is_some_and(|n| {
-                        n.buffs
-                            .slots
-                            .get(crate::buffs::DISC_SLOT)
-                            .is_some_and(Option::is_some)
-                    });
+                    // Mob::HasDiscBuff looks at GetFirstBuffSlot(true, false), which for a bot is slot 0: any buff there
+                    let has_disc_buff = self
+                        .entity
+                        .npcs
+                        .get(&bot)
+                        .is_some_and(|n| n.buffs.slots.first().is_some_and(Option::is_some));
                     // ST_Self is 6
                     if spell.formula.buff_duration_formula != 0
                         && spell.formula.target_type == 6

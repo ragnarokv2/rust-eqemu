@@ -2461,6 +2461,36 @@ async fn discipline_uses_the_bots_aggressive_discipline() {
     assert_eq!(m, vec!["Warbot used an aggressive discipline."], "{m:?}");
 }
 
+/// bot_discipline.cpp:178 `HasDiscBuff`: a bot has no song or discipline window (`Mob::GetFirstBuffSlot` is 0), so a
+/// short discipline lands in slot 0 and a second self discipline waits for it. Before, it went to the song window and
+/// the bot cast over it.
+#[tokio::test]
+async fn a_bot_with_a_discipline_running_does_not_start_another() {
+    let (mut s, bot, owner) = grouped_world(1).await;
+    let mut sp = crate::spell_effects::tests::spell(1200, 0, 1, 0, false);
+    sp.name = "Fury".into();
+    sp.formula.target_type = 6;
+    sp.formula.good_effect = 1;
+    sp.formula.buff_duration_formula = 1;
+    sp.extra.ints.is_discipline = 1;
+    sp.short_buff = true;
+    s.spells.insert_for_test(sp.clone());
+    give_spells(&mut s, bot, &[(1200, 201)]);
+    s.entity.npcs.get_mut(&bot).unwrap().mob.endurance = 1000;
+    let row = crate::buffs::Buff {
+        row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id: 1200,
+            caster_level: 10,
+            ticsremaining: 50,
+            ..Default::default()
+        },
+        caster: bot,
+    };
+    assert_eq!(s.add_spell_buff(bot, &sp, row), Some(0));
+    let (_, m) = run(&mut s, owner, "^discipline aggressive spawned").await;
+    assert!(!m.iter().any(|l| l.starts_with("Warbot used")), "{m:?}");
+}
+
 /// bot_pick_lock.cpp:20-76, bot_command.h:982-1019: the best lock picker of the owner's Rogues and Bards (by class
 /// cap at its level) opens the closed doors within reach whose lock it can pick, and says so for the others.
 #[tokio::test]

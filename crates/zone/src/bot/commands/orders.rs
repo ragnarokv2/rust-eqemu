@@ -333,7 +333,7 @@ impl Server {
                 } else if let Some(n) = self.entity.npcs.get_mut(&b) {
                     // Bot::SetGuardMode: StopMoving, m_GuardPoint = GetPosition(), SetGuardFlag()
                     crate::movement::stop_navigation(n);
-                    n.guard_point = n.position;
+                    n.save_guard_spot(n.position);
                     if let Some(s) = n.bot.as_deref_mut() {
                         s.orders.guard = true;
                     }

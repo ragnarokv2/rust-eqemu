@@ -1363,7 +1363,7 @@ impl Server {
             );
         }
         // NPC::AI_Start: SaveGuardSpot
-        npc.guard_point = npc.position;
+        npc.save_guard_spot(npc.position);
         if npc.guard_point[3] == 0.0 {
             npc.guard_point[3] = 0.0001;
         }
@@ -1651,7 +1651,7 @@ impl Server {
                 }
                 Effect::SaveGuardSpot => {
                     if let Some(n) = self.entity.npcs.get_mut(&pet) {
-                        n.guard_point = n.position;
+                        n.save_guard_spot(n.position);
                         if n.guard_point[3] == 0.0 {
                             n.guard_point[3] = 0.0001;
                         }

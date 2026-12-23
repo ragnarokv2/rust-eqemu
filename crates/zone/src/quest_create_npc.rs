@@ -133,7 +133,7 @@ impl Server {
         let t = NpcType::from_spec(spec);
         let (t, level_roll) = self.npc_roll_level(Arc::new(t));
         let mut npc = Npc::new(t, 0, pos, level_roll);
-        npc.guard_point = npc.position;
+        npc.save_guard_spot(npc.position);
         // the constructor's AI_Start gives the NPC the `npc_spells_id` list of its type (npc.cpp:332, mob_ai.cpp:494-495)
         self.npc_add_spells(&mut npc).await;
         Some(self.add_npc(npc))

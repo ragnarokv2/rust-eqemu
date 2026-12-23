@@ -802,7 +802,7 @@ impl Server {
                 eq_map::Vec3::new(pos[0], pos[1], pos[2]),
             );
         }
-        npc.guard_point = npc.position;
+        npc.save_guard_spot(npc.position);
         if npc.guard_point[3] == 0.0 {
             npc.guard_point[3] = 0.0001;
         }

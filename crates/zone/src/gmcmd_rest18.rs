@@ -88,7 +88,7 @@ impl Server {
                 [node.pos.x, node.pos.y, node.pos.z, 1.0],
                 None,
             );
-            npc.guard_point = npc.position;
+            npc.save_guard_spot(npc.position);
             self.add_npc(npc);
         }
     }

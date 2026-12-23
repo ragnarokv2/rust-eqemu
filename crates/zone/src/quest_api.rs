@@ -2844,7 +2844,7 @@ impl Server {
         };
         let (t, level_roll) = self.npc_roll_level(Arc::clone(&t));
         let mut npc = Npc::new(t, 0, pos, level_roll);
-        npc.guard_point = npc.position;
+        npc.save_guard_spot(npc.position);
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
         Some(self.add_npc_as(npc, reserved))

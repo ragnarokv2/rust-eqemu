@@ -879,7 +879,7 @@ impl Server {
         let mut npc = Npc::new(t, 0, pos, level_roll);
         // the faction argument (SetNPCFactionID) is not ported
         let faction = 0;
-        npc.guard_point = npc.position;
+        npc.save_guard_spot(npc.position);
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
         let nid = self.add_npc(npc);
@@ -961,7 +961,7 @@ impl Server {
         };
         let pos = self.gm_position(Tgt::Client(id));
         let mut npc = Npc::new(Arc::new(t), 0, pos, None);
-        npc.guard_point = npc.position;
+        npc.save_guard_spot(npc.position);
         let nid = self.add_npc(npc);
         let Some(n) = self.entity.npcs.get(&nid) else {
             return;
@@ -2493,6 +2493,30 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    /// NPC::AI_Start saves the guard spot with `SaveGuardSpot`, which keeps a heading of 0 as 0.0001.
+    #[tokio::test]
+    async fn a_spawned_npc_facing_north_has_a_guard_spot() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = crate::npc_types::NpcType {
+            npc_id: 100,
+            max_hp: 100,
+            current_hp: 100,
+            level: 5,
+            ..Default::default()
+        };
+        let z = s.zone.as_mut().unwrap();
+        z.spawns.npctable.insert(100, std::sync::Arc::new(t));
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        s.cmd_npctypespawn(id, &super::Sep::new(b"#npctypespawn 100"))
+            .await;
+        let npc = s.entity.npcs.values().next().expect("an NPC");
+        assert_eq!(npc.guard_point[3], 0.0001);
+    }
+
     #[test]
     fn weather_type_names() {
         assert_eq!(super::weather_type_name(0), "None");

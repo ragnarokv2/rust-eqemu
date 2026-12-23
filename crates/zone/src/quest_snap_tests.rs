@@ -1439,6 +1439,27 @@ end"#,
     assert!(!text.contains("ghost"), "{text}");
 }
 
+/// Depop on an NPC the same event spawned removes it, as in C++ where it is there at once.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_npc_can_be_depopped_at_once() {
+    let (mut s, _, nid) = with_spawnable(
+        r#"function event_signal(e)
+  eq.spawn2(300, 0, 0, 1, 2, 3, 0):Depop()
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    let left: Vec<_> = s
+        .entity
+        .npcs
+        .values()
+        .filter(|n| n.npc_type.npc_id == 300 && !n.p_depop)
+        .map(|n| n.id)
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert!(s.entity.reserved.lock().unwrap().is_empty());
+}
+
 /// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
 /// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
 /// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`

@@ -1757,6 +1757,8 @@ mod tests {
         let held = s.get_item(CURRENCY_ITEM).unwrap();
         let held = ItemInstance::create_base(held, 1, &mut s.items.serials);
         let wares = s.cl(id).unwrap().items.inv.inv.get_mut(&23).unwrap();
+        // an augment in its socket
+        Arc::make_mut(&mut wares.item).AugSlotType[0] = 7;
         wares.contents.insert(0, held);
         s.cl(id).unwrap().outbox.clear();
         sell(&mut s, id, npc).await;
@@ -1764,6 +1766,24 @@ mod tests {
         assert_eq!(balance(&mut s, id), 150);
         let resent = s.cl(id).unwrap().outbox.iter().any(|(o, _)| *o == OP_ItemPacket);
         assert!(resent, "the client took it out of its window");
+    }
+
+    /// A bag with nothing in it and sockets with no augment are nothing to lose: the item sells.
+    #[tokio::test]
+    async fn an_empty_bag_and_empty_sockets_still_sell() {
+        for bag in [true, false] {
+            let (mut s, id, npc) = trading();
+            let wares = s.cl(id).unwrap().items.inv.inv.get_mut(&23).unwrap();
+            let d = Arc::make_mut(&mut wares.item);
+            if bag {
+                (d.ItemClass, d.BagSlots) = (1, 10);
+            } else {
+                d.AugSlotType[0] = 7;
+            }
+            sell(&mut s, id, npc).await;
+            assert_eq!(count_of(&mut s, id, WARES), 0, "bag {bag}");
+            assert_eq!(balance(&mut s, id), 200, "bag {bag}");
+        }
     }
 
     /// A reload that cannot read keeps the list, so a purchase is still paid for.

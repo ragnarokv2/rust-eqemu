@@ -149,6 +149,22 @@ fn zone_sleep_slow_return_hosted() {
     });
 }
 
+/// The request comes while the zone saves, after world agreed to it: world holds the client until the zone is
+/// gone and boots it again.
+#[test]
+fn zone_sleep_asks_while_saving() {
+    run_with(slow(false), |st| async move {
+        returns(st, Duration::from_millis(150), &[(6000, 0)]).await
+    });
+}
+
+#[test]
+fn zone_sleep_asks_while_saving_hosted() {
+    run_with(slow(true), |st| async move {
+        returns(st, Duration::from_millis(150), &[(6000, 0)]).await
+    });
+}
+
 /// Two members of an instance log in from character select, the first while the emptied instance saves, the second
 /// just as that ends (when it boots again): one copy of it runs, and the corpse in it is there once.
 async fn two_logins(st: Stack) {

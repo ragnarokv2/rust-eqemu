@@ -515,6 +515,9 @@ pub(crate) struct HatePick<'a> {
     smart: bool,
     melee_range_mod: i32,
     hitbox: f32,
+    /// a linkdead client counts: the pick a script reads, as upstream, whose pick does not ask
+    /// shortcut: the AI's picks leave one out (its attacks skip a linkdead client); upstream NPCs keep on it
+    linkdead: bool,
     hp_ratios: std::cell::RefCell<HashMap<u16, f32>>,
 }
 
@@ -533,6 +536,7 @@ impl<'a> HatePick<'a> {
             smart: rules.b("Aggro:SmartAggroList"),
             melee_range_mod: rules.i("Aggro:MeleeRangeAggroMod"),
             hitbox: rules.r("Combat:HitBoxMod"),
+            linkdead: false,
             hp_ratios: Default::default(),
         }
     }
@@ -567,7 +571,8 @@ impl<'a> HatePick<'a> {
             // (the mob's body, sitting, its buffs' sanctuary and passive, wounded, a client type)
             let (body, sitting, sanctuary, passive, wounded, client_type) = if let Some(c) = client
             {
-                if owner == Some(id) || !(c.connected() && !c.zoning && !c.combat.dead) {
+                let here = c.connected() || (self.linkdead && c.is_ld());
+                if owner == Some(id) || !here || c.zoning || c.combat.dead {
                     continue;
                 }
                 let b = &c.buffs;
@@ -3568,8 +3573,13 @@ impl Server {
     }
 
     /// `HateList::GetMobWithMostHateOnList(this)` for the NPC `nid` (the scan's pick, for the entries of its own list
-    /// that `filter` takes).
-    pub(crate) fn mob_with_most_hate(&self, nid: u16, filter: HateFilter) -> Option<u16> {
+    /// that `filter` takes; `linkdead` as in [`HatePick`]).
+    pub(crate) fn mob_with_most_hate(
+        &self,
+        nid: u16,
+        filter: HateFilter,
+        linkdead: bool,
+    ) -> Option<u16> {
         let n = self.entity.npcs.get(&nid)?;
         let alive: HashMap<u16, Hated> = n
             .combat
@@ -3577,8 +3587,9 @@ impl Server {
             .ids()
             .filter_map(|id| Some((id, Hated::of(self.entity.npcs.get(&id)?)?)))
             .collect();
-        HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules)
-            .most_hate_of(n, filter)
+        let mut pick = HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules);
+        pick.linkdead = linkdead;
+        pick.most_hate_of(n, filter)
     }
 
     /// The NPCs that have `id` targeted: `Mob::RemoveFromHateList` takes it off their hate lists and `SetTarget(the mob with the
@@ -3627,7 +3638,7 @@ impl Server {
             }
         }
         if target == Some(who) {
-            let next = self.mob_with_most_hate(nid, HateFilter::All);
+            let next = self.mob_with_most_hate(nid, HateFilter::All, false);
             self.npc_set_target(nid, next);
         }
         found
@@ -6304,7 +6315,11 @@ mod tests {
         let mut add = |s: &mut crate::Server, name: &str, client: bool, buff: &str| {
             let id = if client {
                 let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
-                c.client_state = ClientState::Connected;
+                c.client_state = if buff == "ld" {
+                    ClientState::LinkDead
+                } else {
+                    ClientState::Connected
+                };
                 c.conn_state = ConnState::ClientConnectFinished;
                 c.name = name.as_bytes().to_vec();
                 c.current_hp = 100;
@@ -6336,8 +6351,20 @@ mod tests {
         for (id, h) in entries {
             list.add(id, h, 0);
         }
-        s.mob_with_most_hate(center, HateFilter::All)
+        s.mob_with_most_hate(center, HateFilter::All, true)
             .map(|id| ids[&id].clone())
+    }
+
+    /// A script's hate top takes a linkdead client: `GetMobWithMostHateOnList` does not ask. Before, it was passed
+    /// over.
+    #[test]
+    fn a_scripts_hate_top_may_be_linkdead() {
+        for smart in [true, false] {
+            assert_eq!(
+                hate_top(smart, &[("Gone", 500, "ld"), ("Zed", 10, "")], &[]).as_deref(),
+                Some("Gone")
+            );
+        }
     }
 
     /// Sanctuary, divine aura, mez and fear apply to every mob on the list, an NPC too (hate_list.cpp:405-425).

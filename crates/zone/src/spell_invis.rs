@@ -8,7 +8,10 @@
 //! Lua / GM command hooks that set `nobuff_invisible` (`#invis` is not ported either).
 
 use crate::Server;
+use crate::client::Client;
+use crate::combat::Body;
 use crate::mob::MobState;
+use crate::npc::Npc;
 use crate::spell_data::SpellData;
 
 /// `AppearanceType::Invisibility`
@@ -80,9 +83,23 @@ pub(crate) fn is_invisible(
     hidden && !other_sees_hide
 }
 
+/// `Client::IsInvisible(npc)`: `is_invisible_to` for who holds the two and not the `Server`.
+pub(crate) fn client_invisible_to(c: &Client, npc: &Npc) -> bool {
+    let sees_hide = if c.combat.improved_hidden {
+        npc.npc_type.see_improved_hide != 0
+    } else {
+        npc.npc_type.see_hide != 0 || npc.npc_type.see_improved_hide != 0
+    };
+    let behind = c.combat.sneaking && crate::combat::behind(Body::from(c), Body::from(npc));
+    is_invisible(&c.mob, c.combat.hidden, &npc.mob, sees_hide, behind)
+}
+
 impl Server {
     /// `Mob::IsInvisible(other)` for two entities.
     pub(crate) fn is_invisible_to(&self, me: u16, other: u16) -> bool {
+        if let (Some(c), Some(n)) = (self.entity.clients.get(&me), self.entity.npcs.get(&other)) {
+            return client_invisible_to(c, n);
+        }
         let (Some(a), Some(b)) = (self.entity.mob_ref(me), self.entity.mob_ref(other)) else {
             return false;
         };

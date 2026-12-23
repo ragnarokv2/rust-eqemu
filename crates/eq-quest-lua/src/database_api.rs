@@ -1,13 +1,12 @@
 //! `Lua_Database` / `Lua_MySQLPreparedStmt` (zone/lua_database.cpp): server scripts run SQL through the
-//! server's own database connection. The scripts are server-authored (the quest files on the server
-//! disk), nothing a client sends reaches this; the zone answers one `QuestHost::sql_call` per execute.
+//! server's database. The scripts are server-authored (the quest files on the server
+//! disk), nothing a client sends reaches this; the zone gives each `Database` its `SqlSession`.
 //!
 //! shortcut: the result is read whole at execute (the C++ streams it through `fetch`); `set_options` is
-//! accepted and ignored (it only chooses buffering); `Database.Content` is the same database as
-//! `Default` (the server has one connection config).
+//! accepted and ignored (it only chooses buffering).
 
 use crate::Inner;
-use crate::host::{QuestHost, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
+use crate::host::{SqlConn, SqlParam, SqlReply, SqlSession, SqlVal};
 use mlua::{
     FromLuaMulti, Function, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods,
     UserDataRef, Value, Variadic,
@@ -15,15 +14,21 @@ use mlua::{
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+/// Held by each `Database` with a connection of its own, to count those not collected yet.
+#[derive(Clone, Default)]
+struct OwnConns(Rc<()>);
+
+/// Connections of their own left to the collector before it is run: a script that makes one per event and
+/// never closes it must not use up the database's connections (userdata are too small to hurry LuaJIT).
+const OWN_CONNS_BEFORE_GC: usize = 16;
+
 pub(crate) struct Database {
-    host: Rc<dyn QuestHost>,
-    conn: SqlConn,
-    open: RefCell<bool>,
+    session: RefCell<Option<Rc<dyn SqlSession>>>,
+    _own: Option<OwnConns>,
 }
 
 pub(crate) struct Stmt {
-    host: Rc<dyn QuestHost>,
-    conn: SqlConn,
+    session: Rc<dyn SqlSession>,
     query: String,
     open: RefCell<bool>,
     reply: RefCell<SqlReply>,
@@ -35,15 +40,14 @@ impl UserData for Database {
         // a closed database gives nil (the C++ returns a null statement)
         f.add_field_function_get("prepare", |lua, _| {
             raising(lua, |lua, (d, query): (UserDataRef<Database>, String)| {
-                if !*d.open.borrow() {
+                let Some(session) = d.session.borrow().clone() else {
                     return Ok((Value::Nil, None));
-                }
-                if let Err(e) = d.host.sql_check(d.conn.clone(), Some(query.clone())) {
+                };
+                if let Err(e) = session.prepare(&query) {
                     return Ok((Value::Nil, Some(e)));
                 }
                 let stmt = lua.create_userdata(Stmt {
-                    host: d.host.clone(),
-                    conn: d.conn.clone(),
+                    session,
                     query,
                     open: RefCell::new(true),
                     reply: RefCell::new(SqlReply::default()),
@@ -56,7 +60,9 @@ impl UserData for Database {
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("close", |_, d, ()| {
-            *d.open.borrow_mut() = false;
+            if let Some(s) = d.session.borrow_mut().take() {
+                s.close();
+            }
             Ok(())
         });
     }
@@ -88,15 +94,25 @@ fn raising<A: FromLuaMulti + 'static>(
     lua: &Lua,
     f: impl Fn(&Lua, A) -> mlua::Result<(Value, Option<String>)> + 'static,
 ) -> mlua::Result<Function> {
-    lua.load(
-        r#"local f = ...
-        return function(...)
-            local v, e = f(...)
-            if e then error("std::runtime_error: '" .. e .. "'", 0) end
-            return v
-        end"#,
-    )
-    .call(lua.create_function(f)?)
+    // compiled once: `db.prepare` and `stmt.execute` are read on every use
+    let wrap = match lua.named_registry_value::<Option<Function>>("eq_sql_raising")? {
+        Some(w) => w,
+        None => {
+            let w: Function = lua
+                .load(
+                    r#"local f = ...
+                    return function(...)
+                        local v, e = f(...)
+                        if e then error("std::runtime_error: '" .. e .. "'", 0) end
+                        return v
+                    end"#,
+                )
+                .into_function()?;
+            lua.set_named_registry_value("eq_sql_raising", &w)?;
+            w
+        }
+    };
+    wrap.call(lua.create_function(f)?)
 }
 
 impl Stmt {
@@ -104,21 +120,14 @@ impl Stmt {
         if !*self.open.borrow() {
             return None;
         }
-        let r = self.host.sql_call(SqlCall {
-            conn: self.conn.clone(),
-            query: self.query.clone(),
-            params,
-        });
-        *self.next.borrow_mut() = 0;
-        match r {
+        match self.session.execute(&self.query, params) {
             Ok(r) => {
                 *self.reply.borrow_mut() = r;
+                *self.next.borrow_mut() = 0;
                 None
             }
-            Err(e) => {
-                *self.reply.borrow_mut() = SqlReply::default();
-                Some(e)
-            }
+            // a failed execute throws before the result is assigned: the previous one stays
+            Err(e) => Some(e),
         }
     }
 
@@ -225,16 +234,33 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) -> mlua::Result<()> {
                 [Value::Integer(1), ..] => SqlConn::Content,
                 _ => SqlConn::Default,
             };
-            // `QuestDB`: only a connection of its own is opened (and can fail) here
+            // `QuestDB`: a connection of its own for (host, ...) and for `true`
             let own = matches!(conn, SqlConn::Custom { .. })
                 || matches!(a, [_, Value::Boolean(true), ..]);
-            if own && let Err(e) = host.sql_check(conn.clone(), None) {
-                return Ok((Value::Nil, Some(e)));
-            }
+            let token = if own {
+                let count = match lua.app_data_ref::<OwnConns>() {
+                    Some(t) => Rc::strong_count(&t.0),
+                    None => {
+                        lua.set_app_data(OwnConns::default());
+                        1
+                    }
+                };
+                if count > OWN_CONNS_BEFORE_GC {
+                    // twice: a finalized userdata is freed in the next cycle
+                    lua.gc_collect()?;
+                    lua.gc_collect()?;
+                }
+                lua.app_data_ref::<OwnConns>().map(|t| t.clone())
+            } else {
+                None
+            };
+            let session = match host.sql_open(conn, own) {
+                Ok(s) => s,
+                Err(e) => return Ok((Value::Nil, Some(e))),
+            };
             let db = lua.create_userdata(Database {
-                host,
-                conn,
-                open: RefCell::new(true),
+                session: RefCell::new(Some(session)),
+                _own: token,
             })?;
             Ok((Value::UserData(db), None))
         })?,

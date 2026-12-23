@@ -43,7 +43,7 @@ struct Fake {
     actions: RefCell<Vec<HostAction>>,
     instance_log: RefCell<Vec<String>>,
     exp_log: RefCell<Vec<String>>,
-    data_log: RefCell<Vec<String>>,
+    data_log: std::rc::Rc<RefCell<Vec<String>>>,
     evars: RefCell<std::collections::HashMap<(u32, String), String>>,
     zvars: RefCell<std::collections::BTreeMap<String, String>>,
     rules: RefCell<std::collections::HashMap<String, String>>,
@@ -76,6 +76,34 @@ impl Fake {
     }
     fn rec(&self, s: String) {
         self.calls.borrow_mut().push(s);
+    }
+}
+
+/// Fails to prepare on `no_table` and to execute on `dup`, else gives two rows.
+struct FakeSql(std::rc::Rc<RefCell<Vec<String>>>);
+
+impl crate::SqlSession for FakeSql {
+    fn prepare(&self, query: &str) -> Result<(), String> {
+        match query.contains("no_table") {
+            true => Err(format!("Prepare error: {query}")),
+            false => Ok(()),
+        }
+    }
+    fn execute(&self, query: &str, p: Vec<crate::SqlParam>) -> Result<crate::SqlReply, String> {
+        use crate::SqlVal::*;
+        self.0.borrow_mut().push(format!("{query} {p:?}"));
+        if query.contains("dup") {
+            return Err("Execute error: (1062) [Duplicate entry]".into());
+        }
+        Ok(crate::SqlReply {
+            columns: vec!["id".into(), "name".into()],
+            rows: vec![vec![Num(1.0), Str(b"a".to_vec())], vec![Num(2.0), Null]],
+            affected: 3,
+            insert_id: 9,
+        })
+    }
+    fn close(&self) {
+        self.0.borrow_mut().push("close".into());
     }
 }
 
@@ -384,25 +412,17 @@ impl QuestHost for Fake {
         self.rec(format!("faction {client} {args:?}"));
         3
     }
-    fn sql_check(&self, _conn: crate::SqlConn, query: Option<String>) -> Result<(), String> {
-        match query {
-            Some(q) if q.contains("no_table") => Err(format!("Prepare error: {q}")),
-            None => Err("Failed to connect to db [h:1]".into()),
-            _ => Ok(()),
+    fn sql_open(
+        &self,
+        conn: crate::SqlConn,
+        own: bool,
+    ) -> Result<std::rc::Rc<dyn crate::SqlSession>, String> {
+        if matches!(&conn, crate::SqlConn::Custom { host, .. } if host == "down") {
+            return Err("Failed to connect to db [down:1]".into());
         }
-    }
-    fn sql_call(&self, c: crate::SqlCall) -> Result<crate::SqlReply, String> {
-        use crate::SqlVal::*;
-        self.data_log.borrow_mut().push(format!("{c:?}"));
-        if c.query.contains("dup") {
-            return Err("Execute error: (1062) [Duplicate entry]".into());
-        }
-        Ok(crate::SqlReply {
-            columns: vec!["id".into(), "name".into()],
-            rows: vec![vec![Num(1.0), Str(b"a".to_vec())], vec![Num(2.0), Null]],
-            affected: 3,
-            insert_id: 9,
-        })
+        let log = self.data_log.clone();
+        log.borrow_mut().push(format!("open {conn:?} own={own}"));
+        Ok(std::rc::Rc::new(FakeSql(log)))
     }
     fn data_call(&self, c: crate::DataCall) -> Option<String> {
         self.data_log.borrow_mut().push(format!("{c:?}"));
@@ -10428,6 +10448,49 @@ end"#,
     );
 }
 
+/// Only custom and `true` connections are the object's own; a failed `execute` keeps the reply before it
+/// (zone/lua_database.cpp:52); a closed object closes its session; forgotten own connections are
+/// collected; all of it in a coroutine too.
+#[test]
+fn a_database_object_keeps_its_session() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local co = coroutine.wrap(function()
+    local a, b, c = Database(), Database(Database.Content, true), Database("h", "u", "p", "n", 1)
+    local st = a:prepare("SELECT 1")
+    st:execute()
+    local bad = a:prepare("INSERT dup")
+    local ok = pcall(function() bad:execute() end)
+    st:fetch()
+    coroutine.yield()
+    local row = st:fetch()
+    e.self:Say("kept " .. tostring(ok) .. " " .. st:insert_id() .. st:num_rows() .. row[1])
+    b:close()
+    c:close()
+  end)
+  co()
+  co()
+  for i = 1, 100 do Database(Database.Default, true):prepare("SELECT 2") end
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    assert!(said.contains("kept false 922"), "{said}");
+    let log = host.data_log.borrow().join("\n");
+    for want in [
+        "open Default own=false",
+        "open Content own=true",
+        "\"p\"",
+        "close\nclose",
+    ] {
+        assert!(log.contains(want), "{want}: {log}");
+    }
+    // the log holds one of the shared counts, each live session another
+    let live = std::rc::Rc::strong_count(&host.data_log) - 1;
+    assert!(live <= 24, "{live}");
+}
+
 /// A failed statement, preparation or connection raises the string luabind makes of the C++
 /// `std::runtime_error`, which `pcall` catches and which else stops the handler. Before, the script
 /// went on with an empty reply.
@@ -10440,7 +10503,7 @@ fn a_failed_statement_raises_in_the_script() {
   e.self:Say("execute " .. tostring(ok) .. " " .. err)
   ok, err = pcall(function() return db:prepare("SELECT * FROM no_table") end)
   e.self:Say("prepare " .. tostring(ok) .. " " .. err)
-  ok, err = pcall(function() return Database("h", "u", "p", "n", 1) end)
+  ok, err = pcall(function() return Database("down", "u", "p", "n", 1) end)
   e.self:Say("connect " .. tostring(ok) .. " " .. err)
   db:prepare("INSERT dup"):execute()
   e.self:Say("not reached")
@@ -10451,7 +10514,7 @@ end"#,
     for want in [
         "execute false std::runtime_error: 'Execute error: (1062) [Duplicate entry]'",
         "prepare false std::runtime_error: 'Prepare error: SELECT * FROM no_table'",
-        "connect false std::runtime_error: 'Failed to connect to db [h:1]'",
+        "connect false std::runtime_error: 'Failed to connect to db [down:1]'",
     ] {
         assert!(said.contains(want), "{said}");
     }

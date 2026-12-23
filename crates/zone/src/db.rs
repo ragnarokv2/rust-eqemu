@@ -286,6 +286,14 @@ impl Db {
         }
     }
 
+    /// A connection that is not the pool's: its holder's alone until it is disconnected.
+    pub async fn new_conn(&self) -> R<Conn> {
+        match &self.opts {
+            Some(o) => Conn::new(o.clone()).await,
+            None => self.conn().await,
+        }
+    }
+
     /// The real name of a table (the scratch copy in tests), in the content schema for a content
     /// table when one is set (`content_db`).
     pub fn t(&self, table: &str) -> String {

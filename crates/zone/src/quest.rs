@@ -679,12 +679,14 @@ impl ThreadHost {
             return false;
         };
         self.instances
-            .sql(eq_quest_lua::SqlCall {
-                conn: eq_quest_lua::SqlConn::Default,
-                query: format!("SELECT id FROM {table} WHERE id = {npc_type}"),
-                params: vec![],
+            .write(async |db| {
+                use mysql_async::prelude::Queryable;
+                let sql = format!("SELECT id FROM {table} WHERE id = {npc_type}");
+                let mut c = db.conn().await.ok()?;
+                c.query_first::<u32, _>(sql).await.ok()
             })
-            .is_ok_and(|r| r.rows.is_empty())
+            .flatten()
+            .is_some_and(|row| row.is_none())
     }
 }
 
@@ -1493,11 +1495,12 @@ impl QuestHost for ThreadHost {
     fn bot_ids(&self, character_id: u32, class_id: u8) -> Vec<u32> {
         self.instances.bot_ids(character_id, class_id)
     }
-    fn sql_call(&self, call: eq_quest_lua::SqlCall) -> Result<eq_quest_lua::SqlReply, String> {
-        self.instances.sql(call)
-    }
-    fn sql_check(&self, conn: eq_quest_lua::SqlConn, query: Option<String>) -> Result<(), String> {
-        self.instances.sql_check(conn, query)
+    fn sql_open(
+        &self,
+        conn: eq_quest_lua::SqlConn,
+        own: bool,
+    ) -> Result<Rc<dyn eq_quest_lua::SqlSession>, String> {
+        Ok(self.instances.sql_open(conn, own)?)
     }
     // the entity variables and the zone variables are the zone's own stores (`quest_prox`), the ones
     // the cross zone messages and the GM commands use too
@@ -1771,6 +1774,8 @@ fn engine_thread(
     let mut mtimes: HashMap<PathBuf, std::time::SystemTime> = HashMap::new();
     let mut next_poll = Instant::now();
     loop {
+        // what the last request's scripts left open on the shared connection
+        host.instances.sql_end_event();
         // the poll is on a deadline, so a busy zone (a request every tick) cannot starve it
         let req = if watch {
             let now = Instant::now();
@@ -2196,6 +2201,7 @@ impl Quests {
             zone_ids,
             None,
             metrics,
+            None,
         )
     }
 
@@ -2211,6 +2217,8 @@ impl Quests {
         zone_ids: (u32, u32, String),
         ext: Option<eq_quest_lua::LuaExtension>,
         metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
+        // known before the thread starts: a script may use the database as it is loaded
+        backend: Option<crate::quest_instances::InstanceCfg>,
     ) -> Quests {
         let script_dirs: Vec<PathBuf> = quest_dirs
             .iter()
@@ -2219,7 +2227,7 @@ impl Quests {
             .collect();
         let log_events = crate::api_service::zone_log_events();
         let (tx, rx) = channel();
-        let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
+        let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(backend));
         let thread_slot = instance_slot.clone();
         let doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>> = Arc::default();
         let thread_doors = doors.clone();
@@ -2633,6 +2641,16 @@ impl Server {
         let Some(z) = self.zone.as_ref() else { return };
         let (q, m) = self.quest_paths();
         let spells = self.spells.valid();
+        let backend = crate::quest_instances::InstanceCfg {
+            db: self.db.clone(),
+            rules: self.rules.clone(),
+            zones: self
+                .store
+                .zones
+                .iter()
+                .map(|z| (z.short_name.clone(), z.zoneidnumber as u32))
+                .collect(),
+        };
         let quests = Quests::start_with(
             q,
             m,
@@ -2643,17 +2661,8 @@ impl Server {
             (z.zone_id, z.instance_id, z.long_name.clone()),
             self.hooks.lua_extension(),
             self.metrics.clone(),
+            Some(backend),
         );
-        quests.set_instance_backend(crate::quest_instances::InstanceCfg {
-            db: self.db.clone(),
-            rules: self.rules.clone(),
-            zones: self
-                .store
-                .zones
-                .iter()
-                .map(|z| (z.short_name.clone(), z.zoneidnumber as u32))
-                .collect(),
-        });
         quests.set_watch(self.cfg.quest_watch);
         quests.set_own_event_names(self.hooks.lua_own_event_names());
         // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server

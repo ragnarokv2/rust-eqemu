@@ -369,7 +369,7 @@ impl Server {
     /// Zone::LoadGroundSpawns
     pub async fn load_ground_spawns(&mut self) {
         let Some(z) = self.zone.as_ref() else { return };
-        let (zone_id, version) = (z.zone_id, z.instance_version);
+        let (zone_id, version) = (z.zone_id, self.content_version());
         let crit = self.content.filter_criteria();
         let w = format!(
             "`zoneid` = {zone_id} AND (`version` = {version} OR `version` = -1) {crit} LIMIT 50"
@@ -491,7 +491,7 @@ impl Server {
     /// Zone::LoadZoneObjects
     pub async fn load_zone_objects(&mut self) {
         let Some(z) = self.zone.as_ref() else { return };
-        let (zone_id, version) = (z.zone_id, z.instance_version);
+        let (zone_id, version) = (z.zone_id, self.content_version());
         let crit = self.content.filter_criteria();
         let w = format!("zoneid = {zone_id} AND (version = {version} OR version = -1) {crit}");
         let db = self.db.clone();

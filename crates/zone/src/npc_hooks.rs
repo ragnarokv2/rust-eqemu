@@ -25,8 +25,11 @@ pub struct ExtraSpellList {
 }
 
 pub trait NpcHooks: Send + Sync {
-    /// The instance version the zone's spawn data is read with (spawn2, spawn groups, the bulk
-    /// npc_types load, the zone points and the doors). Vanilla: the zone's instance version.
+    /// The instance version the zone's content is read with: spawn data (spawn2, spawn groups, the bulk
+    /// npc_types load), zone points, doors, ground spawns, zone objects, traps, merchant lists and NPC
+    /// scaling. The `zone` row goes by `ZoneHooks::zone_version`; what belongs to the instance itself
+    /// (saved state, tasks, quest script folders, GM edit commands) keeps the zone's instance version.
+    /// Vanilla: the zone's instance version.
     fn content_version(&self, _rules: &Rules, version: u16) -> u16 {
         version
     }

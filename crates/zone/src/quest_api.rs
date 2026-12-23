@@ -816,6 +816,14 @@ impl Server {
                     }
                     return;
                 };
+                if unique
+                    && let Some(made) = self
+                        .zone
+                        .as_mut()
+                        .and_then(|z| z.spawns.boot_unique.as_mut())
+                {
+                    made.push(npc_type);
+                }
                 if grid != 0 {
                     self.quest_mob_op(nid, eq_quest_lua::MobOp::AssignWaypoints(grid));
                 }

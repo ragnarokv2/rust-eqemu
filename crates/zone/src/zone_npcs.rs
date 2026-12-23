@@ -45,6 +45,8 @@ pub struct ZoneSpawns {
     pub grid_entries: Vec<GridEntries>,
     pub initgrids_timer: Timer,
     pub spawn2_timer: Timer,
+    /// The types `unique_spawn` made while the scripts loaded at this boot; taken by `load_zone_state`
+    pub boot_unique: Option<Vec<u32>>,
     pub random: Box<dyn ZoneRandom>,
     /// Zone::m_loottables and friends
     pub loot: crate::loot::LootCache,
@@ -80,6 +82,7 @@ impl Default for ZoneSpawns {
             grids: vec![],
             grid_entries: vec![],
             initgrids_timer: Timer::new(10000),
+            boot_unique: None,
             spawn2_timer: Timer::new(1000),
             random: Box::new(StdRandom::default()),
             loot: Default::default(),
@@ -284,6 +287,9 @@ impl Server {
             self.boot_zone_variables().await;
         }
         // Zone::Init runs before `is_zone_loaded`: the scripts' load and the first spawns
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.boot_unique = Some(Vec::new());
+        }
         self.quests_start(false);
         self.quest_flush_boxed().await;
         tm.step("quests");

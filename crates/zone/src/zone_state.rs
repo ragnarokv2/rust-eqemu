@@ -707,6 +707,12 @@ impl Server {
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let short = self.here().0;
+        // taken before any early return, so that it stays a list of this boot's script load only
+        let unique_made = self
+            .zone
+            .as_mut()
+            .and_then(|z| z.spawns.boot_unique.take())
+            .unwrap_or_default();
         // kept after a failed read: restored later in the run it would be neither cleared nor saved
         // over, and the same loot would be there at every repop and boot
         if self.zone.as_ref().is_some_and(|z| z.spawns.state_kept) {
@@ -860,6 +866,11 @@ impl Server {
             }
             if s.is_corpse != 0 {
                 self.restore_state_corpse(s).await;
+                continue;
+            }
+            // Fixed vs C++: the scripts load before the saved state is read (zone.cpp:1181, :1192), so there a
+            // `unique_spawn` in script_init.lua or encounter_load adds one more of its NPC at every restart
+            if unique_made.contains(&s.npc_id) {
                 continue;
             }
             let disable_last = self.rules.b("NPC:DisableLastNames");

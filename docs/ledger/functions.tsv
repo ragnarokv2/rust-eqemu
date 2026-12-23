@@ -7293,7 +7293,7 @@ zone/mob.cpp Mob::GetMobDescription	excluded	only log messages use it	-	evidence
 zone/mob.cpp Mob::GetMobTypeIdentifier	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetOwner	present	crates/zone/src/death.rs	-	
+zone/mob.cpp Mob::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::GetOwnerOrSelf	present	crates/zone/src/faction.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
@@ -10828,8 +10828,8 @@ zone/spells.cpp Client::SetItemRecastTimer	present	crates/zone/src/item_use.rs	-
 zone/spells.cpp Client::SetLinkedSpellReuseTimer	present	crates/zone/src/linked_reuse.rs	-	
 zone/spells.cpp Client::SpellBucketCheck	present	crates/zone/src/spell_gates.rs	-	
 zone/spells.cpp Client::SpellGlobalCheck	present	crates/zone/src/spell_gates.rs	-	
-zone/spells.cpp Client::Stun	present	crates/zone/src/spell_effects.rs	-	
-zone/spells.cpp Client::UnStun	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp Client::Stun	present	crates/zone/src/bard.rs	-	
+zone/spells.cpp Client::UnStun	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Client::UninitializeBuffSlots	excluded	frees the buff array; a Vec is freed on drop	-	evidence.tsv
 zone/spells.cpp Client::UnmemSpell	present	crates/zone/src/spell_book.rs	-	
 zone/spells.cpp Client::UnmemSpellAll	present	crates/zone/src/death.rs	-	
@@ -10903,7 +10903,7 @@ zone/spells.cpp Mob::IsCombatProc	present	crates/zone/src/procs.rs	-
 zone/spells.cpp Mob::IsFromTriggeredSpell	excluded	triggered spells run without a cast or item slot here; nothing to tell apart	-	evidence.tsv
 zone/spells.cpp Mob::IsImmuneToSpell	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::MakeBuffsPacket	present	crates/zone/src/client_packet.rs	-	
-zone/spells.cpp Mob::Mesmerize	present	crates/zone/src/quest_act.rs	-	
+zone/spells.cpp Mob::Mesmerize	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Mob::RemoveDefensiveProc	excluded	procs are read off the live buffs; no list to clear	-	evidence.tsv
 zone/spells.cpp Mob::RemoveProcFromWeapon	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::RemoveRangedProc	excluded	procs are read off the live buffs; no list to clear	-	evidence.tsv
@@ -10921,7 +10921,7 @@ zone/spells.cpp Mob::SpellProcess	present	crates/zone/src/spells.rs	-
 zone/spells.cpp Mob::Spin	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::StopCastSpell	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::StopCasting	present	crates/zone/src/spells.rs	-	
-zone/spells.cpp Mob::Stun	present	crates/zone/src/bash_stun.rs	-	
+zone/spells.cpp Mob::Stun	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Mob::UnStun	present	crates/zone/src/bash_stun.rs	-	
 zone/spells.cpp Mob::UseBardSpellLogic	present	crates/zone/src/combat.rs	-	
 zone/spells.cpp Mob::ZeroBardPulseVars	present	crates/zone/src/bard.rs	-	
@@ -10929,7 +10929,7 @@ zone/spells.cpp Mob::ZeroCastingVars	excluded	the cast state is one Option<Cast>
 zone/spells.cpp NPC::InitializeBuffSlots	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp NPC::SpellProcess	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp NPC::Stun	present	crates/zone/src/spell_effects.rs	-	
-zone/spells.cpp NPC::UnStun	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp NPC::UnStun	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp NPC::UninitializeBuffSlots	excluded	frees the buff array; a Vec is freed on drop	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::AcceptNewTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv

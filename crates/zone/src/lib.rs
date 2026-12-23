@@ -1726,6 +1726,7 @@ pub async fn serve(
             }
             Some(finish) = answer_rx.recv() => {
                 finish(&mut s);
+                s.run_deferred_boxed().await;
             }
             Some(call) = api_rx.recv() => {
                 s.api_call(call).await;

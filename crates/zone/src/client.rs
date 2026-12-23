@@ -292,6 +292,8 @@ pub struct Client {
     pub first_update_logged: bool,
     pub instalog: bool,
     pub logout_saved: bool,
+    /// Merchant sales whose write is not answered: their price is not in `pp` yet.
+    pub pending_sales: Vec<crate::merchant::PendingSale>,
     pub client_data_loaded: bool,
     /// which saved tables loaded at zone-in: Save never writes one whose load failed (data loss)
     pub data_loaded: bool,
@@ -590,6 +592,7 @@ impl Client {
             first_update_logged: false,
             instalog: false,
             logout_saved: false,
+            pending_sales: Vec::new(),
             client_data_loaded: false,
             data_loaded: false,
             exp_mod: (1.0, 1.0),

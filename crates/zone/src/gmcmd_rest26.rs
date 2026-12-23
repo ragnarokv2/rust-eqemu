@@ -1136,14 +1136,13 @@ impl Server {
             .enumerate()
         {
             let v = eq_db_repos::latin1_decode(r[i].as_deref().unwrap_or_default());
-            let _ = self
-                .db
-                .raw_ok(&format!(
+            if !self.gm_write(id, &format!(
                     "REPLACE INTO `{}` (`varname`, `value`, `information`) VALUES ('{var}', '{}', '')",
                     self.db.t("variables"),
                     eq_db_repos::escape(&v)
-                ))
-                .await;
+                )).await {
+                return;
+            }
         }
         self.gm_msg(id, "Attempting to reload Rules globally.");
         self.send_reload(crate::hot_reload::kind::RULES, true);
@@ -1786,18 +1785,23 @@ impl Server {
             );
             return;
         }
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE {} SET respawntime = {} WHERE id IN ({})",
-                self.db.t("spawn2"),
-                to_int(&value),
-                ids.iter()
-                    .map(|i| to_int(i).to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ))
-            .await;
+        if !self
+            .gm_write(
+                id,
+                &format!(
+                    "UPDATE {} SET respawntime = {} WHERE id IN ({})",
+                    self.db.t("spawn2"),
+                    to_int(&value),
+                    ids.iter()
+                        .map(|i| to_int(i).to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            )
+            .await
+        {
+            return;
+        }
         self.gm_msg_yellow(
             id,
             &format!(
@@ -1895,18 +1899,23 @@ impl Server {
                 self.gm_msg_red26(id, "Error: Ran into an unknown error compiling NPC IDs");
                 return;
             }
-            let _ = self
-                .db
-                .raw_ok(&format!(
-                    "UPDATE {} SET `{change_col}` = '{}' WHERE id IN ({})",
-                    self.db.t("npc_types"),
-                    eq_db_repos::escape(&change_val),
-                    ids.iter()
-                        .map(|i| to_int(i).to_string())
-                        .collect::<Vec<_>>()
-                        .join(",")
-                ))
-                .await;
+            if !self
+                .gm_write(
+                    id,
+                    &format!(
+                        "UPDATE {} SET `{change_col}` = '{}' WHERE id IN ({})",
+                        self.db.t("npc_types"),
+                        eq_db_repos::escape(&change_val),
+                        ids.iter()
+                            .map(|i| to_int(i).to_string())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    ),
+                )
+                .await
+            {
+                return;
+            }
             self.gm_msg_yellow(id, &format!("Changes applied to {n} NPC{plural}."));
             Box::pin(self.zone_repop(false)).await;
         } else if n > 0 {
@@ -2159,10 +2168,12 @@ impl Server {
                 );
             }
             1 => {
-                let _ = self
-                    .db
-                    .raw_ok(&format!("DELETE FROM `{table}` WHERE id = {bug_id}"))
-                    .await;
+                if !self
+                    .gm_write(id, &format!("DELETE FROM `{table}` WHERE id = {bug_id}"))
+                    .await
+                {
+                    return;
+                }
                 self.gm_msg(id, &format!("Bug ID {bug_id} successfully deleted."));
             }
             2 => {
@@ -3419,10 +3430,15 @@ impl Server {
         if sub == "gclear" {
             let now_flag = sep.a(2) == "now";
             let cut = if now_flag { now } else { now - days * 86400 };
-            let _ = self
-                .db
-                .raw_ok(&format!("DELETE FROM {table} WHERE `time_index` <= {cut}"))
-                .await;
+            if !self
+                .gm_write(
+                    id,
+                    &format!("DELETE FROM {table} WHERE `time_index` <= {cut}"),
+                )
+                .await
+            {
+                return;
+            }
             self.gm_msg(
                 id,
                 &if now_flag {
@@ -3495,12 +3511,17 @@ impl Server {
             "clear" => {
                 let now_flag = sep.a(2) == "now";
                 let cut = if now_flag { now } else { now - days * 86400 };
-                let _ = self
-                    .db
-                    .raw_ok(&format!(
-                        "DELETE FROM {table} WHERE `charid` = {cid} AND `time_index` <= {cut}"
-                    ))
-                    .await;
+                if !self
+                    .gm_write(
+                        id,
+                        &format!(
+                            "DELETE FROM {table} WHERE `charid` = {cid} AND `time_index` <= {cut}"
+                        ),
+                    )
+                    .await
+                {
+                    return;
+                }
                 self.gm_msg(
                     id,
                     &if now_flag {
@@ -4310,6 +4331,39 @@ mod dev_tools_tests {
             assert!(s.dev_tools_disabled(900_123).await);
             s.set_dev_tools_enabled(id, true).await;
             assert!(!s.dev_tools_disabled(900_123).await);
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod failed_write_tests {
+    use crate::gmcmd_rest::tests::{gm, run};
+    use mysql_async::prelude::Queryable;
+
+    /// A command whose write failed does not say it worked.
+    #[tokio::test]
+    async fn a_bug_delete_that_fails_is_not_reported_as_done() {
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("bug_reports", "")], |db| async move {
+            let (mut s, a, _) = gm();
+            s.db = db.clone();
+            let t = db.t("bug_reports");
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {t} (id) VALUES (1)"),
+                format!(
+                    "CREATE TRIGGER zz_bug BEFORE DELETE ON {t} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+                ),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            assert_eq!(
+                run(&mut s, a, "#bugs delete 1").await,
+                ["That failed: the database could not be written. See the server log."]
+            );
         })
         .await;
     }

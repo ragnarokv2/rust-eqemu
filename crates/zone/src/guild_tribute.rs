@@ -816,13 +816,13 @@ impl Server {
         // (a donation during an outage is refused at its start)
         let _ = self.writer.flush_all().await;
         let db = self.db.clone();
-        db.raw(&format!(
+        db.exec_paid(&format!(
             "UPDATE {} SET favor = {total} WHERE id = {gid}",
             db.t("guilds")
         ))
         .await;
         // added in place: what was paid for does not depend on a read, or on the queue being flushed
-        db.raw(&format!(
+        db.exec_paid(&format!(
             "UPDATE {} SET total_tribute = LEAST(total_tribute + {favor}, {}), last_tribute = {} \
              WHERE char_id = {cid} AND guild_id = {gid}",
             db.t("guild_members"),
@@ -1507,6 +1507,49 @@ mod tests {
             s.cl(id).unwrap().character_id = 31;
             s.guilds.guilds.insert(5, Guild::default());
             assert_eq!(s.donate_favor(id, 5, 7).await, 17);
+        })
+        .await;
+    }
+
+    /// The favor is paid for: a write the server undid (a deadlock) is made again, once.
+    #[tokio::test]
+    async fn a_deadlocked_favor_write_is_made_again() {
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("guilds", ""), ("guild_members", "")], |db| async move {
+            let (guilds, members) = (db.t("guilds"), db.t("guild_members"));
+            let (mut s, id, _master, _rx) = world();
+            let cid = s.entity.clients[&id].character_id;
+            let once = format!("{guilds}_once");
+            for q in [
+                format!("INSERT INTO {guilds} (id, name, motd) VALUES (5, 'zz', '')"),
+                format!("INSERT INTO {members} (char_id, guild_id, public_note) VALUES ({cid}, 5, '')"),
+                format!("DROP TABLE IF EXISTS {once}"),
+                // MyISAM: the count survives the rollback of the statement that failed
+                format!("CREATE TABLE {once} (t INT) ENGINE=MyISAM"),
+            ] {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            for (n, table) in [(1, &guilds), (2, &members)] {
+                let q = format!(
+                    "CREATE TRIGGER {table}_dead BEFORE UPDATE ON {table} FOR EACH ROW BEGIN \
+                     INSERT INTO {once} VALUES ({n}); \
+                     IF (SELECT COUNT(*) FROM {once} WHERE t = {n}) = 1 THEN SIGNAL SQLSTATE '40001' \
+                     SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'zz'; END IF; END"
+                );
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.donate_favor(id, 5, 7).await;
+            for q in [
+                format!("SELECT favor FROM {guilds}"),
+                format!("SELECT total_tribute FROM {members}"),
+            ] {
+                assert_eq!(db.raw(&q).await[0][0].as_deref(), Some(&b"7"[..]), "{q}");
+            }
+            assert!(db.raw_ok(&format!("DROP TABLE {once}")).await.is_some());
         })
         .await;
     }

@@ -371,7 +371,9 @@ impl Server {
             self.db.t("tradeskill_recipe"),
             u8::from(enable)
         );
-        self.db.raw(&sql).await;
+        if !self.gm_write(id, &sql).await {
+            return;
+        }
         self.gm_msg(
             id,
             &format!(
@@ -397,11 +399,15 @@ impl Server {
             self.gm_msg(id, "You have already agreed to the rules.");
             return;
         }
-        self.db
-            .raw(&format!(
-                "UPDATE {t} SET rulesflag = 1 WHERE id = {account}"
-            ))
-            .await;
+        if !self
+            .gm_write(
+                id,
+                &format!("UPDATE {t} SET rulesflag = 1 WHERE id = {account}"),
+            )
+            .await
+        {
+            return;
+        }
         // AppearanceType::Animation, Animation::Standing
         self.send_appearance(id, 14, 100, true);
         self.gm_msg(id, "It is recorded you have agreed to the rules.");

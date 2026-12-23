@@ -940,7 +940,7 @@ mod tests {
                 vec![(13, 5001), (14, 5001)]
             );
             // the row has the charges of an unlimited item, the color, the attunement and the augment
-            let rows = db::load_item_rows(&db, 7).await;
+            let rows = db::load_item_rows(&db, 7).await.unwrap();
             assert_eq!(rows.len(), 2);
             assert_eq!(
                 (
@@ -1009,7 +1009,7 @@ mod tests {
             assert!(db::save_equipment_color(&db, 7, 13, 0x445566).await);
             assert!(!db::save_equipment_color(&db, 7, 40, 1).await);
             assert!(!db::save_equipment_color(&db, 0, 13, 1).await);
-            assert_eq!(db::load_item_rows(&db, 7).await[0].inst_color, 0x445566);
+            assert_eq!(db::load_item_rows(&db, 7).await.unwrap()[0].inst_color, 0x445566);
             assert!(db::delete_item_by_slot(&db, 7, 13).await);
             assert!(!db::delete_item_by_slot(&db, 7, 23).await);
             assert_eq!(slot_item(7, 13).await, Some(0));
@@ -1020,7 +1020,7 @@ mod tests {
             );
             // the bot loads its instance back from a row
             let item = s.get_item(5001).unwrap();
-            let row = db::load_item_rows(&db, 8).await.remove(0);
+            let row = db::load_item_rows(&db, 8).await.unwrap().remove(0);
             let back = s.bot_instance_from_row(&item, &row);
             assert_eq!(
                 (back.charges, back.color, back.attuned),

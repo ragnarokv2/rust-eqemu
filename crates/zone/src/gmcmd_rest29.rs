@@ -673,15 +673,20 @@ impl Server {
                         zone.1
                     ))
                     .await;
-                let _ = self
-                    .db
-                    .raw_ok(&format!(
-                        "DELETE FROM {} WHERE id = {db_id} AND zoneid = {} AND version = {}",
-                        self.db.t("object"),
-                        zone.0,
-                        zone.1
-                    ))
-                    .await;
+                if !self
+                    .gm_write(
+                        id,
+                        &format!(
+                            "DELETE FROM {} WHERE id = {db_id} AND zoneid = {} AND version = {}",
+                            self.db.t("object"),
+                            zone.0,
+                            zone.1
+                        ),
+                    )
+                    .await
+                {
+                    return;
+                }
                 self.gm_msg(
                     id,
                     &if n > 0 {

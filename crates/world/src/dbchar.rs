@@ -200,31 +200,26 @@ impl Db {
             return false;
         }
         if rules.b("Character:SoftDeletes") {
-            self.exec(&format!(
+            let mut sql = vec![format!(
                 "UPDATE {} SET name = SUBSTRING(CONCAT(name, '-deleted-', UNIX_TIMESTAMP()), 1, 64), deleted_at = NOW() WHERE id = {}",
                 self.t("character_data"),
                 e.id
-            ))
-            .await;
+            )];
             if rules.b("Bots:Enabled") {
-                self.exec(&format!(
+                sql.push(format!(
                     "UPDATE bot_data SET name = SUBSTRING(CONCAT(name, '-deleted-', UNIX_TIMESTAMP()), 1, 64) WHERE owner_id = {}",
                     e.id
-                ))
-                .await;
+                ));
             }
-            return true;
+            return self.all_or_nothing(&sql).await;
         }
-        for (t, col) in CHARACTER_TABLES.iter().chain(extra_tables) {
-            self.exec(&format!(
-                "DELETE FROM {} WHERE {} = {}",
-                self.t(t),
-                col,
-                e.id
-            ))
-            .await;
-        }
-        true
+        // Guard: all or nothing, a character is not left without some of its tables
+        let sql: Vec<String> = CHARACTER_TABLES
+            .iter()
+            .chain(extra_tables)
+            .map(|(t, col)| format!("DELETE FROM {} WHERE {col} = {}", self.t(t), e.id))
+            .collect();
+        self.all_or_nothing(&sql).await
     }
 
     /// LoginIP
@@ -602,5 +597,63 @@ mod delete_tables_tests {
         ] {
             assert!(!CHARACTER_TABLES.iter().any(|(n, _)| *n == t), "{t}");
         }
+    }
+}
+
+#[cfg(test)]
+mod delete_failure_tests {
+    use mysql_async::prelude::Queryable;
+
+    /// A delete that fails part way leaves the whole character (and a purge of instances, which
+    /// uses the same transaction, leaves everything too).
+    #[tokio::test]
+    async fn a_character_delete_that_fails_removes_nothing() {
+        let Some(dir) = std::env::var("EQEMU_SERVER_DIR").ok() else {
+            return;
+        };
+        let opts =
+            eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json")).unwrap();
+        let pool = mysql_async::Pool::new(opts);
+        let Ok(mut c) = pool.get_conn().await else {
+            eq_db_repos::conn::database_unreachable("the character delete test");
+        };
+        let p = format!("zz_rustworld_del{}_", std::process::id());
+        for t in ["character_data", "inventory"] {
+            c.query_drop(format!("DROP TABLE IF EXISTS {p}{t}"))
+                .await
+                .unwrap();
+            c.query_drop(format!("CREATE TABLE {p}{t} LIKE {t}"))
+                .await
+                .unwrap();
+        }
+        c.query_drop(format!(
+            "INSERT INTO {p}character_data (id, account_id, name) VALUES (7, 1, 'Zzdel')"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {p}inventory (character_id, slot_id, item_id) VALUES (7, 23, 1001)"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "ALTER TABLE {p}inventory RENAME COLUMN character_id TO gone"
+        ))
+        .await
+        .unwrap();
+        let db = crate::db::Db::with_scratch_prefix(pool.clone(), &p);
+        let mut rules = crate::rules::Rules::default();
+        rules.set("Character:SoftDeletes", "false", false);
+        // (the other tables do not exist under this prefix: they hold nothing)
+        let deleted = db.delete_character("Zzdel", &rules, &[]).await;
+        let left: Option<i64> = c
+            .query_first(format!("SELECT COUNT(*) FROM {p}character_data"))
+            .await
+            .unwrap();
+        for t in ["character_data", "inventory"] {
+            c.query_drop(format!("DROP TABLE {p}{t}")).await.unwrap();
+        }
+        assert!(!deleted);
+        assert_eq!(left, Some(1));
     }
 }

@@ -612,6 +612,8 @@ pub enum Deferred {
     /// ServerOP_ParcelDelivery / ServerOP_ParcelPrune
     Parcel(u16, Vec<u8>),
     Adventure(u16, Vec<u8>),
+    /// a sale to a merchant whose transaction is over, and whether it is written
+    Sale(Box<crate::merchant::Sale>, bool),
 }
 
 impl Server {
@@ -637,6 +639,14 @@ impl Server {
         for l in self.server_reload(kind, None).await {
             eq_log::info!("[zone] {l}");
         }
+    }
+
+    /// [`Self::run_deferred`] with its future built here, not in the caller's frame: a second unboxed
+    /// call in the zone loop takes 44 KB more of a debug build's stack.
+    pub(crate) fn run_deferred_boxed(
+        &mut self,
+    ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.run_deferred())
     }
 
     pub async fn run_deferred(&mut self) {
@@ -693,6 +703,8 @@ impl Server {
                 Deferred::Parcel(OP_BAZAAR_PURCHASE, d) => self.world_bazaar_purchase(&d).await,
                 Deferred::Parcel(_, _) => self.world_parcel_prune().await,
                 Deferred::Adventure(op, d) => self.world_adventure(op, &d).await,
+                // boxed: this frame is under a whole zone boot
+                Deferred::Sale(sale, written) => Box::pin(self.finish_sale(*sale, written)).await,
             }
         }
     }

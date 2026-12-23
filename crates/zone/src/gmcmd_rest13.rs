@@ -141,12 +141,15 @@ impl Server {
             }
             "store" => {
                 if arguments == 1 {
-                    self.store_rules("").await;
-                    self.gm_msg(id, "Rules saved.");
+                    if self.store_rules(id, "").await {
+                        self.gm_msg(id, "Rules saved.");
+                    }
                 } else if arguments == 2 {
                     let name = sep.a(2);
                     let before = self.rules.active_ruleset;
-                    self.store_rules(&name).await;
+                    if !self.store_rules(id, &name).await {
+                        return;
+                    }
                     let rsid = self.rule_set_id(&name).await;
                     if rsid < 0 {
                         self.gm_msg(id, "Unable to query Rule Set ID after store.");
@@ -275,7 +278,7 @@ impl Server {
 
     /// RuleManager::SaveRules: a named set is created when it does not exist and becomes the active one;
     /// every rule of the running set is written to it.
-    async fn store_rules(&mut self, name: &str) {
+    async fn store_rules(&mut self, id: u16, name: &str) -> bool {
         let (mut set_id, mut set_name) =
             (self.rules.active_ruleset, self.rules.active_name.clone());
         if !name.is_empty() {
@@ -286,7 +289,9 @@ impl Server {
                     self.db.t("rule_sets"),
                     eq_db_repos::escape(name)
                 );
-                self.db.raw(&sql).await;
+                if !self.gm_write(id, &sql).await {
+                    return false;
+                }
                 rsid = self.rule_set_id(name).await;
             }
             if rsid >= 0 {
@@ -301,14 +306,15 @@ impl Server {
         let values = self.rules.texts();
         for (n, _, _) in crate::rule_defaults::DEFAULTS {
             let Some(v) = values.get(*n) else { continue };
-            self.db
-                .raw(&format!(
+            if !self.gm_write(id, &format!(
                     "REPLACE INTO {table} (`ruleset_id`, `rule_name`, `rule_value`, `notes`) VALUES ({set_id}, '{}', '{}', '')",
                     eq_db_repos::escape(n),
                     eq_db_repos::escape(v)
-                ))
-                .await;
+                )).await {
+                return false;
+            }
         }
+        true
     }
 }
 

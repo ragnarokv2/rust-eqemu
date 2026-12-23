@@ -1103,3 +1103,549 @@ async fn removing_the_owner_or_a_stale_id_keeps_the_corpse() {
     s.process_clients().await;
     assert!(s.entity.corpses.contains_key(&old));
 }
+
+async fn number(db: &Db, query: String) -> u32 {
+    let mut c = db.conn().await.unwrap();
+    c.query_first(query).await.unwrap().unwrap_or(0)
+}
+
+async fn sql(db: &Db, query: String) {
+    db.conn().await.unwrap().query_drop(query).await.unwrap();
+}
+
+/// The death that cannot be saved, in the order it happens: the death, its failed save, the
+/// client_save that ends it, a relog, and the corpse's next save. The coin and the item are there
+/// once, with and without the hover window.
+#[tokio::test]
+async fn a_death_that_could_not_be_saved_loses_and_doubles_nothing() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    for (hover, relogs) in [(true, true), (false, true), (true, false), (false, false)] {
+        let t = [
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+            ("character_currency", ""),
+            ("inventory", ""),
+        ];
+        with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+            let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.rules
+                .set("Character:RespawnFromHover", &hover.to_string());
+            // the fixture has no experience, so the death's loss would take its level
+            s.rules.set("Character:DeathItemLossLevel", "1");
+            let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+            let (inv, money) = (db.t("inventory"), db.t("character_currency"));
+            sql(
+                &db,
+                format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)"),
+            )
+            .await;
+            sql(
+                &db,
+                format!("INSERT INTO {inv} (character_id, slot_id, item_id) VALUES (9, 23, 1001)"),
+            )
+            .await;
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1001;
+            let item = crate::item_instance::ItemInstance::new(
+                std::sync::Arc::new(d),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            let session = |s: &mut Server, id: u16, platinum: u32| {
+                let cl = s.cl(id).unwrap();
+                cl.character_id = 9;
+                cl.client_data_loaded = true;
+                // so that client_save writes the purse
+                cl.currency_loaded = true;
+                cl.items.loaded = true;
+                cl.pp.platinum = platinum as _;
+                cl.items.inv.put_item(23, item.clone());
+            };
+            session(&mut s, c, 7);
+            sql(
+                &db,
+                format!("ALTER TABLE {corpses} RENAME COLUMN charname TO gone"),
+            )
+            .await;
+
+            let hit = eq_formulas::combat::DamageHitInfo {
+                damage_done: 100,
+                ..Default::default()
+            };
+            let mut client = s.client_melee_death(c, npc, &hit, None, None).await;
+            s.writer.flush(9).await.ok();
+            let purse = format!("SELECT platinum FROM {money} WHERE id = 9");
+            let held = format!("SELECT COUNT(*) FROM {inv} WHERE character_id = 9");
+            // nothing was written, so the rows and the living session still hold the coin
+            assert_eq!(number(&db, purse.clone()).await, 7, "hover: {hover}");
+            assert_eq!(number(&db, held.clone()).await, 1, "hover: {hover}");
+            assert_eq!({ s.cl(client).unwrap().pp.platinum }, 7, "hover: {hover}");
+            assert_eq!(s.entity.corpses[&c].loot.coin.platinum, 0);
+
+            if relogs {
+                // a new session holds what the rows say, and saves it
+                let mut again = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                again.client_state = ClientState::Connected;
+                again.conn_state = ConnState::ClientConnectFinished;
+                again.position = s.entity.corpses[&c].position;
+                s.remove_entity(client, None);
+                client = s.entity.add_client(again);
+                session(&mut s, client, 7);
+            }
+            s.client_save(client, 0).await;
+            s.writer.flush(9).await.ok();
+
+            // still unsaved: the corpse gives nothing to take twice
+            s.handle_loot_request(client, &u32::from(c).to_le_bytes())
+                .await;
+            assert_eq!(s.entity.corpses[&c].loot.being_looted_by, None);
+
+            sql(
+                &db,
+                format!("ALTER TABLE {corpses} RENAME COLUMN gone TO charname"),
+            )
+            .await;
+            s.save_player_corpse(c).await;
+            s.writer.flush(9).await.ok();
+            // (an owner who left has no corpse row: their rows are not written over)
+            let coin = number(&db, purse).await
+                + number(
+                    &db,
+                    format!("SELECT COALESCE(SUM(platinum), 0) FROM {corpses}"),
+                )
+                .await;
+            assert_eq!(coin, 7, "hover: {hover}, relogs: {relogs}");
+            let stored = number(&db, held).await
+                + number(&db, format!("SELECT COUNT(*) FROM {items}")).await;
+            assert_eq!(stored, 1, "hover: {hover}, relogs: {relogs}");
+        })
+        .await;
+    }
+}
+
+/// A death save still in the queue when the zone stops, and refused after that: the purse queued behind
+/// it is empty, so the coin must be made good before the zone goes.
+#[tokio::test]
+async fn a_death_still_queued_when_the_zone_stops_loses_no_coin() {
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_currency", ""),
+        ("inventory", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        s.rules.set("Character:DeathItemLossLevel", "1");
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        let (inv, money) = (db.t("inventory"), db.t("character_currency"));
+        sql(
+            &db,
+            format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)"),
+        )
+        .await;
+        sql(
+            &db,
+            format!("INSERT INTO {inv} (character_id, slot_id, item_id) VALUES (9, 23, 1001)"),
+        )
+        .await;
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let item = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        let cl = s.cl(c).unwrap();
+        cl.character_id = 9;
+        cl.client_data_loaded = true;
+        cl.currency_loaded = true;
+        cl.items.loaded = true;
+        cl.pp.platinum = 7;
+        cl.items.inv.put_item(23, item);
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN charname TO gone"),
+        )
+        .await;
+        // the death's write waits behind a save that is slower than the zone loop waits
+        s.writer
+            .submit(9, |_| tokio::time::sleep(std::time::Duration::from_secs(3)))
+            .await;
+
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 100,
+            ..Default::default()
+        };
+        s.client_melee_death(c, npc, &hit, None, None).await;
+        s.zone_shutdown(true).await;
+        s.writer.flush_all().await.ok();
+
+        let coin = number(&db, format!("SELECT platinum FROM {money} WHERE id = 9")).await
+            + number(
+                &db,
+                format!("SELECT COALESCE(SUM(platinum), 0) FROM {corpses}"),
+            )
+            .await;
+        assert_eq!(coin, 7);
+        let stored = number(
+            &db,
+            format!("SELECT COUNT(*) FROM {inv} WHERE character_id = 9"),
+        )
+        .await
+            + number(&db, format!("SELECT COUNT(*) FROM {items}")).await;
+        assert_eq!(stored, 1);
+    })
+    .await;
+}
+
+/// A corpse whose row could not be updated, or could not be moved to the graveyard, stays where its
+/// row says it is, with what it holds still to be written.
+#[tokio::test]
+async fn a_corpse_that_cannot_be_written_is_not_moved_away() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("graveyard", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let (corpses, graveyard) = (db.t("character_corpses"), db.t("graveyard"));
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+        sql(
+            &db,
+            format!("INSERT INTO {graveyard} (id, zone_id) VALUES (1, 4)"),
+        )
+        .await;
+        s.zone.as_mut().unwrap().graveyard_id = 1.0;
+
+        // the update is refused
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_coin CHECK (platinum <> 3)"),
+        )
+        .await;
+        let corpse = s.entity.corpses.get_mut(&id).unwrap();
+        corpse.loot.coin.platinum = 3;
+        corpse.player.as_mut().unwrap().changed = true;
+        assert_eq!(s.move_player_corpses_to_graveyard(false).await, 0);
+        let p = s.entity.corpses[&id].player.as_ref().unwrap();
+        assert!(p.changed, "still to be written");
+
+        // the save goes through, the move is refused
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} DROP CONSTRAINT zz_coin"),
+        )
+        .await;
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_stay CHECK (zone_id <> 4)"),
+        )
+        .await;
+        assert_eq!(s.move_player_corpses_to_graveyard(false).await, 0);
+        assert!(s.entity.corpses.contains_key(&id));
+
+        // a summon whose row cannot be moved puts no corpse up: it would be up twice
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_here CHECK (x <> 77)"),
+        )
+        .await;
+        assert_eq!(s.summon_all_corpses(c, [77.0, 0.0, 0.0, 0.0]).await, 0);
+        // and leaves the one that is up where it was
+        assert!(s.entity.corpses.contains_key(&id));
+        assert_eq!(s.entity.corpses.len(), 1);
+
+        // one whose row id has not come back yet goes too: the row brought up is the same corpse
+        let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut();
+        p.unwrap().db_id = 0;
+        assert_eq!(s.summon_all_corpses(c, [78.0, 0.0, 0.0, 0.0]).await, 1);
+        assert_eq!(s.entity.corpses.len(), 1);
+    })
+    .await;
+}
+
+/// A summon leaves up a corpse whose death save was refused: no row holds what it holds.
+#[tokio::test]
+async fn a_summon_keeps_the_corpse_no_row_holds() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", ""), ("character_corpse_items", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let stored = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let stored = s.add_player_corpse(stored, None);
+        s.save_player_corpse(stored).await;
+
+        let mut corpse = s.make_player_corpse(c, 91, 0, 0).await.expect("a corpse");
+        corpse.player.as_mut().unwrap().death_save = Some(crate::player_corpse::DeathSave {
+            inv: vec![],
+            coin: [0; 8],
+            client: c,
+            session: Default::default(),
+            time: 0,
+            row: Default::default(),
+        });
+        let unsaved = s.add_player_corpse(corpse, None);
+
+        assert_eq!(s.summon_all_corpses(c, [5.0, 0.0, 0.0, 0.0]).await, 1);
+        assert!(s.entity.corpses.contains_key(&unsaved), "it stays up");
+        assert_eq!(s.entity.corpses.len(), 2);
+    })
+    .await;
+}
+
+/// What was looted and is not in the rows yet does not come back with a summon (entity.cpp:2058).
+#[tokio::test]
+async fn a_summon_does_not_bring_back_what_was_looted() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", ""), ("character_corpse_items", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        let mut corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        corpse.loot.coin.platinum = 3;
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+
+        // the coin is taken and the update that says so is refused
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_coin CHECK (platinum <> 0)"),
+        )
+        .await;
+        let corpse = s.entity.corpses.get_mut(&id).unwrap();
+        corpse.loot.coin.platinum = 0;
+        corpse.player.as_mut().unwrap().changed = true;
+        assert_eq!(s.summon_all_corpses(c, [5.0, 0.0, 0.0, 0.0]).await, 0);
+        assert_eq!(s.entity.corpses[&id].loot.coin.platinum, 0);
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} DROP CONSTRAINT zz_coin"),
+        )
+        .await;
+
+        // an item is looted and its row is still there: the looter's save is not written
+        let row = s.entity.corpses[&id].player.as_ref().unwrap().db_id;
+        let looted = eq_db_repos::tables::character_corpse_items::CharacterCorpseItems {
+            corpse_id: row,
+            equip_slot: 23,
+            item_id: 1001,
+            ..Default::default()
+        };
+        let mut conn = db.conn().await.unwrap();
+        db.repo().replace_many(&mut conn, &[looted]).await.unwrap();
+        drop(conn);
+        let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut();
+        p.unwrap().looted.push((23, 1001));
+        assert_eq!(s.summon_all_corpses(c, [6.0, 0.0, 0.0, 0.0]).await, 0);
+        assert!(s.entity.corpses.contains_key(&id), "it stays up");
+
+        // the looter's save lands, and the delete behind it
+        sql(&db, format!("DELETE FROM {items}")).await;
+        assert_eq!(s.summon_all_corpses(c, [7.0, 0.0, 0.0, 0.0]).await, 1);
+        let corpse = s.entity.corpses.values().next().unwrap();
+        assert_eq!((corpse.loot.coin.platinum, corpse.loot.items.len()), (0, 0));
+    })
+    .await;
+}
+
+/// With Zone:EnableShadowrest an emptied corpse whose rows could not be deleted is deleted by its
+/// decay: its row keeps no coin and is not buried.
+#[tokio::test]
+async fn an_emptied_corpse_is_not_buried_after_a_failed_delete() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", ""), ("character_corpse_items", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.rules.set("Zone:EnableShadowrest", "true");
+        s.cl(c).unwrap().pp.platinum = 7;
+        let corpses = db.t("character_corpses");
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+        let stored = format!("SELECT platinum FROM {corpses}");
+        assert_eq!(number(&db, stored.clone()).await, 7);
+
+        // looted empty, and the delete does not go through: the row still has the coin
+        s.entity.corpses.get_mut(&id).unwrap().loot.coin = Default::default();
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN id TO gone"),
+        )
+        .await;
+        s.delete_player_corpse(id).await;
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN gone TO id"),
+        )
+        .await;
+
+        // the next pass writes it empty
+        assert!(!s.process_player_corpse(id).await);
+        assert_eq!(number(&db, stored).await, 0);
+
+        crate::timer::set_for_test(crate::timer::current_time() + 20_000);
+        assert!(s.process_player_corpse(id).await, "gone");
+        let count = format!("SELECT COUNT(*) FROM {corpses}");
+        assert_eq!(number(&db, count).await, 0, "no buried row to unbury");
+    })
+    .await;
+}
+
+/// The GM who asks for a corpse to be buried is told when its row is not.
+#[tokio::test]
+async fn a_failed_bury_is_told_to_the_gm() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        use crate::gmcmd_rest::tests::{gm, run};
+        let (mut s, a, b) = gm();
+        s.db = db.clone();
+        s.cl(b).unwrap().character_id = 9;
+        let corpse = s.make_player_corpse(b, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+        let corpses = db.t("character_corpses");
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_bury CHECK (is_buried = 0)"),
+        )
+        .await;
+
+        s.cl(a).unwrap().combat.target = Some(id);
+        let said = run(&mut s, a, "#corpse depop 1").await;
+        assert_eq!(said.last().unwrap(), "The corpse could not be buried.");
+        assert!(!s.entity.corpses[&id].loot.depop);
+
+        s.cl(a).unwrap().combat.target = Some(b);
+        let said = run(&mut s, a, "#corpse depopall 1").await;
+        assert_eq!(said.last().unwrap(), "The corpses could not be buried.");
+        assert!(!s.entity.corpses[&id].loot.depop);
+    })
+    .await;
+}
+
+/// The mark is in the database and only its answer is lost: the resurrection goes on.
+#[tokio::test]
+async fn a_rez_mark_with_a_lost_reply_still_resurrects() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let corpse = s
+            .make_player_corpse(c, 90, 1000, 0)
+            .await
+            .expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+        let db_id = s.entity.corpses[&id].player.as_ref().unwrap().db_id;
+        assert_ne!(db_id, 0);
+        let cl = s.cl(c).unwrap();
+        cl.pending_rezz_exp = 1000;
+        cl.pending_rezz_corpse_db_id = db_id;
+        let (proxied, faults) = crate::itest::db_through_proxy(&db).await;
+        s.db = proxied;
+        *faults.lose_reply_to.lock().unwrap() = Some("SET `is_rezzed` = 1");
+
+        assert!(s.mark_rezzed(c).await);
+        assert_eq!(s.entity.clients[&c].pending_rezz_exp, 1000);
+    })
+    .await;
+}
+
+/// A resurrection whose corpse cannot be marked gives nothing and leaves the corpse its
+/// experience, from the answer to a cast and from the hover window.
+#[tokio::test]
+async fn a_rez_that_cannot_be_marked_gives_nothing() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let mut spell = crate::spell_data::SpellData::from_row(Default::default(), 1);
+        spell.formula.effect_id = [254; 12];
+        spell.formula.effect_id[0] = 81;
+        spell.formula.base_value[0] = 90;
+        s.spells.insert_for_test(spell);
+        let corpse = s
+            .make_player_corpse(c, 90, 1000, 0)
+            .await
+            .expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+        let db_id = s.entity.corpses[&id].player.as_ref().unwrap().db_id;
+        assert_ne!(db_id, 0);
+        let name = String::from_utf8_lossy(&pod::cstr(&s.entity.corpses[&id].spawn.spawn.name))
+            .into_owned();
+        let corpses = db.t("character_corpses");
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_rez CHECK (is_rezzed = 0)"),
+        )
+        .await;
+        let offer = |s: &mut Server| {
+            let cl = s.cl(c).unwrap();
+            cl.pending_rezz_exp = 1000;
+            cl.pending_rezz_spell_id = 1;
+            cl.pending_rezz_corpse_db_id = db_id;
+            cl.pending_rezz_corpse_name = name.clone();
+        };
+        let kept = |s: &Server| {
+            let p = s.entity.corpses[&id].player.as_ref().unwrap();
+            assert_eq!(
+                ({ s.entity.clients[&c].pp.exp }, p.rezzed_exp, p.rezzed),
+                (0, 1000, false)
+            );
+        };
+        s.cl(c).unwrap().pp.exp = 0;
+
+        offer(&mut s);
+        s.handle_rezz_answer(c, &rezz_answer_packet(name.as_bytes(), 1, 2, [0.0; 3]))
+            .await;
+        kept(&s);
+
+        // the hover window's "Resurrect"
+        offer(&mut s);
+        s.cl(c).unwrap().combat.dead = true;
+        s.handle_respawn_window(c, &1u32.to_le_bytes()).await;
+        kept(&s);
+        let cl = &s.entity.clients[&c];
+        assert!(cl.combat.dead, "still hovering");
+        assert!(cl.hover_timer.is_some(), "the way to the bind point");
+        assert!(ops_of(&s, c).contains(&ops::OP_RespawnWindow));
+    })
+    .await;
+}

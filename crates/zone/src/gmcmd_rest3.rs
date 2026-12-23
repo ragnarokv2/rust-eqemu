@@ -242,7 +242,13 @@ impl Server {
             self.set_title(t, "", suffix);
         } else if !text.is_empty() {
             self.set_title(t, &text, suffix);
-            self.create_player_title_row(t, &text, suffix).await;
+            if !self.create_player_title_row(t, &text, suffix).await {
+                self.gm_msg(
+                    id,
+                    "That failed: the database could not be written. See the server log.",
+                );
+                return;
+            }
         }
         self.client_save(t, 0).await;
         let d = self.target_desc(id, Tgt::Client(t), false);
@@ -262,30 +268,21 @@ impl Server {
         let _ = whats;
     }
 
-    async fn create_player_title_row(&mut self, t: u16, text: &str, suffix: bool) {
+    /// The `titles` row that keeps the title for the character: false when it could not be written.
+    async fn create_player_title_row(&mut self, t: u16, text: &str, suffix: bool) -> bool {
         use eq_db_repos::tables::titles::Titles;
         let Some(cid) = self.entity.clients.get(&t).map(|c| c.character_id) else {
-            return;
+            return true;
         };
-        let col = if suffix { "suffix" } else { "prefix" };
-        let Ok(mut conn) = self.db.conn().await else {
-            return;
-        };
-        let repo = self.db.repo::<Titles>();
-        let found = crate::db::ok(
-            repo.get_where(
-                &mut conn,
-                &format!(
-                    "`char_id` = {cid} AND `{col}` = '{}'",
-                    crate::gmcmd_cmds::escape(text)
-                ),
-            )
-            .await,
-            "CreateNewPlayerTitle",
-        );
-        if !found.is_empty() {
-            return;
+        // (no database at all, as in the unit tests: there is nothing to write)
+        if self.db.is_none() {
+            return true;
         }
+        let col = if suffix { "suffix" } else { "prefix" };
+        let filter = format!(
+            "`char_id` = {cid} AND `{col}` = '{}'",
+            crate::gmcmd_cmds::escape(text)
+        );
         let e = Titles {
             char_id: cid as i32,
             prefix: if suffix {
@@ -300,7 +297,17 @@ impl Server {
             },
             ..Titles::default()
         };
-        crate::db::ok(repo.insert_one(&mut conn, e).await, "CreateNewPlayerTitle");
+        let db = self.db.clone();
+        let written = async {
+            let mut conn = db.conn().await?;
+            let repo = db.repo::<Titles>();
+            if repo.get_where(&mut conn, &filter).await?.is_empty() {
+                repo.insert_one(&mut conn, e).await?;
+            }
+            Ok::<(), mysql_async::Error>(())
+        }
+        .await;
+        crate::db::ok(written.map(Some), "CreateNewPlayerTitle").is_some()
     }
 }
 

@@ -77,18 +77,32 @@ pub(crate) struct DeathSave {
     /// comes back has read the tables again, and may get the same id)
     pub client: u16,
     pub session: std::sync::Arc<()>,
-    /// when it died: a row with this time is this corpse, however often it is tried
+    /// when it died
     pub time: i64,
+    /// the row id an earlier try reached COMMIT with (0: none): that try may have made the corpse
+    pub row: std::sync::atomic::AtomicU32,
 }
 
 /// A queued new corpse: its row, its items and what the death took.
 type NewCorpse = (CharacterCorpses, Vec<CharacterCorpseItems>, DeathSave);
+
+/// How long zone stop waits, in all, for queued corpses: inside the exit's own limit.
+const QUEUED_CORPSE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The row the queued job made (0: none), and the job's payload, which it holds until it is over.
 pub(crate) type QueuedCorpse = (
     std::sync::Arc<std::sync::atomic::AtomicU32>,
     std::sync::Arc<NewCorpse>,
 );
+
+/// A character's corpses here whose rows lag behind them: entity ids, row ids, and the times of those
+/// whose first save still waits.
+#[derive(Default)]
+pub(crate) struct LaggingCorpses {
+    pub ids: Vec<u16>,
+    pub rows: Vec<u32>,
+    pub deaths: Vec<i64>,
+}
 
 /// platinum, gold, silver, copper, then the cursor's
 fn purse(pp: &crate::structs::emu::PlayerProfile_Struct) -> [i32; 8] {
@@ -146,6 +160,10 @@ pub struct PlayerCorpseData {
     pub(crate) queued: Option<QueuedCorpse>,
     /// a save that found the database away is tried again
     pub(crate) retry: Timer,
+    /// the saves in a row that the database has answered with an error (`save_later`)
+    failed_saves: u32,
+    /// the deletes of the emptied corpse that the database has not taken: it is deleted, never buried
+    failed_deletes: u32,
     /// the item rows (slot, item) that looting this corpse has asked to delete
     pub(crate) looted: Vec<(i16, u32)>,
 }
@@ -185,8 +203,22 @@ impl PlayerCorpseData {
             save_now: false,
             queued: None,
             retry: Timer::disabled(),
+            failed_saves: 0,
+            failed_deletes: 0,
             looted: vec![],
         }
+    }
+
+    /// A refused save is made again, each time after twice as long, six times, then every 10 minutes for as
+    /// long as the zone runs, so a database that is repaired later still gets the corpse. True: the quick
+    /// tries are over (say so once).
+    pub(crate) fn save_later(&mut self) -> bool {
+        self.failed_saves = self.failed_saves.saturating_add(1);
+        self.retry.start(match self.failed_saves {
+            n @ ..=6 => 10_000 << (n - 1),
+            _ => 600_000,
+        });
+        self.failed_saves == 7
     }
 
     #[cfg(test)]
@@ -562,6 +594,7 @@ impl Server {
                         client: id,
                         session: c.session.clone(),
                         time: now_secs(),
+                        row: Default::default(),
                     });
                 }
             } else {
@@ -764,7 +797,7 @@ impl Server {
             return;
         };
         // nothing to update before the queued row is there
-        if !self.settle_new_corpse(id) {
+        if !self.settle_new_corpse(id).await {
             return;
         }
         let Some(c) = self.entity.corpses.get(&id) else {
@@ -789,12 +822,12 @@ impl Server {
             && let Some(mut death) = death_save
         {
             if !self.death_as_it_stands(owner_character, &mut death) {
-                // shortcut: an owner who left before the corpse could be written keeps their rows, and the
-                // coin is only in this line; give it back by hand until that happens to somebody.
+                // shortcut: an owner who left before the corpse could be written keeps their rows. Coin
+                // still on the corpse (they left while the write waited) is only in this line.
                 log!(
                     Error,
-                    "Corpse of character [{owner_character}] is not saved and its owner has left: it stays locked. Coin (pp, gp, sp, cp, then cursor) {:?}",
-                    death.coin
+                    "Corpse of character [{owner_character}] is not saved and its owner has left: it stays locked. Its coin: {:?}",
+                    self.entity.corpses.get(&id).map(|c| c.loot.coin)
                 );
                 if let Some(p) = self
                     .entity
@@ -836,6 +869,8 @@ impl Server {
             }
         };
         let corpses = db.repo::<CharacterCorpses>();
+        // false: the database did not take the update
+        let mut stored = true;
         let new_id = if row.id == 0 {
             // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
             // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
@@ -866,25 +901,27 @@ impl Server {
         } else {
             // UpdateCharacterCorpse changes the columns it lists and keeps the rest
             let id = row.id;
-            let old = crate::db::ok(corpses.find_one(&mut conn, id).await, "FindOne");
-            if old.id != 0 {
-                let e = CharacterCorpses {
-                    time_of_death: old.time_of_death,
-                    is_rezzed: old.is_rezzed,
-                    is_buried: old.is_buried,
-                    was_at_graveyard: old.was_at_graveyard,
-                    rezzable: old.rezzable,
-                    rez_time: old.rez_time,
-                    killed_by: old.killed_by,
-                    gm_exp: old.gm_exp,
-                    entity_variables: old.entity_variables,
-                    ..row
-                };
-                crate::db::ok(
-                    corpses.update_one(&mut conn, &e).await,
-                    "UpdateCharacterCorpse",
-                );
+            let updated: crate::db::R<()> = async {
+                let old = corpses.find_one(&mut conn, id).await?;
+                if old.id != 0 {
+                    let e = CharacterCorpses {
+                        time_of_death: old.time_of_death,
+                        is_rezzed: old.is_rezzed,
+                        is_buried: old.is_buried,
+                        was_at_graveyard: old.was_at_graveyard,
+                        rezzable: old.rezzable,
+                        rez_time: old.rez_time,
+                        killed_by: old.killed_by,
+                        gm_exp: old.gm_exp,
+                        entity_variables: old.entity_variables,
+                        ..row
+                    };
+                    corpses.update_one(&mut conn, &e).await?;
+                }
+                Ok(())
             }
+            .await;
+            stored = crate::db::ok(updated.map(Some), "UpdateCharacterCorpse").is_some();
             id
         };
         if let Some(p) = self
@@ -894,7 +931,11 @@ impl Server {
             .and_then(|c| c.player.as_mut())
         {
             p.db_id = new_id;
-            p.changed = false;
+            if stored {
+                (p.changed, p.failed_saves) = (false, 0);
+            } else if p.save_later() {
+                self.log_unsaved_corpse(id);
+            }
         }
     }
 
@@ -931,12 +972,12 @@ impl Server {
             (p.queued, p.changed) = (Some((made, job)), false);
         }
         let _ = self.writer.wait_at(owner, "new corpse").await;
-        self.settle_new_corpse(id);
+        self.settle_new_corpse(id).await;
     }
 
     /// The queued new corpse once its job is over: the row it made, or, when it wrote nothing (refused,
     /// given up), the death save back for the next corpse save. False: the job still waits.
-    fn settle_new_corpse(&mut self, id: u16) -> bool {
+    async fn settle_new_corpse(&mut self, id: u16) -> bool {
         let Some(p) = self
             .entity
             .corpses
@@ -956,13 +997,133 @@ impl Server {
             Ok((_, _, death)) => match made.load(std::sync::atomic::Ordering::SeqCst) {
                 0 => {
                     (p.death_save, p.changed) = (Some(death), true);
-                    p.retry.start(10_000);
+                    let gave_up = p.save_later();
+                    self.give_death_coin_back(id).await;
+                    if gave_up {
+                        self.log_unsaved_corpse(id);
+                    }
                     return false;
                 }
-                new => p.db_id = new,
+                new => (p.db_id, p.failed_saves) = (new, 0),
             },
         }
         true
+    }
+
+    /// A last try for the corpses whose save was refused: they go with the zone. A depopped one with no
+    /// row stays gone, as in the corpse pass: saved, a buried corpse would be there twice.
+    pub(crate) async fn save_unsaved_corpses(&mut self) {
+        // a queued job that then writes nothing would go with the zone, and the coin with it: the purse
+        // saved behind it is empty
+        // shortcut: a job still queued after this and refused later loses the coin; put the last try in the
+        // queue if queues get that slow
+        let until = tokio::time::Instant::now() + QUEUED_CORPSE_WAIT;
+        let queued: Vec<(u16, u32)> = self
+            .entity
+            .corpses
+            .iter()
+            .filter_map(|(&id, c)| {
+                let p = c.player.as_ref()?;
+                p.queued.as_ref().map(|_| (id, p.character_id))
+            })
+            .collect();
+        for (id, owner) in queued {
+            let wait = self.writer.hold_at(owner, "corpse at zone stop");
+            let _ = tokio::time::timeout_at(until, wait).await;
+            self.settle_new_corpse(id).await;
+        }
+        let unsaved: Vec<u16> = self
+            .entity
+            .corpses
+            .iter()
+            .filter(|(_, c)| {
+                let depop = c.loot.depop;
+                c.player
+                    .as_ref()
+                    .is_some_and(|p| p.changed && (!depop || p.db_id != 0))
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for id in unsaved {
+            self.save_player_corpse(id).await;
+        }
+    }
+
+    /// `EntityList::RemoveAllCorpsesByCharID` saves before a summon reads the rows. Returns the character's
+    /// corpses here whose rows still lag behind them: brought up from those, what was looted would be back.
+    pub(crate) async fn save_corpses_before_summon(&mut self, char_id: u32) -> LaggingCorpses {
+        // queued death saves first; one that is not over by then is told by its time below
+        let _ = self.writer.wait_at(char_id, "corpse summon").await;
+        let local: Vec<(u16, u16)> = self
+            .entity
+            .corpses
+            .iter()
+            .filter_map(|(&id, c)| {
+                let p = c.player.as_ref()?;
+                // deleted: saved again it would be a new row
+                let gone = c.loot.depop && p.db_id == 0;
+                let looter = c.loot.being_looted_by.or(c.loot.last_looter);
+                (p.character_id == char_id && !gone).then_some((id, looter.unwrap_or(0)))
+            })
+            .collect();
+        let mut lagging = LaggingCorpses::default();
+        for (id, looter) in local {
+            let looted_rows = self.corpse_keeps_items(looter, id).await;
+            self.save_player_corpse(id).await;
+            let Some(p) = self.entity.corpses.get(&id).and_then(|c| c.player.as_ref()) else {
+                continue;
+            };
+            if !(looted_rows || p.changed || p.queued.is_some()) {
+                continue;
+            }
+            lagging.ids.push(id);
+            let death_row = p
+                .death_save
+                .as_ref()
+                .map_or(0, |d| d.row.load(std::sync::atomic::Ordering::SeqCst));
+            lagging.rows.push(p.db_id.max(death_row));
+            lagging
+                .deaths
+                .extend(p.queued.as_ref().map(|(_, job)| job.2.time));
+        }
+        lagging
+    }
+
+    /// What a corpse whose save keeps being refused holds, for whoever has to restore it
+    fn log_unsaved_corpse(&self, id: u16) {
+        let Some(c) = self.entity.corpses.get(&id) else {
+            return;
+        };
+        let items: Vec<u32> = c.loot.items.iter().map(|i| i.item_id).collect();
+        log!(
+            Error,
+            "Corpse of character [{}] is still not saved after 7 tries, now tried every 10 minutes while the zone runs. Coin: {:?}, items: {items:?}",
+            c.player.as_ref().map_or(0, |p| p.character_id),
+            c.loot.coin
+        );
+    }
+
+    /// A death save that wrote nothing left the coin in the owner's row, but the dying session's purse is
+    /// empty and its next save would write that: the coin goes back from the corpse to that purse.
+    async fn give_death_coin_back(&mut self, id: u16) {
+        let Some(c) = self.entity.corpses.get_mut(&id) else {
+            return;
+        };
+        let Some(p) = c.player.as_ref() else { return };
+        let Some(death) = p.death_save.as_ref() else {
+            return;
+        };
+        // a COMMIT whose reply was lost may have left the coin on a stored corpse
+        if death.row.load(std::sync::atomic::Ordering::SeqCst) != 0
+            || !self.entity.clients.get(&death.client).is_some_and(|cl| {
+                cl.character_id == p.character_id
+                    && std::sync::Arc::ptr_eq(&cl.session, &death.session)
+            })
+        {
+            return;
+        }
+        let (client, coin) = (death.client, std::mem::take(&mut c.loot.coin));
+        self.add_money_to_pp(client, coin).await;
     }
 
     /// The death save as the dying client has those slots and coin now, so that making it late does not
@@ -987,14 +1148,14 @@ impl Server {
             .get(&id)
             .and_then(|c| c.player.as_ref())
             .map_or((0, vec![]), |p| (p.db_id, p.looted.clone()));
-        let Some(cid) = self.cl(looter).map(|c| c.character_id) else {
-            return false;
-        };
+        let cid = self.cl(looter).map(|c| c.character_id);
         if db_id == 0 || looted.is_empty() {
             return false;
         }
         // the looter's saves and the deletes behind them; what did not finish is still a row
-        if self.writer.wait_at(cid, "looted corpse").await.is_err() {
+        if let Some(cid) = cid
+            && self.writer.wait_at(cid, "looted corpse").await.is_err()
+        {
             return true;
         }
         let Ok(mut conn) = self.db.conn().await else {
@@ -1018,31 +1179,57 @@ impl Server {
         !matches!(rows, Ok(0))
     }
 
-    /// Corpse::Delete: the rows go, and the next Process removes the corpse
+    /// Corpse::Delete: the rows go, and the next Process removes the corpse. A row that cannot be deleted
+    /// keeps its `db_id`; an emptied corpse also stays, without its coin and items in the row, and its
+    /// decay deletes it later (six times, then the row stays, empty of coin).
     pub(crate) async fn delete_player_corpse(&mut self, id: u16) {
         let Some(c) = self.entity.corpses.get_mut(&id) else {
             return;
         };
         c.loot.depop = true;
-        let Some(p) = c.player.as_mut() else { return };
-        let db_id = std::mem::take(&mut p.db_id);
+        let Some(db_id) = c.player.as_ref().map(|p| p.db_id) else {
+            return;
+        };
         if db_id == 0 {
             return;
         }
         let db = self.db.clone();
+        let mut gone = false;
         if let Ok(mut conn) = db.conn().await {
-            crate::db::ok(
-                db.repo::<CharacterCorpses>()
-                    .delete_one(&mut conn, db_id)
-                    .await,
-                "DeleteCharacterCorpse",
-            );
-            crate::db::ok(
-                db.repo::<CharacterCorpseItems>()
-                    .delete_where(&mut conn, &format!("`corpse_id` = {db_id}"))
-                    .await,
-                "DeleteCharacterCorpse items",
-            );
+            let r = db
+                .repo::<CharacterCorpses>()
+                .delete_one(&mut conn, db_id)
+                .await;
+            gone = crate::db::ok(r.map(Some), "DeleteCharacterCorpse").is_some();
+            if gone {
+                crate::db::ok(
+                    db.repo::<CharacterCorpseItems>()
+                        .delete_where(&mut conn, &format!("`corpse_id` = {db_id}"))
+                        .await,
+                    "DeleteCharacterCorpse items",
+                );
+            }
+        }
+        let Some(c) = self.entity.corpses.get_mut(&id) else {
+            return;
+        };
+        let Some(p) = c.player.as_mut() else { return };
+        if gone {
+            p.db_id = 0;
+        } else if c.loot.is_empty() {
+            // the row still has what was looted: the next pass writes it empty
+            c.loot.depop = false;
+            (p.changed, p.save_now) = (true, true);
+            p.failed_deletes += 1;
+            if p.failed_deletes <= 6 {
+                c.decay.start(10_000 << (p.failed_deletes - 1));
+            } else {
+                c.decay.disable();
+                log!(
+                    Error,
+                    "Emptied corpse [{db_id}] cannot be deleted: its row stays"
+                );
+            }
         }
     }
 
@@ -1467,9 +1654,14 @@ impl Server {
         if let Some(c) = self.entity.corpses.get_mut(&id) {
             c.decay.disable();
         }
-        if !shadow {
+        let emptied = self
+            .entity
+            .corpses
+            .get(&id)
+            .is_some_and(|c| c.player.as_ref().is_some_and(|p| p.failed_deletes > 0));
+        if !shadow || emptied {
             self.delete_player_corpse(id).await;
-            return true;
+            return self.entity.corpses.get(&id).is_none_or(|c| c.loot.depop);
         }
         let db_id = self
             .entity
@@ -2072,6 +2264,9 @@ impl Server {
         let corpse_name = c.pending_rezz_corpse_name.clone();
         let action = r.action;
         if action == 1 {
+            if !self.mark_rezzed(id).await {
+                return;
+            }
             self.pe_rez(id, &pod::cstr(&{ r.rezzer_name }), spell);
         }
         self.rezz_answer(id, action, spell, zone, instance, pos)
@@ -2087,7 +2282,51 @@ impl Server {
         }
     }
 
-    /// Client::OPRezzAnswer
+    /// The offered corpse is marked as resurrected in the database (it may be buried, or its zone shut
+    /// down), before anything of the rez is given. False, and the offer is over, when it could not be: an
+    /// unmarked corpse can be resurrected again, for the experience again.
+    pub(crate) async fn mark_rezzed(&mut self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let (pending, db_id) = (c.pending_rezz_exp, c.pending_rezz_corpse_db_id);
+        if pending < 0 {
+            return true;
+        }
+        let db = self.db.clone();
+        let repo = db.repo::<CharacterCorpses>();
+        let mut marked = match db.conn().await {
+            Ok(mut conn) => {
+                let r = repo.resurrect_corpse(&mut conn, db_id).await;
+                crate::db::ok(r.map(Some), "MarkCorpseAsResurrected").is_some()
+            }
+            Err(e) => {
+                log!(
+                    Error,
+                    "MySQL connection failed (MarkCorpseAsResurrected): {e}"
+                );
+                false
+            }
+        };
+        // the answer may be what was lost: refusing a mark that is there loses the experience
+        if !marked && let Ok(mut conn) = db.conn().await {
+            let filter = format!("`id` = {db_id} AND `is_rezzed` = 1");
+            let n = repo.count(&mut conn, &filter).await;
+            marked = crate::db::ok(n, "MarkCorpseAsResurrected") > 0;
+        }
+        // (without a row, or without experience to give, there is nothing to get twice)
+        if marked || db_id == 0 || pending == 0 {
+            return true;
+        }
+        if let Some(c) = self.cl(id) {
+            c.pending_rezz_exp = -1;
+            c.pending_rezz_spell_id = 0;
+            c.message(chat::RED, "The resurrection failed. Please try again.");
+        }
+        false
+    }
+
+    /// Client::OPRezzAnswer (the caller has `mark_rezzed`)
     pub(crate) async fn rezz_answer(
         &mut self,
         id: u16,
@@ -2103,18 +2342,8 @@ impl Server {
             c.message(chat::RED, "You have already been resurrected.\n");
             return;
         }
-        let (pending, db_id) = (c.pending_rezz_exp, c.pending_rezz_corpse_db_id);
+        let pending = c.pending_rezz_exp;
         if action == 1 {
-            // marked in the database in case the corpse has buried or the zone shut down
-            let db = self.db.clone();
-            if let Ok(mut conn) = db.conn().await {
-                crate::db::ok(
-                    db.repo::<CharacterCorpses>()
-                        .resurrect_corpse(&mut conn, db_id)
-                        .await,
-                    "MarkCorpseAsResurrected",
-                );
-            }
             let percent = self
                 .spells
                 .get(spell_id)
@@ -2355,8 +2584,8 @@ pub(crate) fn rezz_player_packet(
 }
 
 /// The death's inventory and coin writes, the corpse row and its items, all or nothing. Returns the
-/// row's id, also when an earlier run made it and its COMMIT's reply was lost (one corpse a second per
-/// character).
+/// row's id, also when an earlier try made it and its COMMIT's reply was lost. Another death of the
+/// same second is not taken for this one.
 async fn write_new_corpse(
     db: &Db,
     owner: u32,
@@ -2365,12 +2594,17 @@ async fn write_new_corpse(
     death: &DeathSave,
 ) -> crate::db::R<u32> {
     use eq_db_repos::repo::query_affected;
+    use std::sync::atomic::Ordering::SeqCst;
     let mut c = db.conn().await?;
     let corpses = db.repo::<CharacterCorpses>();
-    let newest = format!("`charid` = {owner} ORDER BY `id` DESC LIMIT 20");
-    let old = corpses.get_where(&mut c, &newest).await?;
-    if let Some(old) = old.iter().find(|o| o.time_of_death == row.time_of_death) {
-        return Ok(old.id);
+    let tried = death.row.load(SeqCst);
+    if tried != 0 {
+        let made = format!("`id` = {tried} AND `charid` = {owner}");
+        let old = corpses.get_where(&mut c, &made).await?;
+        if old.iter().any(|o| o.time_of_death == row.time_of_death) {
+            return Ok(tried);
+        }
+        death.row.store(0, SeqCst);
     }
     // as in the currency save: no exit hands the pool an open transaction
     c.reset_connection(true);
@@ -2403,6 +2637,7 @@ async fn write_new_corpse(
                 .replace_many(&mut c, &items)
                 .await?;
         }
+        death.row.store(id, SeqCst);
         Ok(id)
     }
     .await;
@@ -2776,6 +3011,125 @@ mod tests {
         assert!(p.changed, "the corpse is still to be saved");
     }
 
+    /// A new corpse whose owner left before it was written stays: taken out of the zone it is gone.
+    #[tokio::test]
+    async fn a_corpse_with_an_unwritten_death_is_not_moved_away() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let mut corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        // what save_player_corpse leaves behind then
+        corpse.player.as_mut().unwrap().death_save = Some(DeathSave {
+            inv: vec![],
+            coin: [0; 8],
+            client: c,
+            session: Default::default(),
+            time: 0,
+            row: Default::default(),
+        });
+        corpse.player.as_mut().unwrap().changed = false;
+        let id = s.add_player_corpse(corpse, None);
+        s.zone.as_mut().unwrap().instance_id = 5;
+        assert_eq!(s.move_player_corpses_to_graveyard(true).await, 0);
+        assert!(s.entity.corpses.contains_key(&id));
+    }
+
+    /// A second death while the first corpse still waits to be written: each corpse gets its own item and
+    /// coin, once.
+    #[tokio::test]
+    async fn a_second_death_while_the_first_corpse_waits_keeps_both_apart() {
+        use mysql_async::prelude::Queryable;
+        use std::sync::atomic::Ordering;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let put = |item: u32| {
+                format!(
+                    "REPLACE INTO {} (character_id, slot_id, item_id, charges) VALUES (7, 23, {item}, 1)",
+                    db.t("inventory")
+                )
+            };
+            let mut admin = db.conn().await.unwrap();
+            admin.query_drop(put(1001)).await.unwrap();
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = through.clone();
+            s.writer = crate::writer::DbWriter::new(through);
+            let item = |id: u32| {
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                d.ID = id;
+                crate::item_instance::ItemInstance::new(
+                    std::sync::Arc::new(d),
+                    1,
+                    &mut crate::item_instance::Serials::default(),
+                )
+            };
+            {
+                let cl = s.cl(c).unwrap();
+                cl.character_id = 7;
+                cl.items.loaded = true;
+                cl.items.inv.put_item(23, item(1001));
+                cl.pp.platinum = 5;
+            }
+            faults.down.store(true, Ordering::SeqCst);
+            // any waiting save tells the queue that the database is away
+            s.writer
+                .submit(8, |db| async move {
+                    db.raw("SELECT 1").await;
+                })
+                .await;
+            let _ = s.writer.hold_at(9, "test").await;
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                while s.writer.outage().is_none() {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let die = async |s: &mut crate::Server| {
+                let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+                let id = s.add_player_corpse(corpse, None);
+                s.save_player_corpse(id).await;
+                id
+            };
+            let first = die(&mut s).await;
+            let later = put(1002);
+            s.writer
+                .submit(7, move |db| {
+                    let later = later.clone();
+                    async move {
+                        db.raw(&later).await;
+                    }
+                })
+                .await;
+            s.cl(c).unwrap().items.inv.put_item(23, item(1002));
+            let second = die(&mut s).await;
+            faults.down.store(false, Ordering::SeqCst);
+            s.writer.hold_all().await.unwrap();
+            for id in [first, second] {
+                s.save_player_corpse(id).await;
+            }
+            s.writer.hold_all().await.unwrap();
+            let held: Vec<u32> = admin
+                .query(format!("SELECT item_id FROM {}", db.t("inventory")))
+                .await
+                .unwrap();
+            assert!(held.is_empty(), "the character kept {held:?}");
+            let rows: Vec<(u32, u32)> = admin
+                .query(format!(
+                    "SELECT c.platinum, i.item_id FROM {} c JOIN {} i ON i.corpse_id = c.id ORDER BY c.id",
+                    db.t("character_corpses"),
+                    db.t("character_corpse_items")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows, [(5, 1001), (0, 1002)]);
+        })
+        .await;
+    }
+
     /// A death while the database is away: the corpse and what the death took wait in the owner's save
     /// queue, so an item picked up into an emptied slot afterwards is not deleted by them.
     #[tokio::test]
@@ -2956,6 +3310,233 @@ mod tests {
         .await;
     }
 
+    /// A corpse refused past the quick tries is written once the database is repaired: by the 10 minute
+    /// timer, or by the last try of a zone that stops first.
+    #[tokio::test]
+    async fn a_given_up_corpse_is_written_after_a_repair() {
+        use mysql_async::prelude::Queryable;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        for stops in [false, true] {
+            crate::itest::with_scratch(tables, |db| async move {
+                let (inventory, corpses) = (db.t("inventory"), db.t("character_corpses"));
+                let mut admin = db.conn().await.unwrap();
+                for q in [
+                    format!("REPLACE INTO {inventory} (character_id, slot_id, item_id, charges) VALUES (7, 23, 1001, 1)"),
+                    format!("CREATE TRIGGER {corpses}_no BEFORE INSERT ON {corpses} FOR EACH ROW SIGNAL SQLSTATE '45000'"),
+                ] {
+                    admin.query_drop(q).await.unwrap();
+                }
+                let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+                s.db = db.clone();
+                s.writer = crate::writer::DbWriter::new(db.clone());
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                d.ID = 1001;
+                let mut serials = crate::item_instance::Serials::default();
+                let item = crate::item_instance::ItemInstance::new(std::sync::Arc::new(d), 1, &mut serials);
+                {
+                    let cl = s.cl(c).unwrap();
+                    cl.character_id = 7;
+                    cl.items.loaded = true;
+                    cl.items.inv.put_item(23, item);
+                }
+                let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+                let id = s.add_player_corpse(corpse, None);
+                s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap().changed = true;
+                for _ in 0..8 {
+                    s.save_player_corpse(id).await;
+                }
+                admin
+                    .query_drop(format!("DROP TRIGGER {corpses}_no"))
+                    .await
+                    .unwrap();
+                if stops {
+                    s.zone_shutdown(true).await;
+                } else {
+                    // the 10 minutes are over
+                    let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap();
+                    assert_eq!(p.retry.duration(), 600_000);
+                    assert!(p.retry.enabled());
+                    let due = crate::timer::current_time64() + 600_001;
+                    crate::timer::set_for_test64(due);
+                    s.process_corpses().await;
+                }
+                let _ = s.writer.flush_all().await;
+                let rows: Vec<u32> = admin
+                    .query(format!("SELECT id FROM {corpses}"))
+                    .await
+                    .unwrap();
+                assert_eq!(rows.len(), 1, "stops: {stops}");
+                let held: Vec<u32> = admin
+                    .query(format!("SELECT item_id FROM {inventory}"))
+                    .await
+                    .unwrap();
+                assert!(held.is_empty(), "the death's writes were made: {held:?}");
+            })
+            .await;
+        }
+    }
+
+    /// The stop's last try leaves a buried corpse alone: saved again it was a second, unburied copy.
+    #[tokio::test]
+    async fn a_buried_corpse_is_not_saved_again_when_the_zone_stops() {
+        use mysql_async::prelude::Queryable;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let corpses = db.t("character_corpses");
+            let mut admin = db.conn().await.unwrap();
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.cl(c).unwrap().character_id = 7;
+            let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+            let id = s.add_player_corpse(corpse, None);
+            s.entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap()
+                .changed = true;
+            s.save_player_corpse(id).await;
+            // a later update the database refused
+            s.entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap()
+                .changed = true;
+            assert!(s.depop_player_corpse_cmd(id, true).await);
+            s.zone_shutdown(true).await;
+            let _ = s.writer.flush_all().await;
+            let buried: Vec<u8> = admin
+                .query(format!("SELECT is_buried FROM {corpses}"))
+                .await
+                .unwrap();
+            assert_eq!(buried, [1]);
+        })
+        .await;
+    }
+
+    /// A second death in the same second as a stored corpse makes its own corpse (before, it was taken for
+    /// the stored one, and what it took stayed with the character as well). A try whose COMMIT's reply was
+    /// lost is found again, not made twice.
+    #[tokio::test]
+    async fn a_new_corpse_is_known_by_its_own_row() {
+        use mysql_async::prelude::Queryable;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let (inventory, corpses) = (db.t("inventory"), db.t("character_corpses"));
+            let mut admin = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {inventory} (character_id, slot_id, item_id) VALUES (7, 23, 1001)"),
+                format!("INSERT INTO {corpses} (charid, time_of_death) VALUES (7, FROM_UNIXTIME(1700000000))"),
+            ] {
+                admin.query_drop(q).await.unwrap();
+            }
+            let row = db
+                .repo::<CharacterCorpses>()
+                .get_where(&mut admin, "`charid` = 7")
+                .await
+                .unwrap()
+                .remove(0);
+            let row = CharacterCorpses { id: 0, ..row };
+            let death = DeathSave {
+                inv: vec![crate::inventory::InvOp::Slot(23, None)],
+                coin: [0; 8],
+                client: 0,
+                session: Default::default(),
+                time: 1_700_000_000,
+                row: Default::default(),
+            };
+            let (proxied, faults) = crate::itest::db_through_proxy(&db).await;
+            faults
+                .lose_commit_reply
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(write_new_corpse(&proxied, 7, &row, &[], &death).await.is_err());
+            let made = write_new_corpse(&proxied, 7, &row, &[], &death).await.unwrap();
+            let rows: Vec<u32> = admin
+                .query(format!("SELECT id FROM {corpses} ORDER BY id"))
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 2, "the stored one and this death's, once");
+            assert_eq!(made, rows[1]);
+            let held: Vec<u32> = admin
+                .query(format!("SELECT item_id FROM {inventory}"))
+                .await
+                .unwrap();
+            assert!(held.is_empty(), "the death's writes were made: {held:?}");
+        })
+        .await;
+    }
+
+    /// A new corpse the database keeps refusing (a lock wait timeout that does not end) is tried six times
+    /// with growing pauses, then every 10 minutes
+    #[tokio::test]
+    async fn a_refused_new_corpse_is_retried_slowly_without_end() {
+        let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+        let corpse = crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: Some(PlayerCorpseData::new(7, 1, b"Bob".to_vec(), 1000)),
+        };
+        let id = s.add_player_corpse(corpse, None);
+        let mut death = DeathSave {
+            inv: vec![],
+            coin: [0; 8],
+            client: 0,
+            session: Default::default(),
+            time: 0,
+            row: Default::default(),
+        };
+        for tries in 1..=9 {
+            let p = s
+                .entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap();
+            p.retry.disable();
+            // the queued job is over and made no row
+            let job = (CharacterCorpses::default(), vec![], death);
+            p.queued = Some((Default::default(), std::sync::Arc::new(job)));
+            s.save_player_corpse(id).await;
+            let p = s
+                .entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap();
+            assert!(p.retry.enabled(), "try {tries}");
+            assert_eq!(p.retry.duration() == 600_000, tries >= 7, "try {tries}");
+            assert!(p.changed, "what saves it next still tries");
+            death = p.death_save.take().unwrap();
+        }
+    }
+
     /// A refused corpse is written late with what its owner holds now, but only while that stay in the zone
     /// lasts: who left and came back has read the old rows again, also under the same entity id.
     #[tokio::test]
@@ -2969,6 +3550,7 @@ mod tests {
             client: c,
             session: cl.session.clone(),
             time: 0,
+            row: Default::default(),
         };
         assert!(s.death_as_it_stands(7, &mut death));
         s.cl(c).unwrap().session = Default::default();

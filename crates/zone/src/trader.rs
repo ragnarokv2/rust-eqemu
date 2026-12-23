@@ -121,6 +121,13 @@ fn serial16(sn: u32) -> [i8; 17] {
     a
 }
 
+/// What a claim puts in `trader.active_transaction`, so that only its buyer gives the row back.
+/// shortcut: the column is one byte, so buyers whose ids are equal modulo 255 share a mark; a wider
+/// column if that ever frees a row it should not.
+pub(crate) fn claim_mark(buyer: u32) -> u8 {
+    (buyer % 255) as u8 + 1
+}
+
 /// The serial number text of a TraderBuy_Struct (Strings::ToUnsignedBigInt)
 fn serial_of(tb: &TraderBuy_Struct) -> u64 {
     let s = tb.serial_number;
@@ -277,6 +284,11 @@ impl Server {
 
     /// TraderRepository::GetWhere(`char_id` = ...)
     async fn trader_rows(&self, char_id: u32) -> Vec<Trader> {
+        self.trader_listing(char_id).await.unwrap_or_default()
+    }
+
+    /// `trader_rows`, None when they could not be read.
+    async fn trader_listing(&self, char_id: u32) -> Option<Vec<Trader>> {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
@@ -285,7 +297,7 @@ impl Server {
                 .await
         }
         .await;
-        ok(r, "TraderRepository::GetWhere")
+        ok(r.map(Some), "TraderRepository::GetWhere")
     }
 
     async fn trader_delete_where(&self, filter: String) {
@@ -1042,12 +1054,12 @@ impl Server {
         if !stackable {
             quantity = if charges > 0 { charges } else { 1 };
         }
-        // the item is only taken when the table still lists it
-        if !self
-            .trader_rows(char_id)
-            .await
-            .iter()
-            .any(|r| r.item_sn as i32 == serial)
+        // the item is only taken when the table still lists it. Fixed vs C++: a list that could not
+        // be read does not say it is gone (the customer has the item: the trader must not keep it)
+        let listed = self.trader_listing(char_id).await;
+        if listed
+            .as_ref()
+            .is_some_and(|l| !l.iter().any(|r| r.item_sn as i32 == serial))
         {
             log!(
                 Trading,
@@ -1058,7 +1070,16 @@ impl Server {
         if charges <= quantity || (charges <= 0 && quantity == 1) || !stackable {
             self.delete_item_in_inventory(trader, slot, quantity, false, true)
                 .await;
-            let rows = self.trader_rows(char_id).await;
+            let Some(rows) = self.trader_listing(char_id).await.or(listed) else {
+                self.nuke_trader_item(trader, slot, charges, quantity, customer, serial)
+                    .await;
+                self.trader_delete_where(format!(
+                    "`char_id` = '{char_id}' AND `item_sn` = '{}'",
+                    sn as u32
+                ))
+                .await;
+                return;
+            };
             let mut count = 0;
             let mut deleted = false;
             for r in rows.iter().take(BAZAAR_SIZE) {
@@ -1726,18 +1747,18 @@ pub fn money_string(cp: u64) -> String {
 }
 
 impl Server {
-    /// Give a claimed row back (or claim it): `listing_date` stays, so what other buyers saw
-    /// is still what is listed.
-    async fn trader_active_transaction(&self, row_id: u64, on: bool) {
+    /// Give back a row `buyer` claimed (not one another buyer has claimed since): `listing_date`
+    /// stays, so what other buyers saw is still what is listed.
+    async fn release_trader_row(&self, row_id: u64, buyer: u32) {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
             eq_db_repos::repo::query_affected(
                 &mut c,
                 &format!(
-                    "UPDATE `{}` SET active_transaction = {} WHERE id = {row_id}",
+                    "UPDATE `{}` SET active_transaction = 0 WHERE id = {row_id} AND active_transaction = {}",
                     db.t("trader"),
-                    u8::from(on)
+                    claim_mark(buyer)
                 ),
             )
             .await
@@ -1748,15 +1769,16 @@ impl Server {
 
     /// One statement claims a row for a purchase: of two buyers (in any zone process) only one
     /// finds `active_transaction = 0`.
-    async fn claim_trader_row(&self, row_id: u64) -> bool {
+    async fn claim_trader_row(&self, row_id: u64, buyer: u32) -> bool {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
             eq_db_repos::repo::query_affected(
                 &mut c,
                 &format!(
-                    "UPDATE `{}` SET active_transaction = 1 WHERE id = {row_id} AND active_transaction = 0",
-                    db.t("trader")
+                    "UPDATE `{}` SET active_transaction = {} WHERE id = {row_id} AND active_transaction = 0",
+                    db.t("trader"),
+                    claim_mark(buyer)
                 ),
             )
             .await
@@ -1833,7 +1855,7 @@ impl Server {
             fail(self, tbs, DATA_OUT_DATED);
             return;
         }
-        if !self.claim_trader_row(item.id).await {
+        if !self.claim_trader_row(item.id, my_cid).await {
             log!(
                 Trading,
                 "Bazaar parcel purchase: another buyer holds item [{serial}]"
@@ -1842,7 +1864,9 @@ impl Server {
             return;
         }
         // from here the row is ours: every way out gives it back
-        let Some(item) = self.row_by_id(item.id).await else {
+        let claimed = item.id;
+        let Some(item) = self.row_by_id(claimed).await else {
+            self.release_trader_row(claimed, my_cid).await;
             fail(self, tbs, DATA_OUT_DATED);
             return;
         };
@@ -1854,13 +1878,13 @@ impl Server {
                 item.item_id,
                 item.item_sn
             );
-            self.trader_active_transaction(item.id, false).await;
+            self.release_trader_row(item.id, my_cid).await;
             fail(self, tbs, PURCHASE_FAILED);
             return;
         };
         let next_slot = self.find_next_free_parcel_slot(my_cid).await;
         if next_slot == crate::inventory_profile::INVALID_INDEX as i32 {
-            self.trader_active_transaction(item.id, false).await;
+            self.release_trader_row(item.id, my_cid).await;
             fail(self, tbs, TOO_MANY_PARCELS);
             return;
         }
@@ -1877,7 +1901,7 @@ impl Server {
             quantity = 1u32;
         } else {
             if charges <= 0 {
-                self.trader_active_transaction(item.id, false).await;
+                self.release_trader_row(item.id, my_cid).await;
                 fail(self, tbs, PURCHASE_FAILED);
                 return;
             }
@@ -1898,7 +1922,7 @@ impl Server {
                     ),
                 );
             }
-            self.trader_active_transaction(item.id, false).await;
+            self.release_trader_row(item.id, my_cid).await;
             self.trade_request_failed(id, tbs);
             return;
         }
@@ -1915,7 +1939,7 @@ impl Server {
                     buy.item.name()
                 ),
             );
-            self.trader_active_transaction(item.id, false).await;
+            self.release_trader_row(item.id, my_cid).await;
             fail(self, tbs, INSUFFICIENT_FUNDS);
             return;
         }
@@ -2194,8 +2218,7 @@ impl Server {
                 }
                 (None, Err(_)) => return,
             };
-            self.trader_active_transaction(u64::from(row_id), false)
-                .await;
+            self.release_trader_row(row, buyer_cid).await;
             // (a buyer still zoning in has no purse to add to yet: the row takes it)
             let loaded = buyer.filter(|b| {
                 self.entity
@@ -2256,6 +2279,13 @@ impl Server {
             }
             return;
         }
+        // the queue drops it for a locked character (`lock_character`): the log is what is left of the debt
+        if self.writer.is_locked(cid) {
+            log!(
+                Error,
+                "bazaar refund not written, the character is locked: [{cid}] is owed [{cp}] copper"
+            );
+        }
         // behind what the buyer left queued here, which holds the purse from before
         let move_id = rand::random();
         self.writer
@@ -2315,6 +2345,90 @@ mod tests {
     use super::{PURCHASE_REFUSED, PendingParcelBuy, TraderBuy_Struct};
     use crate::itest::{dead_db, server};
     use eq_rof2::pod;
+
+    /// A refusal that arrives after another buyer has claimed the row frees only its own claim.
+    #[tokio::test]
+    async fn a_refusal_does_not_free_a_row_another_buyer_has_claimed() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("trader", "")], |db| async move {
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            db.raw(&format!(
+                "INSERT INTO {} (id, char_id, item_id, item_sn, item_charges, item_cost, active_transaction) VALUES (7, 991001, 2, 77, 1, 100, 0)",
+                db.t("trader")
+            ))
+            .await;
+            assert!(s.claim_trader_row(7, 991002).await);
+            let refusal = |buyer: u32| {
+                let mut d = vec![0u8; 512];
+                d[308..312].copy_from_slice(&buyer.to_le_bytes());
+                d
+            };
+            let mut c = db.conn().await.unwrap();
+            let claim = format!("SELECT active_transaction != 0 FROM {}", db.t("trader"));
+            s.bazaar_purchase_answer(&refusal(991003), 7, false).await;
+            assert_eq!(c.query::<u8, _>(&claim).await.unwrap(), vec![1]);
+            s.bazaar_purchase_answer(&refusal(991002), 7, false).await;
+            assert_eq!(c.query::<u8, _>(&claim).await.unwrap(), vec![0]);
+        })
+        .await;
+    }
+
+    /// The customer has the item by the time it leaves the trader: a trader list that cannot be read
+    /// does not leave the trader with it too.
+    #[tokio::test]
+    async fn a_sold_item_leaves_the_trader_when_the_listing_cannot_be_read() {
+        use crate::inventory_profile::{InventoryProfile, invslot};
+        use crate::item_instance::ItemInstance;
+        let (mut s, customer, _) = crate::spell_effects::tests::zone_fixture();
+        let trader = s.client_new("127.0.0.1:1".parse().unwrap());
+        let mut satchel: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (satchel.ID, satchel.ItemClass, satchel.BagSlots) = (1, 1, 4);
+        satchel.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+        let mut sold: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (sold.ID, sold.NoDrop) = (2, 1);
+        let mut bag = ItemInstance::new(std::sync::Arc::new(satchel), 1, &mut s.items.serials);
+        let sold = ItemInstance::new(std::sync::Arc::new(sold), 1, &mut s.items.serials);
+        let serial = sold.serial_number;
+        bag.put(0, sold);
+        let c = s.cl(trader).unwrap();
+        c.items.loaded = true;
+        c.items.inv.put_item(invslot::GENERAL_BEGIN, bag);
+        let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+        assert!(s.cl(trader).unwrap().items.inv.get(slot).is_some());
+        s.find_and_nuke_trader_item(trader, serial, 1, customer)
+            .await;
+        assert!(s.cl(trader).unwrap().items.inv.get(slot).is_none());
+    }
+
+    /// A claim on a row that then cannot be read is given back.
+    #[tokio::test]
+    async fn a_claimed_row_that_cannot_be_read_is_freed() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("trader", "")], |db| async move {
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let (mut s, _rx) = server(0, through, vec![]);
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            s.cl(id).unwrap().character_id = 991002;
+            db.raw(&format!(
+                "INSERT INTO {} (id, char_id, item_id, item_sn, item_charges, item_cost, active_transaction) VALUES (1, 991001, 2, 77, 1, 100, 0)",
+                db.t("trader")
+            ))
+            .await;
+            let mut buy: TraderBuy_Struct = eq_rof2::pod::zeroed();
+            (buy.trader_id, buy.price, buy.quantity) = (991001, 100, 1);
+            super::pod::strn0cpy(&mut buy.serial_number, b"77");
+            *faults.lose_reply_to.lock().unwrap() = Some("`id` = 1 LIMIT 1");
+            s.buy_trader_item_outside_bazaar(id, &mut buy).await;
+            assert!(faults.lose_reply_to.lock().unwrap().is_none(), "the read was not reached");
+            let mut c = db.conn().await.unwrap();
+            let claimed: Vec<u8> = c
+                .query(format!("SELECT active_transaction FROM {}", db.t("trader")))
+                .await
+                .unwrap();
+            assert_eq!(claimed, vec![0]);
+        })
+        .await;
+    }
 
     /// An answer for a row is not another buyer's pending purchase: the row can have been claimed again. The
     /// buyer it names gets back what it says was paid.
@@ -2418,6 +2532,18 @@ mod tests {
                     .await
                     .unwrap();
                 assert_eq!(copper, Some(paid), "the move was made once");
+                // whoever locked the buyer has their rows: the refund is not written past the lock
+                s.writer.lock_character(9);
+                s.world_bazaar_purchase(&m).await;
+                s.writer.flush(9).await.unwrap();
+                let copper: Option<u64> = c
+                    .query_first(format!(
+                        "SELECT copper FROM {} WHERE id = 9",
+                        db.t("character_currency")
+                    ))
+                    .await
+                    .unwrap();
+                assert_eq!(copper, Some(paid), "a locked character's row is left");
             },
         )
         .await;

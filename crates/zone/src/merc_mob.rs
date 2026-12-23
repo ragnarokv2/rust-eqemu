@@ -90,6 +90,42 @@ pub fn merc_calc_vitals(n: &mut Npc) {
     n.mob.mana = n.mob.mana.min(mana);
 }
 
+/// The `merc_buffs` rows of a merc become `rows`, in one transaction: a failed insert keeps the old.
+async fn replace_merc_buffs(
+    db: &crate::db::Db,
+    merc_id: u32,
+    rows: &[eq_db_repos::tables::merc_buffs::MercBuffs],
+) -> bool {
+    let what = format!("SaveMercenaryBuffs: merc [{merc_id}], the stored buffs stay");
+    crate::db::ok(
+        async {
+            use eq_db_repos::repo::query_affected;
+            let mut c = db.conn().await?;
+            query_affected(&mut c, "START TRANSACTION").await?;
+            let w: crate::db::R<()> = async {
+                let sql = format!(
+                    "DELETE FROM `{}` WHERE `MercID` = {merc_id}",
+                    db.t("merc_buffs")
+                );
+                query_affected(&mut c, &sql).await?;
+                if !rows.is_empty() {
+                    db.repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
+                        .insert_many(&mut c, rows)
+                        .await?;
+                }
+                Ok(())
+            }
+            .await;
+            query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+            w
+        }
+        .await
+        .map(Some),
+        &what,
+    )
+    .is_some()
+}
+
 impl Server {
     /// `Merc::GetRandomName` (zone/merc.cpp:4132): a pronounceable name of 5 to 10 letters that passes
     /// the name filter and is not in use.
@@ -966,20 +1002,7 @@ impl Server {
             .get(&merc)
             .map(|n| crate::merc_buffs::save_rows(new_id, &n.mob.buffs.slots, &self.spells))
             .unwrap_or_default();
-        let _ = db
-            .raw(&format!(
-                "DELETE FROM `{}` WHERE `MercID` = {new_id}",
-                db.t("merc_buffs")
-            ))
-            .await;
-        if !rows.is_empty()
-            && let Ok(mut c) = db.conn().await
-        {
-            let _ = db
-                .repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
-                .insert_many(&mut c, &rows)
-                .await;
-        }
+        replace_merc_buffs(&db, new_id, &rows).await;
         true
     }
 
@@ -2161,5 +2184,33 @@ mod tests {
         assert!(s.entity.npcs[&merc].p_depop, "the merc is gone");
         assert!(s.entity.npcs[&merc].merc.as_deref().unwrap().suspended);
         assert!(s.get_merc(owner).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_failed_merc_buff_save_keeps_the_stored_buffs() {
+        use eq_db_repos::tables::merc_buffs::MercBuffs;
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("merc_buffs", "")], |db| async move {
+            let row = |spell| MercBuffs {
+                MercId: 7,
+                SpellId: spell,
+                ..Default::default()
+            };
+            assert!(super::replace_merc_buffs(&db, 7, &[row(5)]).await);
+            let t = db.t("merc_buffs");
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "ALTER TABLE {t} ADD CONSTRAINT zz_merc CHECK (SpellId <> 100)"
+            ))
+            .await
+            .unwrap();
+            assert!(!super::replace_merc_buffs(&db, 7, &[row(100)]).await);
+            let left: Vec<u32> = c.query(format!("SELECT SpellId FROM {t}")).await.unwrap();
+            assert_eq!(left, [5]);
+        })
+        .await;
     }
 }

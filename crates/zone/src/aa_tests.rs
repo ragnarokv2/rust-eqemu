@@ -1601,6 +1601,71 @@ async fn increment_aa_grants_the_next_rank_of_the_ability() {
     assert_eq!(points(&s), 2);
 }
 
+/// The points are spent only when the bought rank is stored.
+#[tokio::test]
+async fn a_purchase_that_cannot_be_stored_keeps_the_points() {
+    use mysql_async::prelude::Queryable;
+    if crate::itest::db_pool().await.is_none() {
+        return;
+    }
+    use crate::client::{ClientState, ConnState};
+    use std::sync::Arc;
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            classes: 65535,
+            ..Default::default()
+        }],
+        vec![rank(500, 1, 5, -1)],
+        vec![AaRankEffects {
+            rank_id: 500,
+            slot: 1,
+            effect_id: 372,
+            base1: 1,
+            base2: 0,
+        }],
+        vec![],
+    ));
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 20;
+    c.pp.aapoints = 3;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    crate::itest::with_scratch(
+        &[("character_alternate_abilities", "FALSE")],
+        |db| async move {
+            let t = db.t("character_alternate_abilities");
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "ALTER TABLE {t} ADD CONSTRAINT zz_aa CHECK (aa_id <> 500)"
+            ))
+            .await
+            .unwrap();
+            s.db = db.clone();
+            s.purchase_aa_rank(id, 500).await;
+            let c = &s.entity.clients[&id];
+            assert_eq!({ c.pp.aapoints }, 3, "the points stay");
+            assert!(!c.aa.ranks.contains_key(&50), "no rank");
+            let told =
+                |(op, _): &(eq_rof2::EmuOp, Vec<u8>)| *op == eq_rof2::ops::OP_FormattedMessage;
+            assert!(!c.outbox.iter().any(told), "not told it was gained");
+        },
+    )
+    .await;
+}
+
 /// `Mob::ApplyAABonuses` SpellEffect::ForageSkill (372), reached by `Client::CalcBonuses` at the end of
 /// `Client::FinishAlternateAdvancementPurchase`: a client that buys a rank with the effect and has no Forage
 /// skill gets 1 point of it (`SetSkill`: the profile skill, `OP_SkillUpdate`); a skill it already has stays.
@@ -2082,4 +2147,108 @@ async fn a_rank_not_bought_is_not_activated() {
     assert!(!began(&s), "the rank that was not bought");
     s.activate_aa(id, 500, 0).await;
     assert!(began(&s), "the rank that was");
+}
+
+/// A level 20 warrior with 3 points and ability 50 (one rank, cost 1), on a server of `db`.
+fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
+    use crate::client::{ClientState, ConnState};
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.db = db;
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let ability = AaAbility {
+        id: 50,
+        first_rank_id: 500,
+        classes: 65535,
+        ..Default::default()
+    };
+    s.zone.as_mut().unwrap().aa = std::sync::Arc::new(AaData::from_rows(
+        vec![ability],
+        vec![rank(500, 1, 5, -1)],
+        vec![],
+        vec![],
+    ));
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 20;
+    c.pp.aapoints = 3;
+    // its eight bytes in a prepared statement are "AA" and six zeros: what a test loses the reply to
+    c.character_id = 0x4141;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    (s, id)
+}
+
+const BUYER_TABLES: &[(&str, &str)] = &[
+    ("character_alternate_abilities", ""),
+    ("aa_ability", ""),
+    ("character_data", ""),
+];
+
+/// The replace of a bought rank is made and its reply lost: the points stay spent. Undone, the rank
+/// would be there for free at the next login.
+#[tokio::test]
+async fn a_purchase_with_a_lost_reply_is_not_undone() {
+    crate::itest::with_scratch(BUYER_TABLES, |db| async move {
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        let (mut s, id) = a_buyer(through);
+        *faults.lose_reply_to.lock().unwrap() = Some("AA\0\0\0\0\0\0");
+        s.purchase_aa_rank(id, 500).await;
+        assert!(faults.lose_reply_to.lock().unwrap().is_none(), "lost");
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.aapoints }, 2, "spent");
+        assert!(c.aa.ranks.contains_key(&50), "bought");
+        assert_eq!(crate::aa::load_aa_rows(&db, 0x4141).await.len(), 1);
+    })
+    .await;
+}
+
+/// The reset's COMMIT is made and its reply lost: the points come back in this session, and the ranks
+/// do not stay in memory to be written again.
+#[tokio::test]
+async fn a_reset_with_a_lost_commit_reply_still_resets() {
+    use std::sync::atomic::Ordering::SeqCst;
+    crate::itest::with_scratch(BUYER_TABLES, |db| async move {
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        let (mut s, id) = a_buyer(through);
+        s.purchase_aa_rank(id, 500).await;
+        faults.lose_commit_reply.store(true, SeqCst);
+        s.reset_aa(id).await;
+        assert!(!faults.lose_commit_reply.load(SeqCst), "lost");
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.aapoints }, 3, "back");
+        assert!(!c.aa.ranks.contains_key(&50), "no rank");
+    })
+    .await;
+}
+
+/// A delete that is refused only after a long wait is not asked for again: the zone waits.
+#[tokio::test]
+async fn a_slow_refused_aa_delete_is_tried_once() {
+    crate::itest::with_scratch(BUYER_TABLES, |db| async move {
+        let t = db.t("character_alternate_abilities");
+        let count = db.t("zz_aa_tries");
+        // not transactional: the count survives the refused statement
+        db.raw(&format!("CREATE TABLE {count} (n int) ENGINE=MyISAM"))
+            .await;
+        let (mut s, id) = a_buyer(db.clone());
+        s.purchase_aa_rank(id, 500).await;
+        db.raw(&format!(
+            "CREATE TRIGGER zz_aa_slow BEFORE DELETE ON {t} FOR EACH ROW BEGIN INSERT INTO {count} VALUES (1); DO SLEEP(1.1); SIGNAL SQLSTATE '45000'; END"
+        ))
+        .await;
+        let data = s.zone.as_ref().unwrap().aa.clone();
+        s.reset_aa_rank(id, &data, 50).await;
+        let tries = db.raw(&format!("SELECT COUNT(*) FROM {count}")).await;
+        db.raw(&format!("DROP TABLE {count}")).await;
+        assert_eq!(tries[0][0].as_deref(), Some(&b"1"[..]));
+    })
+    .await;
 }

@@ -172,24 +172,28 @@ impl Server {
             return;
         }
         let parameter = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
-        self.set_hide_me(id, parameter == 0).await;
+        if !self.set_hide_me(id, parameter == 0).await {
+            self.gm_write_failed(id);
+        }
     }
 
-    /// Client::SetHideMe
-    pub(crate) async fn set_hide_me(&mut self, id: u16, flag: bool) {
+    /// Client::SetHideMe. False, and nothing changes, when the flag could not be stored: it would be
+    /// gone at the next zone.
+    pub(crate) async fn set_hide_me(&mut self, id: u16, flag: bool) -> bool {
         let hide_disables_tells = self.rules.b("Command:HideMeCommandDisablesTells");
-        let Some(c) = self.cl(id) else { return };
+        let Some(c) = self.cl(id) else { return false };
+        let (account, admin) = (c.account_id, c.admin);
+        let sql = format!(
+            "UPDATE `{}` SET `hideme` = {} WHERE `id` = {account}",
+            self.db.t("account"),
+            u8::from(flag)
+        );
+        if !self.db.wrote(&sql).await {
+            return false;
+        }
+        let Some(c) = self.cl(id) else { return false };
         c.gm_hide_me = flag;
         c.tellsoff = flag && hide_disables_tells;
-        let (account, admin) = (c.account_id, c.admin);
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE `{}` SET `hideme` = {} WHERE `id` = {account}",
-                self.db.t("account"),
-                u8::from(flag)
-            ))
-            .await;
         // players below this status lose sight of the client (or get it back)
         if flag {
             // Client::SetHideMe: `entity_list.RemoveFromTargets(this)`
@@ -216,6 +220,7 @@ impl Server {
             }
         }
         self.client_update_who(id, 0);
+        true
     }
 
     /// Handle_OP_GMLastName: /lastname (the decoded GMLastName_Struct: name, gmname, lastname)

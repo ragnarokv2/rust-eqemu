@@ -650,59 +650,50 @@ impl World {
         }
     }
 
+    /// Guard: the rows are replaced in one transaction: a failed insert keeps the stored ones.
     async fn st_save_members(&self, t: &SharedTask) {
-        self.db
-            .exec(&format!(
-                "DELETE FROM {} WHERE shared_task_id = {}",
-                self.db.t("shared_task_members"),
-                t.id
-            ))
-            .await;
-        if t.members.is_empty() {
-            return;
-        }
-        let rows: Vec<String> = t
-            .members
-            .iter()
-            .map(|m| format!("({}, {}, {})", t.id, m.character_id, u8::from(m.is_leader)))
-            .collect();
-        self.db
-            .exec(&format!(
-                "INSERT INTO {} (shared_task_id, character_id, is_leader) VALUES {}",
-                self.db.t("shared_task_members"),
+        let table = self.db.t("shared_task_members");
+        let mut sql = vec![format!(
+            "DELETE FROM {table} WHERE shared_task_id = {}",
+            t.id
+        )];
+        if !t.members.is_empty() {
+            let rows: Vec<String> = t
+                .members
+                .iter()
+                .map(|m| format!("({}, {}, {})", t.id, m.character_id, u8::from(m.is_leader)))
+                .collect();
+            sql.push(format!(
+                "INSERT INTO {table} (shared_task_id, character_id, is_leader) VALUES {}",
                 rows.join(", ")
-            ))
-            .await;
+            ));
+        }
+        self.db.all_or_nothing(&sql).await;
     }
 
     async fn st_save_activity_state(&self, t: &SharedTask) {
-        self.db
-            .exec(&format!(
-                "DELETE FROM {} WHERE shared_task_id = {}",
-                self.db.t("shared_task_activity_state"),
-                t.id
-            ))
-            .await;
-        if t.state.is_empty() {
-            return;
-        }
-        let rows: Vec<String> = t
-            .state
-            .iter()
-            .map(|a| {
-                format!(
-                    "({}, {}, {}, FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)))",
-                    t.id, a.activity_id, a.done_count, a.updated_time, a.completed_time
-                )
-            })
-            .collect();
-        self.db
-            .exec(&format!(
-                "INSERT INTO {} (shared_task_id, activity_id, done_count, updated_time, completed_time) VALUES {}",
-                self.db.t("shared_task_activity_state"),
+        let table = self.db.t("shared_task_activity_state");
+        let mut sql = vec![format!(
+            "DELETE FROM {table} WHERE shared_task_id = {}",
+            t.id
+        )];
+        if !t.state.is_empty() {
+            let rows: Vec<String> = t
+                .state
+                .iter()
+                .map(|a| {
+                    format!(
+                        "({}, {}, {}, FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)))",
+                        t.id, a.activity_id, a.done_count, a.updated_time, a.completed_time
+                    )
+                })
+                .collect();
+            sql.push(format!(
+                "INSERT INTO {table} (shared_task_id, activity_id, done_count, updated_time, completed_time) VALUES {}",
                 rows.join(", ")
-            ))
-            .await;
+            ));
+        }
+        self.db.all_or_nothing(&sql).await;
     }
 
     // ---------------------------------------------------------------- requests
@@ -1147,31 +1138,28 @@ impl World {
     async fn st_record_completion(&self, idx: usize) {
         let t = &self.shared_tasks.tasks[idx];
         let tb = |n: &str| self.db.t(n);
-        self.db
-            .exec(&format!(
-                "INSERT INTO {} (id, task_id, accepted_time, expire_time, completion_time, is_locked) VALUES ({}, {}, FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)), {})",
-                tb("completed_shared_tasks"),
-                t.id,
-                t.task_id,
-                t.accepted_time,
-                t.expire_time,
-                t.completion_time,
-                u8::from(t.is_locked)
-            ))
-            .await;
+        // one transaction: the record is whole or not there
+        let mut sql = vec![format!(
+            "INSERT INTO {} (id, task_id, accepted_time, expire_time, completion_time, is_locked) VALUES ({}, {}, FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)), {})",
+            tb("completed_shared_tasks"),
+            t.id,
+            t.task_id,
+            t.accepted_time,
+            t.expire_time,
+            t.completion_time,
+            u8::from(t.is_locked)
+        )];
         if !t.members.is_empty() {
             let rows: Vec<String> = t
                 .members
                 .iter()
                 .map(|m| format!("({}, {}, {})", t.id, m.character_id, u8::from(m.is_leader)))
                 .collect();
-            self.db
-                .exec(&format!(
-                    "INSERT INTO {} (shared_task_id, character_id, is_leader) VALUES {}",
-                    tb("completed_shared_task_members"),
-                    rows.join(", ")
-                ))
-                .await;
+            sql.push(format!(
+                "INSERT INTO {} (shared_task_id, character_id, is_leader) VALUES {}",
+                tb("completed_shared_task_members"),
+                rows.join(", ")
+            ));
         }
         if !t.state.is_empty() {
             let rows: Vec<String> = t
@@ -1184,14 +1172,13 @@ impl World {
                     )
                 })
                 .collect();
-            self.db
-                .exec(&format!(
-                    "INSERT INTO {} (shared_task_id, activity_id, done_count, updated_time, completed_time) VALUES {}",
-                    tb("completed_shared_task_activity_state"),
-                    rows.join(", ")
-                ))
-                .await;
+            sql.push(format!(
+                "INSERT INTO {} (shared_task_id, activity_id, done_count, updated_time, completed_time) VALUES {}",
+                tb("completed_shared_task_activity_state"),
+                rows.join(", ")
+            ));
         }
+        self.db.all_or_nothing(&sql).await;
     }
 
     /// `AddReplayTimers`
@@ -2226,8 +2213,24 @@ mod tests {
             w.shared_tasks.process_timer.trigger();
             w.shared_tasks_process().await;
             assert!(!w.shared_tasks.unread);
+            // a save whose insert fails keeps the stored members
+            c.query_drop(format!(
+                "ALTER TABLE {members} ADD CONSTRAINT zz_member CHECK (character_id <> 999)"
+            ))
+            .await
+            .unwrap();
+            w.shared_tasks.tasks[0].members.push(Member {
+                character_id: 999,
+                name: String::new(),
+                is_leader: false,
+            });
+            w.st_save_members(&w.shared_tasks.tasks[0]).await;
+            let kept = format!("SELECT COUNT(*) FROM {members}");
+            assert_eq!(scalar(&w, kept).await, [1], "the stored member stays");
+            w.shared_tasks.tasks[0].members.pop();
             let t = &w.shared_tasks.tasks[0];
             assert_eq!((t.id, t.members.len(), t.state.len()), (55, 1, 1));
+
             assert_eq!(t.members[0].character_id, 11);
             assert_eq!(t.state[0].done_count, 1);
             assert_eq!(scalar(&w, stored()).await, [1]);

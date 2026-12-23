@@ -586,11 +586,15 @@ impl World {
                 let name = lossy(crate::text::cstr_at(&d));
                 if self.db.account_id_by_char(&name).await == account {
                     eq_log::info!("[client] Delete character: [{name}]");
-                    self.db
+                    // one that failed changed nothing: the list shows the character still there
+                    if self
+                        .db
                         .delete_character(&name, &self.rules, self.hooks.extra_character_tables())
-                        .await;
-                    let h = self.hooks.clone();
-                    h.after_delete(self, id, &name).await;
+                        .await
+                    {
+                        let h = self.hooks.clone();
+                        h.after_delete(self, id, &name).await;
+                    }
                     self.send_char_info(id).await;
                 }
                 true
@@ -1000,11 +1004,14 @@ impl World {
             return true;
         }
         if !self.op_char_create(id, &name, cc).await {
-            self.db
+            if self
+                .db
                 .delete_character(&name, &self.rules, self.hooks.extra_character_tables())
-                .await;
-            let h = self.hooks.clone();
-            h.after_delete(self, id, &name).await;
+                .await
+            {
+                let h = self.hooks.clone();
+                h.after_delete(self, id, &name).await;
+            }
             self.queue(id, op::OP_ApproveName, vec![0]);
         } else {
             self.send_char_info(id).await;

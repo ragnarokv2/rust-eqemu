@@ -247,7 +247,9 @@ impl Server {
                 let bury = sep.is_number(2) && crate::gmcmd::to_bool(&sep.a(2));
                 let d = self.corpse_desc(id, t);
                 self.gm_msg(id, &format!("Depopping player corpse {d}."));
-                self.depop_player_corpse_cmd(t, bury).await;
+                if !self.depop_player_corpse_cmd(t, bury).await {
+                    self.gm_msg(id, "The corpse could not be buried.");
+                }
             }
             "depopall" => {
                 let Some(Tgt::Client(t)) = self.gm_target(id) else {
@@ -257,7 +259,9 @@ impl Server {
                 let bury = sep.is_number(2) && crate::gmcmd::to_bool(&sep.a(2));
                 let d = self.target_desc(id, Tgt::Client(t), false);
                 self.gm_msg(id, &format!("Depopping all player corpses for {d}."));
-                self.client_depop_all_corpses(t, bury).await;
+                if !self.client_depop_all_corpses(t, bury).await {
+                    self.gm_msg(id, "The corpses could not be buried.");
+                }
             }
             "inspectloot" => {
                 let Some(t) = self.corpse_target(id) else {
@@ -278,7 +282,8 @@ impl Server {
     /// Client::DepopAllCorpses (world tells the other zones, ServerDepopAllPlayersCorpses_Struct,
     /// and the corpses here go), then with `bury` Client::BuryPlayerCorpses
     /// (ZoneDatabase::BuryAllCharacterCorpses: every corpse of the character, in any zone).
-    pub(crate) async fn client_depop_all_corpses(&mut self, client: u16, bury: bool) {
+    /// False where the bury failed: the corpses here then stay.
+    pub(crate) async fn client_depop_all_corpses(&mut self, client: u16, bury: bool) -> bool {
         let cid = self
             .entity
             .clients
@@ -294,27 +299,32 @@ impl Server {
         b.extend([0u8; 2]);
         self.world
             .send(crate::servertalk::OP_DEPOP_ALL_PLAYERS_CORPSES, &b);
-        for c in self.entity.corpses.values_mut() {
-            if let Some(p) = c.player.as_mut()
-                && p.character_id == cid
-            {
-                if bury {
-                    // buried below: the depop must not save it back unburied
-                    p.db_id = 0;
-                }
-                c.loot.depop = true;
-            }
-        }
+        // before the corpses go: one gone with its row unburied would lose what it had not saved
         if bury {
             let sql = format!(
                 "UPDATE `{}` SET `is_buried` = 1 WHERE `charid` = {cid}",
                 self.db.t("character_corpses")
             );
-            self.db.raw(&sql).await;
+            if !self.db.wrote(&sql).await {
+                return false;
+            }
         }
+        for c in self.entity.corpses.values_mut() {
+            if let Some(p) = c.player.as_mut()
+                && p.character_id == cid
+            {
+                if bury {
+                    // buried above: the depop must not save it back unburied
+                    p.db_id = 0;
+                }
+                c.loot.depop = true;
+            }
+        }
+        true
     }
 
-    pub(crate) async fn depop_player_corpse_cmd(&mut self, corpse: u16, bury: bool) {
+    /// False where the bury failed: the corpse then stays.
+    pub(crate) async fn depop_player_corpse_cmd(&mut self, corpse: u16, bury: bool) -> bool {
         let db_id = self
             .entity
             .corpses
@@ -326,7 +336,9 @@ impl Server {
                 "UPDATE `{}` SET `is_buried` = 1 WHERE `id` = {db_id}",
                 self.db.t("character_corpses")
             );
-            self.db.raw(&sql).await;
+            if !self.db.wrote(&sql).await {
+                return false;
+            }
             if let Some(p) = self
                 .entity
                 .corpses
@@ -339,6 +351,7 @@ impl Server {
         if let Some(c) = self.entity.corpses.get_mut(&corpse) {
             c.loot.depop = true;
         }
+        true
     }
 
     /// Database::GetCharNameByID
@@ -392,11 +405,11 @@ impl Server {
             return;
         }
         if remove {
-            self.db
-                .raw(&format!(
+            if !self.gm_write(id, &format!(
                     "UPDATE {sg} SET dist = 0, min_x = 0, max_x = 0, min_y = 0, max_y = 0, delay = 0 WHERE id = {group}"
-                ))
-                .await;
+                )).await {
+                return;
+            }
             let name = self.mob_clean_name(n);
             self.gm_msg(
                 id,

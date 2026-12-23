@@ -194,6 +194,16 @@ impl World {
                 && self.zones_send_to_zone_instance(zone, instance, ops::BazaarPurchase, message)
         });
         if !sent && marker == 2 {
+            // held in memory only: this line is what a world that stops has left of the coin owed
+            let s: BazaarPurchaseMessaging_Struct = read_padded(message);
+            let (item, price, quantity) = (
+                { s.trader_buy_struct.item_id },
+                { s.trader_buy_struct.price },
+                { s.trader_buy_struct.quantity },
+            );
+            eq_log::error!(
+                "bazaar refund held for character [{buyer}], who is in no zone: item [{item}], [{quantity}] x [{price}] copper and the delivery fee"
+            );
             self.bazaar_held.push((buyer, message.to_vec()));
         }
     }
@@ -2265,6 +2275,8 @@ pub(crate) mod barter_route_tests {
     /// The buyer is listed in a zone that no zone server serves (it just went away): the coin waits.
     #[tokio::test]
     async fn a_refusal_for_a_zone_that_is_gone_is_held() {
+        let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let before = eq_log::instance().capture_console(Some(sink.clone()));
         let mut w = world();
         let mut new = add_zone(&mut w, 2, 20, 0);
         let mut c = Cle::blank(1);
@@ -2275,7 +2287,16 @@ pub(crate) mod barter_route_tests {
         let mut m = vec![0u8; 320];
         m[272..276].copy_from_slice(&2u32.to_le_bytes());
         m[308..312].copy_from_slice(&9u32.to_le_bytes());
+        m[268..272].copy_from_slice(&125u32.to_le_bytes());
         w.zone_handle_message(1, ops::BazaarPurchase, &m).await;
+        eq_log::instance().capture_console(before);
+        let lines = sink.lock().unwrap().clone();
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("held for character [9") && l.contains("[125] copper")),
+            "{lines:?}"
+        );
         let mut scl: ServerClientList_Struct = zeroed();
         scl.wid = 1;
         scl.charid = 9;

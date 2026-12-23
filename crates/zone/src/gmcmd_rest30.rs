@@ -106,14 +106,21 @@ impl Server {
         graveyard: Option<(u32, [f32; 4])>,
         zone_id: u32,
         instance_id: u32,
-    ) {
+    ) -> bool {
         self.save_player_corpse(id).await;
-        let db_id = self
+        let (db_id, unsaved) = self
             .entity
             .corpses
             .get(&id)
             .and_then(|c| c.player.as_ref())
-            .map_or(0, |p| p.db_id);
+            .map_or((0, false), |p| {
+                let unsaved = p.changed || p.queued.is_some() || p.death_save.is_some();
+                (p.db_id, unsaved)
+            });
+        // the save failed: taken out of the zone now, what it holds would be lost
+        if unsaved {
+            return false;
+        }
         let t = self.db.t("character_corpses");
         let sql = match graveyard {
             Some((gz, p)) => format!(
@@ -127,7 +134,10 @@ impl Server {
             None => format!("UPDATE `{t}` SET `instance_id` = 0 WHERE `id` = {db_id}"),
         };
         if db_id != 0 {
-            self.db.raw(&sql).await;
+            // the row still says this zone: it stays up here, or it would be up in both
+            if self.db.raw_ok(&sql).await.is_none() {
+                return false;
+            }
             // SendWorldSpawnPlayerCorpseInZone: the zone it now lies in puts it up
             let to = graveyard.map_or(zone_id, |g| g.0);
             let mut p = db_id.to_le_bytes().to_vec();
@@ -135,6 +145,7 @@ impl Server {
             self.world.send(crate::worldops::OP_SPAWN_PLAYER_CORPSE, &p);
         }
         self.remove_entity(id, None);
+        true
     }
 
     /// `Corpse::MovePlayerCorpseToGraveyard` for the corpse whose graveyard timer ran out: false when
@@ -148,8 +159,7 @@ impl Server {
             return false;
         };
         self.send_corpse_to_graveyard(id, Some(graveyard), zone_id, instance_id)
-            .await;
-        true
+            .await
     }
 
     /// EntityList::MovePlayerCorpsesToGraveyard(force_move_from_instance): Corpse::Save, then the row goes to
@@ -176,9 +186,12 @@ impl Server {
             .collect();
         let mut moved = 0;
         for id in ids {
-            self.send_corpse_to_graveyard(id, graveyard, zone_id, instance_id)
-                .await;
-            moved += 1;
+            if self
+                .send_corpse_to_graveyard(id, graveyard, zone_id, instance_id)
+                .await
+            {
+                moved += 1;
+            }
         }
         moved
     }
@@ -284,17 +297,24 @@ impl Server {
     }
 
     /// Client::UncompleteTask: the `completed_tasks` rows and the in-memory list lose the task
-    pub(crate) async fn client_uncomplete_task(&mut self, client: u16, task_id: u32) -> bool {
+    /// None when the row could not be deleted.
+    pub(crate) async fn client_uncomplete_task(
+        &mut self,
+        client: u16,
+        task_id: u32,
+    ) -> Option<bool> {
         let Some(cid) = self.entity.clients.get(&client).map(|c| c.character_id) else {
-            return false;
+            return Some(false);
         };
         let sql = format!(
             "DELETE FROM `{}` WHERE charid = {cid} AND taskid = {task_id}",
             self.db.t("completed_tasks")
         );
-        self.db.raw(&sql).await;
+        if !self.db.wrote(&sql).await {
+            return None;
+        }
         let Some(c) = self.entity.clients.get_mut(&client) else {
-            return false;
+            return Some(false);
         };
         let before = c.tasks.completed_tasks.len();
         c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
@@ -302,7 +322,7 @@ impl Server {
             .tasks
             .last_completed_task_loaded
             .min(c.tasks.completed_tasks.len());
-        c.tasks.completed_tasks.len() != before
+        Some(c.tasks.completed_tasks.len() != before)
     }
 
     /// `#task uncomplete|purgetimers|sharedpurge` (task_target: the targeted client, or the caller)
@@ -317,7 +337,14 @@ impl Server {
                     return;
                 }
                 let name = self.tasks.get_task_name(task_id);
-                if self.client_uncomplete_task(t, task_id).await {
+                let Some(had) = self.client_uncomplete_task(t, task_id).await else {
+                    self.gm_msg(
+                        id,
+                        "That failed: the database could not be written. See the server log.",
+                    );
+                    return;
+                };
+                if had {
                     self.gm_msg(
                         id,
                         &format!("Successfully uncompleted {name} (ID {task_id}) for {d}."),
@@ -334,19 +361,21 @@ impl Server {
                 }
             }
             "purgetimers" => {
-                self.gm_msg(id, &format!("Task timers have been purged for {d}."));
-                if id != t
-                    && let Some(c) = self.entity.clients.get_mut(&t)
-                {
-                    c.message(0, "Your task timers have been purged by a GM.");
-                }
                 // Client::PurgeTaskTimers
                 let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
                 let sql = format!(
                     "DELETE FROM `{}` WHERE character_id = {cid}",
                     self.db.t("character_task_timers")
                 );
-                self.db.raw(&sql).await;
+                if !self.gm_write(id, &sql).await {
+                    return;
+                }
+                self.gm_msg(id, &format!("Task timers have been purged for {d}."));
+                if id != t
+                    && let Some(c) = self.entity.clients.get_mut(&t)
+                {
+                    c.message(0, "Your task timers have been purged by a GM.");
+                }
             }
             "sharedpurge" => {
                 if sep.a(2).eq_ignore_ascii_case("confirm") {
@@ -526,7 +555,7 @@ impl Server {
             self.db.t("character_leadership_abilities"),
             c.character_id
         );
-        self.db.raw(&sql).await;
+        self.gm_write(id, &sql).await;
     }
 }
 
@@ -709,8 +738,8 @@ mod tests {
                 completed_time: 1,
                 activity_done: [false; crate::tasks::MAXACTIVITIESPERTASK],
             });
-        assert!(s.client_uncomplete_task(a, 7).await);
-        assert!(!s.client_uncomplete_task(a, 7).await);
+        assert_eq!(s.client_uncomplete_task(a, 7).await, Some(true));
+        assert_eq!(s.client_uncomplete_task(a, 7).await, Some(false));
         s.cl(a).unwrap().guild_id = crate::guilds::GUILD_NONE;
         assert_eq!(
             run(&mut s, a, "#guild status").await,

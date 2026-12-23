@@ -88,13 +88,18 @@ impl Server {
         if let Some(c) = self.cl(t) {
             c.extra_haste = haste;
         }
-        if save {
-            self.db
-                .raw(&format!(
-                    "UPDATE {} SET extra_haste = {haste} WHERE id = {cid}",
-                    self.db.t("character_data")
-                ))
-                .await;
+        if save
+            && !self
+                .gm_write(
+                    id,
+                    &format!(
+                        "UPDATE {} SET extra_haste = {haste} WHERE id = {cid}",
+                        self.db.t("character_data")
+                    ),
+                )
+                .await
+        {
+            return;
         }
         self.refresh_client_attack_timers(t);
         let d = self.target_desc(id, Tgt::Client(t), false);

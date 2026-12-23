@@ -174,6 +174,17 @@ pub fn ok<T: Default>(r: R<T>, what: &str) -> T {
     })
 }
 
+/// Runs `read`, and says whether a query of it failed (a missing table is not one: it holds
+/// nothing): its result is then not what the tables hold.
+pub async fn unread<T>(read: impl std::future::Future<Output = T>) -> (T, bool) {
+    ENTRY_FAILS
+        .scope(std::cell::Cell::new(0), async {
+            let v = read.await;
+            (v, ENTRY_FAILS.with(|c| c.get()) != 0)
+        })
+        .await
+}
+
 impl Db {
     /// The pool of a process: how many connections it keeps (`min`), the most it opens (`max`) and how long it
     /// keeps an idle one above the minimum. mysql_async's own default closes a connection above the minimum the
@@ -437,6 +448,38 @@ impl Db {
                 std::str::from_utf8(c).ok()?.parse::<u64>().ok()
             })
             .collect()
+    }
+
+    /// A write the player has already paid for, tried three times while it cannot have been made: no
+    /// connection, or the server undid it (deadlock, lock wait). So `x = x + n` is safe here.
+    pub async fn exec_paid(&self, sql: &str) {
+        let started = std::time::Instant::now();
+        let mut attempt = 1;
+        loop {
+            let (e, unmade) = match self.conn().await {
+                Err(e) => (e, true),
+                Ok(mut c) => match eq_db_repos::repo::query_affected(&mut c, sql).await {
+                    Ok(_) => return,
+                    Err(e) => {
+                        let unmade =
+                            matches!(e, mysql_async::Error::Server(_)) && kind(&e) == Kind::Again;
+                        (e, unmade)
+                    }
+                },
+            };
+            // a slow failure (a lock wait runs out after 50 s) is not tried again: the zone waits
+            if !unmade || attempt == 3 || started.elapsed().as_secs() >= 1 {
+                return ok(Err(e), sql);
+            }
+            attempt += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
+
+    /// Runs a write: false (logged) when it failed. Without a database at all, as in the unit
+    /// tests, there is nothing to write.
+    pub async fn wrote(&self, sql: &str) -> bool {
+        self.raw_ok(sql).await.is_some() || self.is_none()
     }
 
     /// One raw text-protocol query (rows as byte cells, NULL = None), logged on failure.

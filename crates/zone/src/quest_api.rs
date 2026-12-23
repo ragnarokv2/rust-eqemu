@@ -1666,7 +1666,9 @@ impl Server {
             HostAction::CorpseOp {
                 id,
                 op: eq_quest_lua::CorpseOp::Bury,
-            } => self.depop_player_corpse_cmd(id as u16, true).await,
+            } => {
+                self.depop_player_corpse_cmd(id as u16, true).await;
+            }
             HostAction::CorpseOp {
                 id,
                 op:

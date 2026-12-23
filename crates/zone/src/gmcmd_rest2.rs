@@ -334,7 +334,9 @@ impl Server {
             self.db.t("account"),
             sql_text(&reason)
         );
-        self.db.raw(&sql).await;
+        if !self.gm_write(id, &sql).await {
+            return;
+        }
         self.gm_msg(
             id,
             &format!(
@@ -402,7 +404,9 @@ impl Server {
             self.db.t("account"),
             u8::from(revoked)
         );
-        self.db.raw(&sql).await;
+        if !self.gm_write(id, &sql).await {
+            return;
+        }
         self.gm_msg(
             id,
             &format!(

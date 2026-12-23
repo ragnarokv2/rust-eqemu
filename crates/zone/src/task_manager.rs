@@ -1957,6 +1957,7 @@ impl Server {
         // Save DB: record in completed_tasks and delete from character_tasks/activities. A job of the save
         // queue behind the rewards queued above (upstream saves them before SaveClientState): a crash can
         // not leave the task done and its rewards unsaved
+        // Guard: one transaction: recorded as done but still active is rewarded a second time
         self.writer
             .submit(cid, move |db| async move {
                 let comp_table = db.t("completed_tasks");
@@ -1964,34 +1965,42 @@ impl Server {
                 let ca_table = db.t("character_activities");
                 let r: crate::db::R<()> = async {
                     let mut conn = db.conn().await?;
-            if erased > 0 {
-                query_affected(
-                    &mut conn,
-                    &format!("DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}"),
-                )
-                .await?;
-            }
-            if record {
-                query_affected(
-                    &mut conn,
-                    &format!(
-                        "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
-                    ),
-                )
-                .await?;
-            }
-            query_affected(
-                &mut conn,
-                &format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {task_id}"),
-            )
-            .await?;
-            query_affected(
-                &mut conn,
-                &format!(
-                    "DELETE FROM {ca_table} WHERE charid = {cid} AND taskid = {task_id}"
-                ),
-            )
-            .await?;
+                    let mut tx = conn.start_transaction(Default::default()).await?;
+                    // without the table there is nothing to record; the task still ends
+                    let there = |r: crate::db::R<u64>| match r {
+                        Err(e) if crate::db::is_missing_table(&e) => Ok(0),
+                        r => r,
+                    };
+                    if erased > 0 {
+                        there(
+                            query_affected(
+                                &mut tx,
+                                &format!(
+                                    "DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}"
+                                ),
+                            )
+                            .await,
+                        )?;
+                    }
+                    if record {
+                        there(
+                            query_affected(
+                                &mut tx,
+                                &format!(
+                                    "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
+                                ),
+                            )
+                            .await,
+                        )?;
+                    }
+                    for t in [&ct_table, &ca_table] {
+                        query_affected(
+                            &mut tx,
+                            &format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {task_id}"),
+                        )
+                        .await?;
+                    }
+                    tx.commit().await?;
                     Ok(())
                 }
                 .await;
@@ -2740,6 +2749,91 @@ mod accept_tests {
         let (with, plat) = saves(1234).await;
         assert_eq!(plat, 1);
         assert_eq!(with, without + 1, "the cash was saved");
+    }
+
+    /// A completion that cannot be saved whole saves nothing of it: a task gone from one table and
+    /// not another is done (and rewarded) a second time, or half there.
+    #[tokio::test]
+    async fn a_task_completion_that_fails_part_way_changes_nothing() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [
+            ("character_tasks", ""),
+            ("character_activities", ""),
+            ("completed_tasks", ""),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id) = setup(quest(|t| {
+                t.activity_count = 1;
+                t.activities = vec![Default::default()];
+            }));
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let task = s.tasks.get_task(TASK).cloned().unwrap();
+            let cid = {
+                let c = s.cl(id).unwrap();
+                c.tasks.accept_task_slot(&task, 1).unwrap();
+                c.character_id
+            };
+            let (active, activities) = (db.t("character_tasks"), db.t("character_activities"));
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {active} (charid, taskid, slot) VALUES ({cid}, {TASK}, 0)"),
+                format!("ALTER TABLE {activities} RENAME COLUMN charid TO gone"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.complete_task(id, TASK, (1, 0)).await;
+            assert!(s.writer.flush(cid).await.is_err(), "the refusal is known");
+            let n: Option<i64> = c
+                .query_first(format!("SELECT COUNT(*) FROM {active}"))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(1));
+        })
+        .await;
+    }
+
+    /// A database without `completed_tasks` records nothing, and the task still ends: left active it
+    /// would pay again at every login.
+    #[tokio::test]
+    async fn a_task_completion_without_the_completed_table_still_ends_the_task() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [("character_tasks", ""), ("character_activities", "")];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id) = setup(quest(|t| {
+                t.activity_count = 1;
+                t.activities = vec![Default::default()];
+            }));
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let task = s.tasks.get_task(TASK).cloned().unwrap();
+            let cid = {
+                let c = s.cl(id).unwrap();
+                c.tasks.accept_task_slot(&task, 1).unwrap();
+                c.character_id
+            };
+            let active = db.t("character_tasks");
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {active} (charid, taskid, slot) VALUES ({cid}, {TASK}, 0)"
+            ))
+            .await
+            .unwrap();
+            s.complete_task(id, TASK, (1, 0)).await;
+            let _ = s.writer.flush(cid).await;
+            let n: Option<i64> = c
+                .query_first(format!("SELECT COUNT(*) FROM {active}"))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(0));
+        })
+        .await;
     }
 
     /// `ClientTaskState::RewardTask`: the cash comes with the OP_CashReward window (not a plain money update), and

@@ -2975,7 +2975,7 @@ zone/entity.cpp EntityList::ReloadMerchants	present	crates/zone/src/gmcmd_rest32
 zone/entity.cpp EntityList::RemoveAllBots	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllClients	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllCorpses	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp EntityList::RemoveAllCorpsesByCharID	present	crates/zone/src/spell_corpse.rs	-	
+zone/entity.cpp EntityList::RemoveAllCorpsesByCharID	present	crates/zone/src/player_corpse.rs	-	
 zone/entity.cpp EntityList::RemoveAllDoors	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllEncounters	excluded	zone shutdown: the Lua host is dropped with its encounters	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllGroups	excluded	only Perl calls it	-	evidence.tsv

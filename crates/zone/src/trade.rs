@@ -1328,6 +1328,7 @@ end"#,
                 lua.globals().set("die", die.unwrap()).unwrap();
             })),
             None,
+            None,
         ));
         for item_id in [1234, 1235] {
             s.cl(cid).unwrap().items.inv.put_item(3000, item(item_id));
@@ -1366,6 +1367,7 @@ end"#,
                     "reload"
                 );
             })),
+            None,
             None,
         ));
         let q = s.quests.as_ref().unwrap();

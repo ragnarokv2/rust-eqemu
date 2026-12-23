@@ -2453,12 +2453,14 @@ pub enum SqlVal {
     Str(Vec<u8>),
 }
 
-/// `Database:prepare(query)` + `execute(args)`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SqlCall {
-    pub conn: SqlConn,
-    pub query: String,
-    pub params: Vec<SqlParam>,
+/// The connection of one `Database` object (`QuestDB`), shared by its statements.
+pub trait SqlSession {
+    /// `Database:prepare`. `Err` is the text the script's error carries.
+    fn prepare(&self, query: &str) -> Result<(), String>;
+    /// `execute(args)`.
+    fn execute(&self, query: &str, params: Vec<SqlParam>) -> Result<SqlReply, String>;
+    /// `Database:close`: a connection of the object's own ends here, the server's stays.
+    fn close(&self) {}
 }
 
 /// What an executed statement gave back.
@@ -2551,14 +2553,9 @@ pub trait QuestHost {
     fn bot_ids(&self, _character_id: u32, _class_id: u8) -> Vec<u32> {
         vec![]
     }
-    /// `Database` of a script: run one statement. `Err` is the text the script's error carries.
-    fn sql_call(&self, _call: SqlCall) -> Result<SqlReply, String> {
-        Err("Failed to connect to db".into())
-    }
-    /// What `Database` does with the server before `execute`: the connection, and with a `query` the
-    /// statement's preparation.
-    fn sql_check(&self, _conn: SqlConn, _query: Option<String>) -> Result<(), String> {
-        Ok(())
+    /// A script makes a `Database`: with `own` a new connection, else the one the server's scripts share.
+    fn sql_open(&self, _conn: SqlConn, _own: bool) -> Result<Rc<dyn SqlSession>, String> {
+        Err("Failed to connect to db type [0]".into())
     }
     /// The expedition functions that read or create (see ExpCall).
     fn expedition_call(&self, _call: ExpCall) -> ExpReply {

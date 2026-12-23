@@ -241,6 +241,16 @@ async fn an_idle_zone_asks_world_before_it_shuts_down() {
     from_world(&mut s, OP_ZONE_ENDING, &[1]).await;
     assert!(s.zone.is_none());
 
+    // the admission is used and its client gone: the entry is still in the list, and the zone sleeps
+    s.zone_bootup(2, 0, false).await;
+    from_world(&mut s, OP_ZONE_INC_CLIENT, pod::bytes(&client)).await;
+    told();
+    assert!(s.zone.as_mut().unwrap().get_auth(b"").is_some());
+    assert!(idle(&mut s).await);
+    assert_eq!(told(), [1]);
+    from_world(&mut s, OP_ZONE_ENDING, &[1]).await;
+    assert!(s.zone.is_none());
+
     // no answer: the zone does not wait for ever
     s.zone_bootup(2, 0, false).await;
     told();

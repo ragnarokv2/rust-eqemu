@@ -662,7 +662,7 @@ impl Server {
         if z.retiring.take().is_none() {
             return false;
         }
-        if self.numclients == 0 && z.client_auth_list.is_empty() {
+        if self.numclients == 0 && !z.expects_client() {
             return true;
         }
         self.tell_world_ending(false);
@@ -688,7 +688,7 @@ impl Server {
             z.autoshutdown_timer.start(d);
             // (guard, the C++ counts only connected clients) an admission not yet used is a client on
             // the way: the zone stays until it arrives or the auth sweep drops it
-            if numclients == 0 && z.client_auth_list.is_empty() {
+            if numclients == 0 && !z.expects_client() {
                 if !self.world.connected() {
                     return false;
                 }

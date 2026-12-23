@@ -53,6 +53,7 @@ impl Server {
             return vec![];
         };
         let mut out = vec![];
+        let casters = self.buff_casters(id);
         let Some(z) = self.zone.as_mut() else {
             return out;
         };
@@ -66,7 +67,18 @@ impl Server {
             };
             for (i, &e) in sd.formula.effect_id.iter().enumerate() {
                 if e == effect {
-                    let v = crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
+                    let v = crate::buffs::bonus_value(
+                        self.rules.f(),
+                        &self.rules.formula,
+                        &mob,
+                        b.row.spell_id,
+                        &sd.formula,
+                        i,
+                        b,
+                        None,
+                        &casters,
+                        &mut rng,
+                    );
                     out.push((
                         v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
                         sd.limit_value[i],

@@ -1098,6 +1098,121 @@ mod tests {
         assert_eq!(s.entity.clients[&id].combat_hp(), 50);
     }
 
+    fn buff_of(spell: u16, instrument_mod: i32, caster: u16) -> crate::buffs::Buff {
+        crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: spell,
+                caster_level: 30,
+                ticsremaining: 50,
+                instrument_mod,
+                ..Default::default()
+            },
+            caster,
+        }
+    }
+
+    /// STR +20, 30 haste and 10 HP regen.
+    fn stat_song(id: u16, skill: i32) -> SpellData {
+        let mut s = song(id, skill);
+        s.formula.effect_id = [254; 12];
+        for (i, (e, base)) in [(4, 20), (11, 130), (se::CURRENT_HP, 10)]
+            .into_iter()
+            .enumerate()
+        {
+            s.formula.effect_id[i] = e;
+            s.formula.formula[i] = 100;
+            s.formula.base_value[i] = base;
+        }
+        s.formula.valid = true;
+        s.formula.good_effect = 1;
+        s
+    }
+
+    /// `(str, haste, regen)` of `id` with the buff up.
+    fn stats_with(
+        s: &mut Server,
+        id: u16,
+        spell: &SpellData,
+        buff: crate::buffs::Buff,
+    ) -> (i32, i32, i64) {
+        s.spells.insert_for_test(spell.clone());
+        assert!(s.add_spell_buff(id, spell, buff).is_some());
+        s.recalculate_buffs(id);
+        let b = &s.entity.mob_ref(id).unwrap().buffs.stats;
+        (b.str, b.haste, b.hp_regen)
+    }
+
+    /// `ApplySpellsBonuses` reads a buff through `CalcSpellEffectValue` with the buff's `instrument_mod`: stats and
+    /// regeneration grow, haste does not (`IsInstrumentModifierAppliedToSpellEffect`), a row without a mod (0) is a
+    /// plain one, and the same song sung again without the instrument takes its place at the plain values. Before,
+    /// the instrument did nothing to a song's buff.
+    #[test]
+    fn an_instrument_raises_what_a_songs_buff_gives() {
+        // a drum song and a singing one
+        for skill in [70, 41] {
+            let (mut s, id) = bard_fixture();
+            let spell = stat_song(820, skill);
+            assert_eq!(
+                stats_with(&mut s, id, &spell, buff_of(820, 20, id)),
+                (40, 30, 20)
+            );
+            assert_eq!(
+                stats_with(&mut s, id, &spell, buff_of(820, 10, id)),
+                (20, 30, 10)
+            );
+            assert_eq!(
+                stats_with(&mut s, id, &spell, buff_of(820, 0, id)),
+                (20, 30, 10)
+            );
+        }
+        // no instrument skill, a bard's own: nothing
+        let (mut s, id) = bard_fixture();
+        let spell = stat_song(821, 5);
+        assert_eq!(
+            stats_with(&mut s, id, &spell, buff_of(821, 20, id)),
+            (20, 30, 10)
+        );
+        // a non-bard's mod above 10 is its base effects focus (SPA 413): every effect, the raw haste value too
+        s.entity.clients.get_mut(&id).unwrap().class_ = 1;
+        assert_eq!(
+            stats_with(&mut s, id, &spell, buff_of(821, 20, id)),
+            (40, 160, 20)
+        );
+    }
+
+    /// A debuff song on an NPC, and the rune a song starts with.
+    #[test]
+    fn an_instrument_deepens_a_debuff_song_and_a_songs_rune() {
+        let (mut s, id) = bard_fixture();
+        let npc = s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let mut debuff = stat_song(822, 70);
+        debuff.formula.base_value[0] = -20;
+        debuff.formula.good_effect = 0;
+        assert_eq!(
+            stats_with(&mut s, npc, &debuff, buff_of(822, 20, id)).0,
+            -40
+        );
+
+        let mut rune = stat_song(823, 70);
+        rune.formula.effect_id[0] = 55; // SE_Rune
+        rune.formula.base_value[0] = 100;
+        let mob = s.spell_mob(id).unwrap();
+        let mut buff = buff_of(823, 20, id);
+        s.init_buff_runes(&mut buff, &rune, &mob, id, &mob);
+        assert_eq!(buff.row.melee_rune, 200);
+    }
+
     #[test]
     fn instruments_raise_the_song_mod_up_to_the_cap() {
         let (mut s, id) = bard_fixture();

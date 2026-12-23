@@ -43,6 +43,7 @@ pub(crate) fn item_info(inst: &ItemInstance) -> eq_quest_lua::ItemInfo {
         name: crate::item_data::ItemDataExt::name(&*inst.item),
         stackable: inst.item.Stackable != 0,
         ext: Some(Box::new(eq_quest_lua::ItemExt {
+            instance: eq_quest_lua::WholeItem(Some(std::sync::Arc::new(inst.clone()))),
             color: inst.color,
             attuned: inst.attuned,
             price: inst.price,

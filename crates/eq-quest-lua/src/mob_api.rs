@@ -935,22 +935,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
-    // Client::PushItemOnCursor(inst) (shortcut: the SummonItem path puts it there)
+    // Client::PushItemOnCursor(inst): not the SummonItem path, which refuses, rolls and notes what it gave
     m.add_method("PushItemOnCursor", |_, e, inst: AnyUserData| {
-        let item = inst.borrow::<crate::api::ItemInst>().ok().and_then(|i| {
-            i.info.as_ref().map(|x| crate::host::SummonItem {
-                item_id: x.id,
-                charges: x.charges as i16,
-                augments: std::array::from_fn(|n| {
-                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
-                }),
-                attuned: false,
-                to_slot: -1,
-            })
-        });
-        match item {
-            Some(it) if e.r.kind == EntKind::Client => {
-                e.host.client_summon_item(e.r.id, &it);
+        let parts = inst
+            .borrow::<crate::api::ItemInst>()
+            .ok()
+            .and_then(|i| i.parts());
+        match parts {
+            Some((item_id, charges, augments, attuned, data)) if e.r.kind == EntKind::Client => {
+                e.host.act(crate::host::HostAction::PushItemOnCursor {
+                    client: e.r.id,
+                    item_id,
+                    charges,
+                    augments,
+                    attuned,
+                    data,
+                });
                 Ok(true)
             }
             _ => Ok(false),

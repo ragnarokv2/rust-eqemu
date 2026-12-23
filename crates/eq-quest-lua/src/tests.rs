@@ -8493,8 +8493,20 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     use HostAction as A;
     let op = |op| A::MobOp { id: CLIENT, op };
+    let mut actions = host.actions();
+    assert!(
+        matches!(
+            actions.pop(),
+            Some(A::PushItemOnCursor {
+                client: CLIENT,
+                item_id: 100,
+                ..
+            })
+        ),
+        "{actions:?}"
+    );
     assert_eq!(
-        host.actions(),
+        actions,
         vec![
             A::Faction {
                 client: CLIENT,
@@ -8530,8 +8542,7 @@ end"#,
         ]
     );
     let calls = host.calls();
-    assert!(calls[1].starts_with("summon 3 100 "), "{calls:?}");
-    assert_eq!(calls[2], "say 7 true None");
+    assert_eq!(calls[1], "say 7 true None", "{calls:?}");
 }
 
 #[test]
@@ -11333,6 +11344,7 @@ end"#,
         host.actions(),
         vec![
             A::InvPut {
+                data: None,
                 client: CLIENT,
                 slot: 23,
                 item_id: 100,
@@ -11341,6 +11353,7 @@ end"#,
                 attuned: false
             },
             A::InvPut {
+                data: None,
                 client: CLIENT,
                 slot: 5,
                 item_id: 100,
@@ -11349,6 +11362,7 @@ end"#,
                 attuned: false
             },
             A::InvPushCursor {
+                data: None,
                 client: CLIENT,
                 item_id: 100,
                 charges: 1,

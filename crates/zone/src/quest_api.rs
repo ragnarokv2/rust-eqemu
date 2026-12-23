@@ -846,9 +846,11 @@ impl Server {
                 }
                 let Some(nid) = heap(|| self.quest_spawn_npc_as(npc_type, pos, reserved)).await
                 else {
-                    // not made: the script's NPC never appears and the id is free again
+                    // not made: the script's NPC never appears and the id is free again, without what the script
+                    // stored on it
                     if let Some(r) = reserved {
                         self.entity.release_reserved(r);
+                        self.quest_prox.npc_vars.retain(|(m, _), _| *m != r);
                     }
                     return;
                 };

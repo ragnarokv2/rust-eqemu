@@ -2714,6 +2714,8 @@ impl Server {
     /// `parse->ReloadQuests(reset_timers)`: the init scripts, and the encounters they load, act on this zone while
     /// they run. What needs the database is left for `quest_flush`. Returns the load errors.
     pub fn quests_load(&mut self, reset_timers: bool) -> Vec<String> {
+        // the init scripts read the clock and the doors too
+        self.snap_doors();
         let Some(q) = self.quests.take() else {
             return vec![];
         };

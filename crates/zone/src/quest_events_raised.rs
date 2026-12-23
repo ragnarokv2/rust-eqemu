@@ -679,6 +679,7 @@ async fn boot(files: &[(&str, &str)]) -> (Server, PathBuf) {
         &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
     ));
     boss_types(&mut s);
+    s.zone.as_mut().unwrap().zone_time = crate::eqtime::EqTime::new(crate::unix_now());
     let dir = write_files(files);
     s.cfg.dir = dir.clone();
     s.cfg.quest_dir = "quests".into();
@@ -698,9 +699,10 @@ const BOSS_ENCOUNTER: &str = "function event_encounter_load(e)
   n:SetEntityVariable('id', tostring(n:GetID()))
 end";
 
-/// What script_init and the encounter it loads spawn is there when the boot is done, as the C++ (`AddNPC` at once,
-/// questmgr.cpp:204): no later event is needed, the returned NPC takes calls and a script error does not stop the
-/// zone. Before, `eq.spawn2` returned nil there and the rest waited for the zone's first event.
+/// What script_init and the encounter it loads spawn is there when the boot is done: no later event is needed, the
+/// returned NPC takes calls and a script error does not stop the zone. The C++ adds the NPC inside the call
+/// (questmgr.cpp:204); here the script gets its reserved id and the zone makes it in the flush after the load.
+/// Before, `eq.spawn2` returned nil there and the rest waited for the zone's first event.
 #[tokio::test(flavor = "current_thread")]
 async fn init_scripts_spawn_at_boot() {
     let (mut s, dir) = boot(&[
@@ -709,6 +711,8 @@ async fn init_scripts_spawn_at_boot() {
             "local n = eq.spawn2(100, 0, 0, 1, 2, 3, 4)
              n:SetEntityVariable('id', tostring(n:GetID()))
              n:SetHP(7)
+             n:SetEntityVariable('hour', tostring(eq.get_zone_time().zone_hour))
+             eq.spawn2(999, 0, 0, 1, 2, 3, 4)
              eq.load_encounter('boss')
              n:SetEntityVariable('both', tostring(eq.get_entity_list():IsMobSpawnedByNpcTypeID(101)))
              error('boom')",
@@ -727,6 +731,9 @@ async fn init_scripts_spawn_at_boot() {
         assert_eq!(var(&s, n, "spawned").as_deref(), Some("yes"));
     }
     assert_eq!(var(&s, first[0], "both").as_deref(), Some("true"));
+    // the zone's clock (9:00 is hour 8 to a script), and no id is left taken by the type that does not exist
+    assert_eq!(var(&s, first[0], "hour").as_deref(), Some("8"));
+    assert!(s.entity.reserved.lock().unwrap().is_empty());
     assert_eq!(s.entity.npcs.get(&first[0]).unwrap().current_hp, 7);
     // the scripts still run after the error
     let later = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));

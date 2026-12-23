@@ -196,7 +196,7 @@ pub struct MobInfo {
     /// group is 0xFFFFFFFF for a member in none)
     pub raid_id: u32,
     pub raid_members: Vec<(String, u32, u32)>,
-    /// a client's items by inventory slot (bag contents included): (slot, item id, augment ids)
+    /// a client's items by inventory slot (bag contents included): (slot, item id, augment ids), in slot order
     pub slot_items: Vec<(i16, u32, [u32; 6])>,
     /// the item ids worn in the equipment slots (HasItemEquippedByID)
     pub equipped: Vec<u32>,
@@ -2464,12 +2464,14 @@ pub enum SqlVal {
     Str(Vec<u8>),
 }
 
-/// `Database:prepare(query)` + `execute(args)`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SqlCall {
-    pub conn: SqlConn,
-    pub query: String,
-    pub params: Vec<SqlParam>,
+/// The connection of one `Database` object (`QuestDB`), shared by its statements.
+pub trait SqlSession {
+    /// `Database:prepare`. `Err` is the text the script's error carries.
+    fn prepare(&self, query: &str) -> Result<(), String>;
+    /// `execute(args)`.
+    fn execute(&self, query: &str, params: Vec<SqlParam>) -> Result<SqlReply, String>;
+    /// `Database:close`: a connection of the object's own ends here, the server's stays.
+    fn close(&self) {}
 }
 
 /// What an executed statement gave back.
@@ -2554,7 +2556,6 @@ pub trait QuestHost {
     fn data_call(&self, _call: DataCall) -> Option<String> {
         None
     }
-    /// `Database` of a script: run one statement (None: no database or the statement failed).
     /// `BotDatabase::GetBot{Class,Gender,Level,Name,Race}ByID`: the row of `bot_data`, None for no bot
     fn bot_row(&self, _bot_id: u32) -> Option<BotRow> {
         None
@@ -2563,9 +2564,12 @@ pub trait QuestHost {
     fn bot_ids(&self, _character_id: u32, _class_id: u8) -> Vec<u32> {
         vec![]
     }
-    fn sql_call(&self, _call: SqlCall) -> Option<SqlReply> {
-        None
+    /// A script makes a `Database`: with `own` a new connection, else the one the server's scripts share.
+    fn sql_open(&self, _conn: SqlConn, _own: bool) -> Result<Rc<dyn SqlSession>, String> {
+        Err("Failed to connect to db type [0]".into())
     }
+    /// The outermost handler returned: what it left open on a shared connection is rolled back.
+    fn sql_end_event(&self) {}
     /// The expedition functions that read or create (see ExpCall).
     fn expedition_call(&self, _call: ExpCall) -> ExpReply {
         ExpReply::default()

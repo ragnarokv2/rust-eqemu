@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use eq_quest_lua::{DzInfo, ExpCall, ExpReply, HostAction, InstanceCall};
@@ -27,7 +28,9 @@ pub type InstanceSlot = Arc<Mutex<Option<InstanceCfg>>>;
 
 pub struct InstanceBackend {
     slot: InstanceSlot,
-    rt: RefCell<Option<(tokio::runtime::Runtime, Db)>>,
+    rt: RefCell<Option<(Rc<tokio::runtime::Runtime>, Db)>>,
+    /// default, content
+    shared: RefCell<[Option<Rc<crate::quest_sql::Session>>; 2]>,
 }
 
 impl InstanceBackend {
@@ -35,6 +38,7 @@ impl InstanceBackend {
         Self {
             slot,
             rt: RefCell::new(None),
+            shared: Default::default(),
         }
     }
 
@@ -47,7 +51,7 @@ impl InstanceBackend {
     /// not filled the slot yet, or the runtime could not be built.
     fn on_rt<T>(
         &self,
-        f: impl FnOnce(&tokio::runtime::Runtime, &Db, &InstanceCfg) -> T,
+        f: impl FnOnce(&Rc<tokio::runtime::Runtime>, &Db, &InstanceCfg) -> T,
     ) -> Option<T> {
         let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let cfg = guard.as_ref()?;
@@ -58,7 +62,7 @@ impl InstanceBackend {
                 .build()
                 .ok()?;
             let db = r.block_on(async { cfg.db.detached() });
-            *rt = Some((r, db));
+            *rt = Some((Rc::new(r), db));
         }
         let (r, db) = rt.as_ref()?;
         Some(f(r, db, cfg))
@@ -99,7 +103,7 @@ impl InstanceBackend {
                 return ids;
             };
             let db = r.block_on(async { cfg.db.detached() });
-            *rt = Some((r, db));
+            *rt = Some((Rc::new(r), db));
         }
         let Some((r, db)) = rt.as_ref() else {
             return ids;
@@ -159,10 +163,34 @@ impl InstanceBackend {
         .unwrap_or_default()
     }
 
-    /// A script's `Database` statement.
-    pub fn sql(&self, c: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
-        self.on_rt(|r, db, _| r.block_on(crate::quest_sql::run(db, c)))
-            .flatten()
+    /// The connection of a script's `Database`: a new one with `own`, else the one all plain
+    /// `Database()` objects of this thread share (one for the content database).
+    pub fn sql_open(
+        &self,
+        conn: eq_quest_lua::SqlConn,
+        own: bool,
+    ) -> Result<Rc<crate::quest_sql::Session>, String> {
+        let failed = || "Failed to connect to db type [0]".to_string();
+        let (rt, db) = self
+            .on_rt(|r, db, _| (r.clone(), db.clone()))
+            .ok_or_else(failed)?;
+        if own {
+            return crate::quest_sql::Session::own(rt, db, conn);
+        }
+        let mut shared = self.shared.borrow_mut();
+        let slot = &mut shared[usize::from(conn == eq_quest_lua::SqlConn::Content)];
+        Ok(slot
+            .get_or_insert_with(|| crate::quest_sql::Session::shared(rt, db, conn))
+            .clone())
+    }
+
+    /// After each request to the script thread: a transaction a script left open on a shared
+    /// connection is rolled back, so it holds no row lock the zone would wait for.
+    pub fn sql_end_event(&self) {
+        for s in self.shared.borrow().iter().flatten() {
+            s.end_event();
+        }
+        crate::quest_sql::handler_done();
     }
 
     /// `SharedDatabase::GetItem` for an item the zone has not read yet: the C++ maps every item,

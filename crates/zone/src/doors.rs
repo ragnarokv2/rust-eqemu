@@ -369,13 +369,13 @@ impl Server {
     /// Zone::LoadGroundSpawns
     pub async fn load_ground_spawns(&mut self) {
         let Some(z) = self.zone.as_ref() else { return };
-        let (zone_id, version) = (z.zone_id, z.instance_version);
+        let (zone_id, version, instance_id) = (z.zone_id, self.content_version(), z.instance_id);
         let crit = self.content.filter_criteria();
         let w = format!(
             "`zoneid` = {zone_id} AND (`version` = {version} OR `version` = -1) {crit} LIMIT 50"
         );
         let db = self.db.clone();
-        let rows: Vec<GroundSpawnRow> = ok(
+        let mut rows: Vec<GroundSpawnRow> = ok(
             async {
                 let mut c = db.conn().await?;
                 db.repo::<GroundSpawnRow>().get_where(&mut c, &w).await
@@ -383,6 +383,7 @@ impl Server {
             .await,
             "LoadGroundSpawns",
         );
+        rows.retain(|r| self.hooks.load_ground_spawn(instance_id, r.id));
         let ids: Vec<u32> = rows.iter().map(|r| r.item).collect();
         self.load_items(ids).await;
         let mut added = 0u32;
@@ -491,7 +492,7 @@ impl Server {
     /// Zone::LoadZoneObjects
     pub async fn load_zone_objects(&mut self) {
         let Some(z) = self.zone.as_ref() else { return };
-        let (zone_id, version) = (z.zone_id, z.instance_version);
+        let (zone_id, version) = (z.zone_id, self.content_version());
         let crit = self.content.filter_criteria();
         let w = format!("zoneid = {zone_id} AND (version = {version} OR version = -1) {crit}");
         let db = self.db.clone();
@@ -631,7 +632,11 @@ impl Server {
             return;
         }
         for r in rows {
-            self.add_door(Door::new(r));
+            // Fixed vs C++: a script's `eq.create_door` reads the table before the boot does, and the C++ then adds
+            // every door a second time (zone.cpp:1203)
+            if !self.entity.doors.values().any(|d| d.row.id == r.id) {
+                self.add_door(Door::new(r));
+            }
         }
     }
 

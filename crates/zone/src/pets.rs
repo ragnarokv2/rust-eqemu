@@ -1521,7 +1521,7 @@ impl Server {
         }
         let (aa_cmds, feign_chance) = self.aa_pet_bonuses(id);
         let aa = |c: u32| aa_cmds.contains(&c);
-        let feared = self.pet_feared(pet);
+        let feared = self.is_feared(pet);
         // `zone->random.Int(0, 99)` of PET_FEIGN (client_packet.cpp:11705): drawn for that command only, once the pet
         // has the AA and is not feared; no other pet command draws
         let feign_roll = if command == cmd::FEIGN && aa(cmd::FEIGN) && !feared {
@@ -1689,18 +1689,10 @@ impl Server {
         self.npc_appearance_packet(pet, a, false);
     }
 
-    /// `Mob::IsFeared`: under a fear spell or fleeing at low health
-    fn pet_feared(&self, pet: u16) -> bool {
-        self.entity
-            .npcs
-            .get(&pet)
-            .is_some_and(|n| n.buffs.feared || n.ai.flee_mode)
-    }
-
     /// PET_ATTACK and PET_QATTACK
     async fn pet_attack_command(&mut self, owner: u16, pet: u16, command: u32, target_id: u16) {
         // a feared pet attacks nothing (QATTACK checks it first)
-        if command == cmd::QATTACK && self.pet_feared(pet) {
+        if command == cmd::QATTACK && self.is_feared(pet) {
             return;
         }
         // PET_QATTACK attacks the owner's own target
@@ -1736,7 +1728,7 @@ impl Server {
             }
             return;
         }
-        if self.pet_feared(pet) {
+        if self.is_feared(pet) {
             return;
         }
         // `mypet->IsAttackAllowed(target)` (client_packet.cpp:11228): no-combat zones, immunities, mounts, the owner and other
@@ -2639,14 +2631,15 @@ impl Server {
         // a database-backed item source only knows the ids it was asked to load
         self.load_items(p.items.iter().map(|&(_, id)| id).collect())
             .await;
-        // `RuleB(Pets, CanTakeNoDrop) && _CLIENTPET(this)`: the pet of a bot or an NPC takes no no-drop item
+        // `RuleB(Pets, CanTakeNoDrop) && _CLIENTPET(this) && GetPetType() <= petOther` (pets.cpp:578): the pet of a bot or
+        // an NPC takes no no-drop item, nor does a charmed one
         let can_take_no_drop = self.rules.b("Pets:CanTakeNoDrop")
             && self
                 .entity
                 .npcs
                 .get(&pet)
                 .and_then(|n| n.pet.as_ref())
-                .is_some_and(|p| !p.owner_npc);
+                .is_some_and(|p| !p.owner_npc && p.pet_type <= pet_type::NORMAL);
         let mut buffs: Vec<(u16, Buff)> = vec![];
         let max_slots = self.rules.i("Spells:MaxTotalSlotsPET");
         for &(slot, spell, level, tics, counters, imod) in &p.buffs {
@@ -2715,9 +2708,18 @@ impl Server {
             st.unread_items = unread;
         }
         let entry = pet_loot_entry();
+        let mut looks = vec![];
         for it in worn {
             crate::loot::add_loot_drop(n, &it, &entry);
+            let slot = n.loot_items.last().map_or(-1, |l| l.equip_slot);
+            looks.push(crate::trade::pet_wear_change(pet, &it, slot, true));
         }
+        // `AddLootDrop(.., wear_change = true)` (pets.cpp:582): the pet is already spawned, so show what it wears
+        for w in looks {
+            self.entity
+                .queue_clients(Some(pet), false, eq_rof2::ops::OP_WearChange, &w);
+        }
+        self.npc_update_light(pet);
     }
 
     /// Everything Client::Save and Client::~Client do for the pet: the rows are written by

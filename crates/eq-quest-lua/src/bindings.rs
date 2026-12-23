@@ -118,6 +118,64 @@ impl Ent {
     }
 }
 
+/// The class tables a userdata of `e` answers from, its own class first.
+fn class_chain(e: &Ent) -> &'static [&'static str] {
+    match e.r.kind {
+        EntKind::Client => &["Client", "Mob", "Entity"],
+        // a bot is a Lua_Bot (a Lua_Mob), not an NPC
+        EntKind::Npc if e.host.mob(e.r.id).is_some_and(|i| i.bot_id != 0) => {
+            &["Bot", "Mob", "Entity"]
+        }
+        EntKind::Npc if e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0) => {
+            &["Merc", "Mob", "Entity"]
+        }
+        EntKind::Npc => &["NPC", "Mob", "Entity"],
+        EntKind::Corpse => &["Corpse", "Mob", "Entity"],
+        EntKind::Null => &["Mob", "Entity"],
+    }
+}
+
+/// luabind keeps a class's bound methods in the class table itself, so a script's
+/// `function Client:HasItem()` replaces the bound one for clients. Only the object's own class
+/// counts: derived classes got their copy of a base's methods at registration. `over` collects the
+/// names scripts add to the class tables, so every other call costs one table read more.
+/// shortcut: reassigning a name Rust itself put into a class table is not seen; none of those is
+/// also a bound method.
+fn scripts_override_methods(lua: &Lua, any: AnyUserData) -> mlua::Result<()> {
+    let g = lua.globals();
+    let over = lua.create_table()?;
+    let names = over.clone();
+    let note = lua.create_function(move |_, (t, k, v): (Table, Value, Value)| {
+        names.raw_set(k.clone(), true)?;
+        t.raw_set(k, v)
+    })?;
+    for c in ["Entity", "Mob", "Client", "NPC", "Merc", "Corpse", "Bot"] {
+        let t: Table = g.get(c)?;
+        if let Some(mt) = t.metatable() {
+            mt.set("__newindex", note.clone())?;
+        }
+    }
+    let own = lua.create_function(|lua, (ud, key): (AnyUserData, Value)| {
+        let class = class_chain(&*ud.borrow::<Ent>()?)[0];
+        lua.globals().get::<Table>(class)?.raw_get::<Value>(key)
+    })?;
+    // mlua lets a metatable's `__index` be replaced only from Lua
+    lua.load(
+        "local ud, over, own = ...
+         local mt = debug.getmetatable(ud)
+         local bound = mt.__index
+         mt.__index = function(self, key)
+             if over[key] then
+                 local f = own(self, key)
+                 if f ~= nil then return f end
+             end
+             return bound(self, key)
+         end",
+    )
+    .set_name("class_override")
+    .call((any, over, own))
+}
+
 impl UserData for Ent {
     // Lua_Ptr's `null` / `valid` properties
     fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
@@ -126,20 +184,7 @@ impl UserData for Ent {
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(MetaMethod::Index, |lua, e, key: Value| {
-            let chain: &[&str] = match e.r.kind {
-                EntKind::Client => &["Client", "Mob", "Entity"],
-                // a bot is a Lua_Bot (a Lua_Mob), not an NPC
-                EntKind::Npc if e.host.mob(e.r.id).is_some_and(|i| i.bot_id != 0) => {
-                    &["Bot", "Mob", "Entity"]
-                }
-                EntKind::Npc if e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0) => {
-                    &["Merc", "Mob", "Entity"]
-                }
-                EntKind::Npc => &["NPC", "Mob", "Entity"],
-                EntKind::Corpse => &["Corpse", "Mob", "Entity"],
-                EntKind::Null => &["Mob", "Entity"],
-            };
-            class_lookup(lua, chain, key)
+            class_lookup(lua, class_chain(e), key)
         });
         // Lua_Safe_Call_*: a null object returns the type's default (host is not asked).
         m.add_method("GetName", |_, e, ()| {
@@ -378,6 +423,7 @@ impl UserData for Ent {
 pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
     let r: mlua::Result<()> = (|| {
         let g = lua.globals();
+        let host = me.upgrade().map(|i| i.host.clone());
 
         for c in CLASSES {
             g.set(c, lua.create_table()?)?;
@@ -797,7 +843,12 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         g.set("eq", eq)?;
         // lua_general.cpp functions that act on the initiator or the owner through QuestManager:
         // written over the methods those call
-        lua.load(EQ_LUA).set_name("eq_general").exec()
+        lua.load(EQ_LUA).set_name("eq_general").exec()?;
+        // last, so what Rust put into the class tables does not count as a script's
+        match host {
+            Some(h) => scripts_override_methods(lua, crate::api::mk(lua, &h, crate::api::null())?),
+            None => Ok(()),
+        }
     })();
     if let Err(e) = r {
         // cannot happen with a fresh state; surfaced rather than swallowed

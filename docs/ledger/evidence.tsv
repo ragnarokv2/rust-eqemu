@@ -3658,7 +3658,7 @@ functions	common/shareddb.cpp SharedDatabase::LoadCharacterInspectMessage	presen
 functions	common/shareddb.cpp SharedDatabase::SaveCharacterInspectMessage	present	crates/zone/src/ops_b.rs	async fn set_inspect_message(&mut self, id: u16, text: &[u8]) {
 functions	common/shareddb.cpp SharedDatabase::SetGMFlymode	present	crates/zone/src/gmcmd_more.rs	"UPDATE `{}` SET `flymode` = {mode} WHERE `id` = {account}",
 functions	common/shareddb.cpp SharedDatabase::SetGMInvul	present	crates/zone/src/gmcmd_cmds.rs	"UPDATE `{}` SET `invulnerable` = {} WHERE `id` = {account}",
-functions	common/shareddb.cpp SharedDatabase::GetMaxSpellID	present	crates/zone/src/spell_data.rs	.raw_ok(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
+functions	common/shareddb.cpp SharedDatabase::GetMaxSpellID	present	crates/zone/src/spell_data.rs	let sql = format!("SELECT MAX(id) FROM {}", db.t("spells_new"));
 functions	common/shareddb.cpp SharedDatabase::GetEvolveInfo	excluded		a stub upstream: it returns nullptr
 functions	common/shareddb.cpp SharedDatabase::GetSpellsCount	excluded		shared memory bookkeeping; the Rust programs load the spells into their own memory
 functions	common/shareddb.cpp SharedDatabase::GetItemsCount	excluded		shared memory bookkeeping; the Rust programs load the items into their own memory

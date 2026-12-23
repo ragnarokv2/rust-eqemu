@@ -45,6 +45,8 @@ pub struct ZoneSpawns {
     pub grid_entries: Vec<GridEntries>,
     pub initgrids_timer: Timer,
     pub spawn2_timer: Timer,
+    /// The types `unique_spawn` made at this boot, until the saved state is read (`load_zone_state`)
+    pub boot_unique: Option<Vec<u32>>,
     pub random: Box<dyn ZoneRandom>,
     /// Zone::m_loottables and friends
     pub loot: crate::loot::LootCache,
@@ -80,6 +82,7 @@ impl Default for ZoneSpawns {
             grids: vec![],
             grid_entries: vec![],
             initgrids_timer: Timer::new(10000),
+            boot_unique: None,
             spawn2_timer: Timer::new(1000),
             random: Box::new(StdRandom::default()),
             loot: Default::default(),
@@ -255,41 +258,53 @@ impl Server {
     /// zone_init). False when the spawn groups fail to load (the C++ fails Init).
     pub async fn zone_init_npcs(&mut self) -> bool {
         let mut tm = crate::zone_entry::StepTimer::new("NPC boot");
+        #[cfg(any(test, feature = "test-support"))]
+        let skip = self.skip_npc_load;
+        #[cfg(not(any(test, feature = "test-support")))]
+        let skip = false;
+        // Zone::Init (zone.cpp:1126) loads global loot, scale data, grids, level exp mods and zone variables
+        // before `parse->ReloadQuests` (zone.cpp:1181): the NPCs an init script spawns have them
+        if !skip {
+            self.load_global_loot().await;
+            self.load_npc_scale_data().await;
+            self.load_grids().await;
+        }
+        if self.rules.b("Zone:LevelBasedEXPMods") {
+            self.load_level_exp_mods().await;
+        }
+        if !skip {
+            // RespawnTimesRepository::ClearExpiredRespawnTimers
+            let _ = self
+                .db
+                .raw(&format!(
+                    "DELETE FROM `{}` WHERE `expire_at` < UNIX_TIMESTAMP(NOW())",
+                    self.db.t("respawn_times")
+                ))
+                .await;
+        }
         // Zone variables are loaded first so scripts (encounter_load) see them
         if self.rules.b("Zone:StateSavingOnShutdown") {
             self.boot_zone_variables().await;
         }
-        self.quests_start();
-        if self.rules.b("Zone:LevelBasedEXPMods") {
-            self.load_level_exp_mods().await;
+        // Zone::Init runs before `is_zone_loaded`: the scripts' load and the first spawns
+        let saving = self.rules.b("Zone:StateSavingOnShutdown");
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.boot_unique = saving.then(Vec::new);
         }
+        self.quests_start(false);
+        self.quest_flush_boxed().await;
         tm.step("quests");
-        #[cfg(any(test, feature = "test-support"))]
-        if self.skip_npc_load {
+        if skip {
+            self.quests_set_loaded(true);
             return true;
         }
-        // Zone::Init (zone.cpp:1164): `npc_scale_manager->LoadScaleData()` comes before LoadGrids and
-        // PopulateZoneSpawnList, so the NPCs of the first spawn pass are scaled
-        self.load_npc_scale_data().await;
-        self.load_grids().await;
-        // RespawnTimesRepository::ClearExpiredRespawnTimers
-        let _ = self
-            .db
-            .raw(&format!(
-                "DELETE FROM `{}` WHERE `expire_at` < UNIX_TIMESTAMP(NOW())",
-                self.db.t("respawn_times")
-            ))
-            .await;
-        self.load_global_loot().await;
         self.load_npc_emotes().await;
         self.load_spawn_conditions().await;
         if !self.load_zone_spawn_groups().await {
             log!(Error, "Loading spawn groups failed");
             return false;
         }
-        tm.step("grids, global loot and spawn groups");
-        // Zone::Init's spawns run before `is_zone_loaded` (PopulateZoneSpawnList calls Spawn2::Process)
-        self.quests_set_loaded(false);
+        tm.step("emotes and spawn groups");
         self.populate_zone_spawn_list().await;
         self.quests_set_loaded(true);
         tm.step("NPC types, loot and spawns");
@@ -655,9 +670,13 @@ impl Server {
         log!(Info, "Loaded [{}] respawn timer(s)", times.len());
         // NPC::SpawnZoneController
         self.spawn_zone_controller();
-        if self.rules.b("Zone:StateSavingOnShutdown")
-            && self.load_zone_state(&spawn_times, &disabled).await
-        {
+        let restored = self.rules.b("Zone:StateSavingOnShutdown")
+            && self.load_zone_state(&spawn_times, &disabled).await;
+        // the list is this boot's only
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.boot_unique = None;
+        }
+        if restored {
             log!(
                 Info,
                 "Loaded zone state for zone [{short}] instance_id [{inst}]"

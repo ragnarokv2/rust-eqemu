@@ -763,9 +763,10 @@ impl Server {
                     .filter(|_| !kept.contains(&i))
                     .and_then(|c| c.items.inv.get(i).cloned());
                 items.push(inst.as_ref().map(crate::item_scripts::item_info));
-                if inst.is_some() {
+                if let Some(inst) = inst {
                     self.delete_item_in_inventory(client, i, 0, i == invslot::slotCursor, true)
                         .await;
+                    self.give_back_contents(client, inst).await;
                 }
             }
             self.quest_event_bot_items(

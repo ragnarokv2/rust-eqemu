@@ -136,6 +136,7 @@ hooks that are already registered (`ItemHooksTaken`).
 | `tracking_base_skill` | combine: the highest |
 | `camp_delay_ms` | first |
 | `zone_version` | chain |
+| `load_ground_spawn` | first (`false` wins) |
 | `leave_group_on_disconnect` | first (`false` wins) |
 | `shutdown` | notify |
 | `aa_instant_cast` | first (`true` wins) |

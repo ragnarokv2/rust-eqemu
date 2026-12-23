@@ -772,6 +772,11 @@ impl InventoryProfile {
         })
     }
 
+    /// `has_item` without the augments socketed in carried items: only copies that can be taken
+    pub fn has_loose_item(&self, item_id: u32, quantity: u8, wh: u8) -> i16 {
+        self.has_generic(quantity, wh, &|i| i.id() == item_id, &|_| false)
+    }
+
     /// HasItemByUse(use, quantity, where)
     pub fn has_item_by_use(&self, use_: u8, quantity: u8, wh: u8) -> i16 {
         self.has_generic(

@@ -266,10 +266,14 @@ impl Server {
 
     /// GuildBankManager::SendGuildBank (RoF2: the bulk list).
     pub async fn send_guild_bank(&mut self, id: u16) {
-        let Some((gid, race, class, in_guild)) = self
-            .cl(id)
-            .map(|c| (c.guild_id, c.race, c.class_ as u16, c.is_in_a_guild()))
-        else {
+        let Some((gid, race, class, in_guild)) = self.cl(id).map(|c| {
+            (
+                c.guild_id,
+                c.pp.race as u16,
+                c.class_ as u16,
+                c.is_in_a_guild(),
+            )
+        }) else {
             return;
         };
         if !in_guild {
@@ -691,6 +695,8 @@ impl Server {
         if it.NoDrop == 0
             || inst.attuned
             || inst.is_none_empty_container()
+            // the row holds the id, quantity and augments only; the C++ loses the rest
+            || inst.has_unrecorded()
             || it.NoRent == 0
             || lore_dup
         {
@@ -849,7 +855,9 @@ impl Server {
             return;
         }
         // the item's own permission (the C++ never enforces it)
-        let (race, class) = self.cl(id).map_or((0, 0), |c| (c.race, c.class_ as u16));
+        let (race, class) = self
+            .cl(id)
+            .map_or((0, 0), |c| (c.pp.race as u16, c.class_ as u16));
         let allowed = match row.permissions {
             PERM_PUBLIC => true,
             PERM_PUBLIC_IF_USABLE => item.is_equipable(race, class),
@@ -1389,12 +1397,17 @@ mod tests {
         );
         assert_eq!(snapshot(&s), before);
         // a lore item the bank already has, a no-drop item and a temporary one are refused before any write
-        for f in [0, 1, 2] {
+        for f in [0, 1, 2, 3] {
             let mut d = item(SWORD, false);
             match f {
                 0 => d.LoreFlag = 1,
                 1 => d.NoDrop = 0,
-                _ => d.NoRent = 0,
+                2 => d.NoRent = 0,
+                // custom data has no place in the bank's row: refused, not lost
+                _ => {
+                    let c = s.cl(id).unwrap().items.inv.cursor.front_mut().unwrap();
+                    c.custom_data.insert("a".into(), "1".into());
+                }
             }
             let mut src = DbItems::default();
             src.insert(d);

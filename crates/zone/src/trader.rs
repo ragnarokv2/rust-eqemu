@@ -218,6 +218,7 @@ impl Server {
                     // nothing that cannot be traded is sold, whatever the table still lists
                     && it.item.NoDrop != 0
                     && it.is_droppable(true, inv.fv_no_drop_rule)
+                    && !it.has_unrecorded()
                 {
                     return Some(slot);
                 }
@@ -525,7 +526,7 @@ impl Server {
                 valid = false;
                 break;
             };
-            if listed && inst.is_droppable(true, fv) {
+            if listed && inst.is_droppable(true, fv) && !inst.has_unrecorded() {
                 inst.price = costs_in[i];
                 let augs = inst.augment_ids();
                 rows.push(Trader {
@@ -562,7 +563,7 @@ impl Server {
             } else {
                 let name = inst.item.name();
                 let m = format!(
-                    "Item: {name} is attuned or holds a NO DROP item and was not put up for sale."
+                    "Item: {name} is attuned or holds a NO DROP item, or carries custom data or an ornamentation a sale would lose, and was not put up for sale."
                 );
                 cl.message(chat_color::RED, &m);
             }
@@ -684,7 +685,7 @@ impl Server {
                 if self
                     .find_trader_item_by_serial(id, s.serial)
                     .and_then(|slot| self.entity.clients.get(&id)?.items.inv.get(slot))
-                    .is_none_or(|it| !it.is_droppable(true, fv))
+                    .is_none_or(|it| !it.is_droppable(true, fv) || it.has_unrecorded())
                 {
                     continue;
                 }
@@ -2720,11 +2721,17 @@ mod tests {
             let slot = super::InventoryProfile::calc_slot_id2(satchel, 0);
             // (NoDrop 0 and FVNoDrop 0: freed by the FV rule), then an attuned tradable item
             let mut listed = vec![];
-            for (no_drop, attuned) in [(0, false), (1, true)] {
+            // the last has custom data, which no `trader` row holds. Before, it was listed and sold without it.
+            for (no_drop, attuned, custom) in
+                [(0, false, false), (1, true, false), (1, false, true)]
+            {
                 let mut thing: crate::item_data::ItemData = eq_rof2::pod::zeroed();
                 (thing.ID, thing.NoDrop) = (2, no_drop);
                 let mut it = make(thing, &mut serials);
                 it.attuned = attuned;
+                if custom {
+                    it.custom_data.insert("maker".into(), "me".into());
+                }
                 let serial = it.serial_number;
                 s.cl(id).unwrap().items.inv.put_item(slot, it);
                 // ClickTrader_Struct: the first serial and its price
@@ -2743,9 +2750,10 @@ mod tests {
                 let told = s.cl(id).unwrap().outbox.iter().any(|(_, b)| {
                     String::from_utf8_lossy(b).contains("attuned or holds a NO DROP item")
                 });
-                assert_eq!(told, attuned);
+                assert_eq!(told, attuned || custom);
+                s.cl(id).unwrap().outbox.clear();
             }
-            assert_eq!(listed, [(false, 0), (true, 0)]);
+            assert_eq!(listed, [(false, 0), (true, 0), (true, 0)]);
         })
         .await;
     }

@@ -294,7 +294,7 @@ impl World {
         let new_duration = (now + i64::from(seconds) - start).max(0) as u32;
         self.db
             .exec(&format!(
-                "UPDATE {} SET duration = {new_duration} WHERE id = {instance}",
+                "UPDATE {} SET duration = {new_duration}, expire_at = start_time + {new_duration} WHERE id = {instance}",
                 self.db.t("instance_list")
             ))
             .await;
@@ -479,6 +479,13 @@ mod tests {
             w.dz_set_seconds_remaining(2, 600).await;
             let d = duration(&w, 701).await;
             assert!((599..=602).contains(&d), "duration {d}");
+            // the instance purge reads expire_at. Before, it kept the old time.
+            let ends =
+                w.db.rows(&format!(
+                    "SELECT CAST(expire_at AS SIGNED) - CAST(start_time AS SIGNED) FROM {prefix}instance_list WHERE id = 701"
+                ))
+                .await;
+            assert_eq!(num(&ends[0], 0), d);
             // the boot purge: nothing stale is left
             w.dz_purge_expired().await;
             assert_eq!(ids(&w).await, [2]);

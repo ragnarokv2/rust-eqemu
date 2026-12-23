@@ -120,7 +120,13 @@ impl<T> UserDataFields<T> for Recorder<T> {
         F: Fn(&Lua, AnyUserData) -> Result<R> + MaybeSend + 'static,
         R: IntoLua,
     {
-        self.names.push((name.to_string(), "field"));
+        // a getter that returns a function is a method to a script (`raising` in database_api)
+        let kind = if std::any::type_name::<R>() == std::any::type_name::<mlua::Function>() {
+            "method"
+        } else {
+            "field"
+        };
+        self.names.push((name.to_string(), kind));
     }
     fn add_field_function_set<F, A>(&mut self, name: impl ToString, _: F)
     where

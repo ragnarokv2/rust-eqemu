@@ -86,11 +86,10 @@ impl Server {
             kind::QUESTS | kind::QUESTS_TIMER_RESET => {
                 let reset = kind == kind::QUESTS_TIMER_RESET;
                 let t = std::time::Instant::now();
-                let errs = self
-                    .quests
-                    .as_ref()
-                    .map(|q| q.reload(reset))
-                    .unwrap_or_default();
+                // entity_list.ClearAreas (worldserver.cpp:4643)
+                self.quest_prox.areas.clear();
+                let errs = self.quests_load(reset);
+                self.quest_flush_boxed().await;
                 let mut out = vec![format!(
                     "Quests reloaded in {} ms, {} load error(s)",
                     t.elapsed().as_millis(),

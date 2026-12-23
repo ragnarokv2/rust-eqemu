@@ -1129,7 +1129,10 @@ impl Server {
                 if sep.a(2) == "hard" {
                     // the C++ way: the script thread and its Lua state are rebuilt, timers are lost
                     self.quests_stop();
-                    self.quests_start();
+                    // entity_list.ClearAreas (worldserver.cpp:4643)
+                    self.quest_prox.areas.clear();
+                    self.quests_start(true);
+                    self.quest_flush_boxed().await;
                 } else if global {
                     self.send_reload(k, true);
                 } else {

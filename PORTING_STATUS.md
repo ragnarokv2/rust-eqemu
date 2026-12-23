@@ -1028,8 +1028,9 @@ What each C++ function became:
   `m_last_seen_mob_position` set at CompleteConnect.
 
 **Hooks for forks** (`src/npc_hooks.rs`, `Server::npc_hooks: Arc<dyn NpcHooks>`, default `Vanilla`):
-- `fn content_version(&self, rules: &Rules, version: u16) -> u16` - the instance version spawn
-  data is read with (spawn2, spawn groups, the bulk npc_types load). Default: unchanged.
+- `fn content_version(&self, rules: &Rules, version: u16) -> u16` - the instance version the zone's
+  content is read with (spawn data, zone points, doors, ground spawns, objects, traps, merchant lists,
+  NPC scaling). Default: unchanged.
 - `fn spawn2_row(&self, rules: &Rules, version: u16, row: &mut Spawn2Row, enabled: &mut bool)` -
   each spawn2 row before its point is built. Default: nothing.
 - `fn after_populate<'a>(&'a self, s: &'a mut Server) -> HookFuture<'a>` - after
@@ -3242,7 +3243,7 @@ Kept C++ behavior: the rows are deleted before the validity check (a zone with o
 spawn point NPC variables are restored even when `Zone:StateSaveEntityVariables` is off (the rule only gates dynamic NPCs); buffs fill slots from 0 whatever
 slot they sat in; a restored NPC that took zero hp gets full hp. Differences: the buff JSON keeps the C++ keys but this zone's buff rows have no
 root break chance, viral timer or client flags (written as 0/false); the corpses are rebuilt directly, the C++ spawns the NPC and kills it
-(no quest events, nothing observable). The quest `spawn2` and `unique_spawn` of a script whose NPC is still protected spawn nothing and return no NPC, and `NPC:IsResumedFromZoneSuspend` answers the real flag. `rust-zone tests:zone-state` (`zone_state_cli.rs`) boots soldungb and checks the cycle against the database (a repop leaves no state, a shutdown saves it, a boot restores the NPCs of every spawn point and the zone variable); it writes that zone's state rows, so run it on a test server only. Not ported from the C++ harness: the seeded loot table, the respawn timer roll forward and the kill-10 steps (the zone has no clock to roll; `itest_zone_state.rs` covers loot, corpses and dynamic NPCs).
+(no quest events, nothing observable). Guard the C++ lacks: for each NPC a `unique_spawn` made at this boot before the saved dynamic NPCs are restored (`script_init.lua`, an encounter's load, or the zone controller's events during the spawns), one saved dynamic NPC of its type is not restored (the scripts load before the state is read, zone.cpp:1181 and :1192, so the C++ gains one more, with its loot, at every restart). The new one is kept: the skipped one's hp, loot, place, buffs and variables are dropped. A plain `spawn2` there adds one per restart as upstream. The quest `spawn2` and `unique_spawn` of a script whose NPC is still protected spawn nothing and return no NPC, and `NPC:IsResumedFromZoneSuspend` answers the real flag. `rust-zone tests:zone-state` (`zone_state_cli.rs`) boots soldungb and checks the cycle against the database (a repop leaves no state, a shutdown saves it, a boot restores the NPCs of every spawn point and the zone variable); it writes that zone's state rows, so run it on a test server only. Not ported from the C++ harness: the seeded loot table, the respawn timer roll forward and the kill-10 steps (the zone has no clock to roll; `itest_zone_state.rs` covers loot, corpses and dynamic NPCs).
 
 ### Class and AA effect consumers, WP-13 (`feat/effect-consumers`)
 

@@ -109,9 +109,11 @@ impl Server {
             return;
         }
         let reset = self.rules.b("HotReload:QuestsResetTimersWithReload");
-        if let Some(q) = &self.quests {
-            q.reload(reset);
-        }
+        // entity_list.ClearAreas (zone_reload.cpp:26)
+        self.quest_prox.areas.clear();
+        self.quests_load(reset);
+        // what the init scripts spawned is in the zone before the repop, as in the C++
+        self.quest_flush_boxed().await;
         if self.rules.b("HotReload:QuestsRepopWithReload") {
             Box::pin(self.zone_repop(false)).await;
         }

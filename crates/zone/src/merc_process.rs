@@ -340,7 +340,7 @@ impl Server {
         let level = me.level;
         let mut count = 0;
         for (&nid, mob) in &self.entity.npcs {
-            if nid == id || !mob.is_engaged() || mob.buffs.feared || mob.buffs.mezzed {
+            if nid == id || !mob.is_engaged() || self.is_feared(nid) || mob.buffs.mezzed {
                 continue;
             }
             let con = self
@@ -376,6 +376,7 @@ impl Server {
         for mob in self.entity.npcs.values() {
             if !mob.is_engaged()
                 || mob.buffs.feared
+                || mob.ai.flee_mode
                 || mob.buffs.mezzed
                 || mob.combat.stun.is_active()
                 || mob.is_rooted()
@@ -685,7 +686,7 @@ impl Server {
                 return;
             }
         } else {
-            let feared = self.entity.mob_ref(t).is_some_and(|m| m.buffs.feared);
+            let feared = self.is_feared(t);
             let casting = self
                 .entity
                 .npcs
@@ -756,7 +757,7 @@ impl Server {
                 .entity
                 .npcs
                 .get(&t)
-                .map(|n| (n.buffs.feared, n.combat.stun.is_active(), n.is_rooted()))
+                .map(|n| (self.is_feared(t), n.combat.stun.is_active(), n.is_rooted()))
                 .or_else(|| {
                     self.entity
                         .clients

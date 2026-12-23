@@ -43,7 +43,8 @@ struct Fake {
     actions: RefCell<Vec<HostAction>>,
     instance_log: RefCell<Vec<String>>,
     exp_log: RefCell<Vec<String>>,
-    data_log: RefCell<Vec<String>>,
+    data_log: std::rc::Rc<RefCell<Vec<String>>>,
+    sql_ends: Cell<u32>,
     evars: RefCell<std::collections::HashMap<(u32, String), String>>,
     zvars: RefCell<std::collections::BTreeMap<String, String>>,
     rules: RefCell<std::collections::HashMap<String, String>>,
@@ -79,7 +80,38 @@ impl Fake {
     }
 }
 
+/// Fails to prepare on `no_table` and to execute on `dup`, else gives two rows.
+struct FakeSql(std::rc::Rc<RefCell<Vec<String>>>);
+
+impl crate::SqlSession for FakeSql {
+    fn prepare(&self, query: &str) -> Result<(), String> {
+        match query.contains("no_table") {
+            true => Err(format!("Prepare error: {query}")),
+            false => Ok(()),
+        }
+    }
+    fn execute(&self, query: &str, p: Vec<crate::SqlParam>) -> Result<crate::SqlReply, String> {
+        use crate::SqlVal::*;
+        self.0.borrow_mut().push(format!("{query} {p:?}"));
+        if query.contains("dup") {
+            return Err("Execute error: (1062) [Duplicate entry]".into());
+        }
+        Ok(crate::SqlReply {
+            columns: vec!["id".into(), "name".into()],
+            rows: vec![vec![Num(1.0), Str(b"a".to_vec())], vec![Num(2.0), Null]],
+            affected: 3,
+            insert_id: 9,
+        })
+    }
+    fn close(&self) {
+        self.0.borrow_mut().push("close".into());
+    }
+}
+
 impl QuestHost for Fake {
+    fn sql_end_event(&self) {
+        self.sql_ends.set(self.sql_ends.get() + 1);
+    }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<crate::SpawnSlot> {
         // NPC type 200 is mob 8 here
         if unique && npc_type == 200 {
@@ -384,15 +416,17 @@ impl QuestHost for Fake {
         self.rec(format!("faction {client} {args:?}"));
         3
     }
-    fn sql_call(&self, c: crate::SqlCall) -> Option<crate::SqlReply> {
-        use crate::SqlVal::*;
-        self.data_log.borrow_mut().push(format!("{c:?}"));
-        Some(crate::SqlReply {
-            columns: vec!["id".into(), "name".into()],
-            rows: vec![vec![Num(1.0), Str(b"a".to_vec())], vec![Num(2.0), Null]],
-            affected: 3,
-            insert_id: 9,
-        })
+    fn sql_open(
+        &self,
+        conn: crate::SqlConn,
+        own: bool,
+    ) -> Result<std::rc::Rc<dyn crate::SqlSession>, String> {
+        if matches!(&conn, crate::SqlConn::Custom { host, .. } if host == "down") {
+            return Err("Failed to connect to db [down:1]".into());
+        }
+        let log = self.data_log.clone();
+        log.borrow_mut().push(format!("open {conn:?} own={own}"));
+        Ok(std::rc::Rc::new(FakeSql(log)))
     }
     fn data_call(&self, c: crate::DataCall) -> Option<String> {
         self.data_log.borrow_mut().push(format!("{c:?}"));
@@ -10424,12 +10458,92 @@ end"#,
         "{said:?}"
     );
     assert!(said.iter().any(|c| c.contains("nil1")), "{said:?}");
+    assert_eq!(
+        host.sql_ends.get(),
+        1,
+        "the handler's transaction ends with it"
+    );
     let log = host.data_log.borrow().join("\n");
     assert!(log.contains("Default") && log.contains("Content"), "{log}");
     assert!(
         log.contains("Num(1.0), Str([120]), Bool(true), Null"),
         "{log}"
     );
+}
+
+/// Only custom and `true` connections are the object's own; a failed `execute` keeps the reply before it
+/// (zone/lua_database.cpp:52); a closed object closes its session; forgotten own connections are
+/// collected; all of it in a coroutine too.
+#[test]
+fn a_database_object_keeps_its_session() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local co = coroutine.wrap(function()
+    local a, b, c = Database(), Database(Database.Content, true), Database("h", "u", "p", "n", 1)
+    local st = a:prepare("SELECT 1")
+    st:execute()
+    local bad = a:prepare("INSERT dup")
+    local ok = pcall(function() bad:execute() end)
+    st:fetch()
+    coroutine.yield()
+    local row = st:fetch()
+    e.self:Say("kept " .. tostring(ok) .. " " .. st:insert_id() .. st:num_rows() .. row[1])
+    b:close()
+    c:close()
+  end)
+  co()
+  co()
+  for i = 1, 100 do Database(Database.Default, true):prepare("SELECT 2") end
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    assert!(said.contains("kept false 922"), "{said}");
+    let log = host.data_log.borrow().join("\n");
+    for want in [
+        "open Default own=false",
+        "open Content own=true",
+        "\"p\"",
+        "close\nclose",
+    ] {
+        assert!(log.contains(want), "{want}: {log}");
+    }
+    // the log holds one of the shared counts, each live session another
+    let live = std::rc::Rc::strong_count(&host.data_log) - 1;
+    assert!(live <= 24, "{live}");
+}
+
+/// A failed statement, preparation or connection raises the string luabind makes of the C++
+/// `std::runtime_error`, which `pcall` catches and which else stops the handler. Before, the script
+/// went on with an empty reply.
+#[test]
+fn a_failed_statement_raises_in_the_script() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local db = Database()
+  local ok, err = pcall(function() db:prepare("INSERT dup"):execute() end)
+  e.self:Say("execute " .. tostring(ok) .. " " .. err)
+  ok, err = pcall(function() return db:prepare("SELECT * FROM no_table") end)
+  e.self:Say("prepare " .. tostring(ok) .. " " .. err)
+  ok, err = pcall(function() return Database("down", "u", "p", "n", 1) end)
+  e.self:Say("connect " .. tostring(ok) .. " " .. err)
+  db:prepare("INSERT dup"):execute()
+  e.self:Say("not reached")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    let said = host.calls().join("\n");
+    for want in [
+        "execute false std::runtime_error: 'Execute error: (1062) [Duplicate entry]'",
+        "prepare false std::runtime_error: 'Prepare error: SELECT * FROM no_table'",
+        "connect false std::runtime_error: 'Failed to connect to db [down:1]'",
+    ] {
+        assert!(said.contains(want), "{said}");
+    }
+    assert!(!said.contains("not reached"), "{said}");
+    let errors = format!("{:?}", q.errors());
+    assert!(errors.contains("(1062)"), "{errors}");
 }
 
 #[test]
@@ -12949,4 +13063,43 @@ fn bot_and_merc_events_are_converted_as_the_npc_ones() {
             "bot {bot}: {said}"
         );
     }
+}
+
+/// A script's definition in an object's own class table answers instead of the bound method, as in
+/// luabind: `Client:HasItem` of the quest library's client_ext.lua looks at augment sockets, bank
+/// bags and the hand-in. Before, the bound methods hid these definitions.
+#[test]
+fn a_scripts_class_method_replaces_the_bound_one() {
+    let ext = include_str!("../../eq-bot/tests/diff_death/quests/lua_modules/client_ext.lua");
+    let (q, host, _d) = setup(&format!(
+        r#"{ext}
+function Mob:GetName() return "mob" end
+function NPC:GetID() return 99 end
+function event_say(e)
+  local c = e.other
+  local trade = {{ item1 = {{ valid = true, GetID = function() return 4000 end }} }}
+  -- the other names we bind that only `client_ext.lua` has upstream: its versions run
+  c:Faction(1, 2)
+  c:GiveCash(1, 0, 0, 0)
+  c:Ding()
+  assert(c:CountHateList() == 0)
+  e.self:Say(table.concat({{ tostring(c:HasItem(1001)), tostring(c:HasItem(2000)), tostring(c:HasItem(3000)),
+    tostring(c:HasItem(4000)), tostring(c:HasItem(4000, trade)), tostring(c:Class()),
+    c:GetName(), tostring(c:GetID()), tostring(e.self:GetID()) }}, " "))
+end"#
+    ));
+    {
+        let mut mobs = host.mobs.borrow_mut();
+        let c = mobs.get_mut(&CLIENT).unwrap();
+        c.class = 12;
+        // an augment (2000) in a worn item, an item (3000) in a bank bag
+        c.slot_items = vec![(13, 1001, [0, 0, 2000, 0, 0, 0]), (4100, 3000, [0; 6])];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls().last().unwrap(),
+        // `Mob:GetName` is not the client's: derived classes hold their own copy of a base's methods
+        "say 7 true true true false true Wizard mob3 3 99 None"
+    );
 }

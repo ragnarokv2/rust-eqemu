@@ -679,7 +679,14 @@ impl Server {
     async fn dz_reload_with(&mut self, dz_id: u32, member: Option<(u32, u8)>, keep_members: bool) {
         // a failed read keeps the cached dynamic zone: dropping it would take the expedition away from every member here
         // until the next message about it
-        let Some(mut loaded) = self.db.dz_load_checked(dz_id).await else {
+        // one the zone holds stays when its instance expires, until world deletes it (C++ never rereads it)
+        let read = if self.dzs.contains_key(&dz_id) {
+            let row = self.db.dz_load_rows(Some(dz_id)).await;
+            row.map(|mut v| v.pop())
+        } else {
+            self.db.dz_load_checked(dz_id).await
+        };
+        let Some(mut loaded) = read else {
             return;
         };
         if let (Some(new), Some(old)) = (&mut loaded, self.dzs.get(&dz_id)) {

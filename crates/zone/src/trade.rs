@@ -341,11 +341,11 @@ impl Server {
         // what the hand-in kept is gone; what is not left was given back
         let id = self.handin_client(id);
         self.handin_moved.clear();
-        let kept: Vec<u8> = self
-            .handin_items
-            .remove(&id)
-            .map(|v| v.iter().map(|(s, _)| *s).collect())
-            .unwrap_or_default();
+        let mut kept = Vec::new();
+        for (slot, inst) in self.handin_items.remove(&id).unwrap_or_default() {
+            kept.push(slot);
+            self.give_back_contents(id, inst).await;
+        }
         let returned: Vec<u8> = given
             .iter()
             .map(|h| h.slot)
@@ -353,6 +353,23 @@ impl Server {
             .collect();
         let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
         self.pe_handin(id, npc, &given, &returned, coin, back);
+    }
+
+    /// Unlike the C++, what was in a container that an NPC used up is given back: to the inventory, else the
+    /// cursor. Augments go with their item, as in the C++.
+    pub(crate) async fn give_back_contents(&mut self, id: u16, inst: ItemInstance) {
+        if !inst.is_class_bag() {
+            return;
+        }
+        for content in inst.contents.into_values() {
+            let Some(c) = self.cl(id) else { return };
+            let slot = c.items.inv.find_empty_slot_for_trade_item(
+                &content,
+                invslot::GENERAL_BEGIN,
+                crate::inventory_profile::invbag::SLOT_BEGIN as u8,
+            );
+            self.put_item_in_inventory(id, slot, content, true).await;
+        }
     }
 
     /// A client with a hand-in in progress has a new entity id: what is kept for it moves there.
@@ -532,7 +549,10 @@ impl Server {
         for (n, d, count) in taken {
             if d >= count {
                 trade.items[n] = None;
-                insts.retain(|(s, _)| usize::from(*s) != n);
+                if let Some(at) = insts.iter().position(|(s, _)| usize::from(*s) == n) {
+                    let (_, inst) = insts.remove(at);
+                    self.give_back_contents(id, inst).await;
+                }
             } else if let Some(it) = trade.items[n].as_mut() {
                 it.charges -= d;
                 if let Some((_, inst)) = insts.iter_mut().find(|(s, _)| usize::from(*s) == n) {
@@ -836,7 +856,12 @@ fn refund_coin(pp: &mut crate::structs::emu::PlayerProfile_Struct, coin: [u32; 4
 /// inventory slot `slot` (-1: not worn): the material is the item's model number (`IDFile` after the two letters) when it
 /// has no material or goes in a hand, else its material; no tint, no hero forge model. The packet goes out even when no
 /// texture slot fits (a bag, a ring): then it is the zero struct (slot 0, material 0).
-fn pet_wear_change(npc: u16, item: &crate::item_data::ItemData, slot: i16, owned: bool) -> Vec<u8> {
+pub(crate) fn pet_wear_change(
+    npc: u16,
+    item: &crate::item_data::ItemData,
+    slot: i16,
+    owned: bool,
+) -> Vec<u8> {
     // ItemData::IsType1HWeapon: 1H slashing (0), 1H piercing (2), 1H blunt (3), martial (45)
     let one_hand = matches!(item.ItemType, 0 | 2 | 3 | 45);
     // textures: 0 head, 1 chest, 2 arms, 3 wrist, 4 hands, 5 legs, 6 feet, 7 primary, 8 secondary
@@ -932,6 +957,8 @@ mod tests {
     use eq_rof2::ops::{OP_FinishTrade, OP_TradeRequestAck};
 
     use crate::client::{Client, ClientState, ConnState};
+    use crate::inventory_profile::invslot;
+    use crate::item_data::item::ITEM_CLASS_BAG;
     use crate::item_instance::{ItemInstance, Serials};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
@@ -1107,7 +1134,8 @@ end"#,
     }
 
     /// A Deliver task activity advances on a hand-in. A quest NPC (EVENT_TRADE) still sees the item, an
-    /// NPC without one keeps it, as UpdateTasksOnDeliver does.
+    /// NPC without one keeps it, as UpdateTasksOnDeliver does; what was in a container it keeps is given back.
+    /// Before, that was destroyed.
     #[tokio::test(flavor = "current_thread")]
     async fn a_hand_in_advances_a_deliver_task_step() {
         use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
@@ -1137,9 +1165,15 @@ end"#,
             let mut req = u32::from(nid).to_le_bytes().to_vec();
             req.extend(u32::from(cid).to_le_bytes());
             s.handle_trade_request(cid, &req).await;
-            s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+            let mut bag = class_bag(1234);
+            bag.contents.insert(0, item(555));
+            s.cl(cid).unwrap().items.inv.put_item(3000, bag);
             s.handle_trade_accept_click(cid, &[]).await;
             let c = &s.entity.clients[&cid];
+            let loose = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+                .filter(|&slot| c.items.inv.get(slot).is_some_and(|i| i.id() == 555))
+                .count();
+            assert_eq!(loose, usize::from(kept), "{script}");
             let done = c.tasks.get_task(7).map_or(-1, |t| t.activity[0].done_count);
             let completed = c.tasks.completed_tasks.iter().any(|t| t.task_id == 7);
             assert!(
@@ -1325,6 +1359,7 @@ end"#,
                 lua.globals().set("die", die.unwrap()).unwrap();
             })),
             None,
+            None,
         ));
         for item_id in [1234, 1235] {
             s.cl(cid).unwrap().items.inv.put_item(3000, item(item_id));
@@ -1363,6 +1398,7 @@ end"#,
                     "reload"
                 );
             })),
+            None,
             None,
         ));
         let q = s.quests.as_ref().unwrap();
@@ -1561,6 +1597,100 @@ end"#,
         let t = texts(&mut s, cid);
         assert!(t.contains("thank you"), "{t}");
         assert!(t.contains("I have no need for this Giver"), "{t}");
+    }
+
+    /// A filled container that the hand-in uses up (taken, banked by a multiquest NPC, or the script summons a
+    /// fresh one) gives its contents back once, augments and charges with them. Before, they were destroyed with it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_used_up_container_gives_its_contents_back() {
+        let take = "e.self:CheckHandin(e.other, {}, {[1234] = 1}, {e.trade.item1})";
+        // a multiquest NPC banks the bag: the rest of the requirement is not there
+        let bank = "e.self:CheckHandin(e.other, {}, {[1234] = 1, [2] = 1}, {e.trade.item1})";
+        for (check, multi, full) in [
+            (take, false, false),
+            (take, false, true),
+            (bank, true, false),
+            ("", false, false),
+        ] {
+            let (mut s, cid, nid) = setup(&format!(
+                "function event_trade(e)\n{check}\ne.self:ReturnHandinItems(e.other)\nend"
+            ));
+            if multi {
+                s.quest_mob_set(nid, "MultiQuestEnable", [0.0; 4]);
+            }
+            let general = invslot::GENERAL_BEGIN..=invslot::GENERAL_END;
+            if full {
+                for slot in general.clone() {
+                    s.cl(cid).unwrap().items.inv.put_item(slot, item(9));
+                }
+            }
+            let mut bag = class_bag(1234);
+            let mut content = item(555);
+            content.charges = 3;
+            content.contents.insert(0, item(777));
+            bag.contents.insert(0, content);
+            hand_item(&mut s, cid, nid, bag).await;
+
+            let inv = &s.entity.clients[&cid].items.inv;
+            let mut found = vec![];
+            for slot in general.clone().chain([invslot::slotCursor]) {
+                if let Some(i) = inv.get(slot).filter(|i| i.id() != 9) {
+                    found.push((slot, i.clone()));
+                }
+            }
+            assert_eq!(found.len(), 1, "{check}");
+            let (slot, got) = &found[0];
+            assert_eq!(
+                *slot == invslot::slotCursor,
+                full || check.is_empty(),
+                "{check}"
+            );
+            // nothing consumed it: the bag itself comes back, still filled
+            let content = if check.is_empty() {
+                assert_eq!(got.id(), 1234);
+                &got.contents[&0]
+            } else {
+                got
+            };
+            assert_eq!((content.id(), content.charges), (555, 3), "{check}");
+            assert_eq!(content.contents[&0].id(), 777);
+            assert_eq!(inv.cursor.len(), usize::from(*slot == invslot::slotCursor));
+        }
+    }
+
+    /// The augments of an item that the hand-in uses up are used up with it, as in the C++. Before, they were
+    /// given back as if the item were a container.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_used_up_item_keeps_its_augments() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.self:CheckHandin(e.other, {}, {[1234] = 1}, {e.trade.item1})
+end"#,
+        );
+        let mut sword = item(1234);
+        sword.contents.insert(0, item(777));
+        hand_item(&mut s, cid, nid, sword).await;
+        let inv = &s.entity.clients[&cid].items.inv;
+        assert!(inv.cursor.is_empty());
+        assert!(
+            (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).all(|slot| inv.get(slot).is_none())
+        );
+    }
+
+    fn class_bag(id: u32) -> ItemInstance {
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.ItemClass = ITEM_CLASS_BAG;
+        d.BagSlots = 8;
+        ItemInstance::new(Arc::new(d), 0, &mut Serials::default())
+    }
+
+    async fn hand_item(s: &mut Server, cid: u16, nid: u16, inst: ItemInstance) {
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        s.cl(cid).unwrap().items.inv.put_item(3000, inst);
+        s.handle_trade_accept_click(cid, &[]).await;
     }
 
     /// NPC_HANDIN's is_quest_handin is HasQuestSub(npc, EVENT_TRADE): false for an NPC whose script has no

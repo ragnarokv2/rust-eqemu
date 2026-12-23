@@ -1960,17 +1960,7 @@ impl Server {
             // UpdateLoginTimes, and the trader and buyer rows of a first login: queued with the character's saves
             self.writer
                 .submit(cid, move |db| async move {
-                    let (_, _, first) = db.update_login_times(cid, at).await;
-                    if first {
-                        // TraderRepository::DeleteWhere(char_id) on the first login
-                        let _ = db
-                            .raw(&format!(
-                                "DELETE FROM `{}` WHERE `char_id` = '{cid}'",
-                                db.t("trader")
-                            ))
-                            .await;
-                        db.delete_buyer(cid).await;
-                    }
+                    db.update_login_times(cid, at).await
                 })
                 .await;
             self.phase("cc: login times", t);

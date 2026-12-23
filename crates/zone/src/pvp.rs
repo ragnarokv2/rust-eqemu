@@ -360,7 +360,7 @@ impl Server {
     /// The duel part of `Client::Death`: true when the player lost a duel to the opponent.
     pub(crate) fn duel_death(&mut self, victim: u16, killer: u16) -> bool {
         let dueling = |s: &Self, id: u16| s.entity.clients.get(&id).is_some_and(|c| c.dueling);
-        if killer == victim || !self.entity.clients.contains_key(&killer) {
+        if !self.entity.clients.contains_key(&killer) {
             return false;
         }
         if !(dueling(self, victim) || dueling(self, killer)) {
@@ -369,6 +369,10 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&victim) {
             c.dueling = false;
             c.duel_target = 0;
+        }
+        // its own killer wins nothing
+        if killer == victim {
+            return false;
         }
         let won = self
             .entity

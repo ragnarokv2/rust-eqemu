@@ -279,9 +279,42 @@ impl Server {
             return;
         };
         for c in self.clients_near(from, range) {
-            if !(ignore_sender && c == sender) && Some(c) != skipped {
+            if !(ignore_sender && c == sender)
+                && Some(c) != skipped
+                && self.close_filter_passes(c, sender, filter)
+            {
                 self.queue_filtered(c, op, packet, filter);
             }
+        }
+    }
+
+    /// What IsGroupMember(Mob*) can find: a client, a bot or a merc (an NPC may share a member's name)
+    fn can_be_grouped(&self, id: u16) -> bool {
+        let npc = self.entity.npcs.get(&id);
+        self.entity.clients.contains_key(&id)
+            || npc.is_some_and(|n| n.bot.is_some() || n.merc.is_some())
+    }
+
+    /// The filter modes of `QueueCloseClients` (entity.cpp): unlike `FilteredMessage*`, a group-only filter
+    /// passes only the client itself and a member of its group.
+    fn close_filter_passes(&self, to: u16, sender: u16, filter: usize) -> bool {
+        let Some(c) = self.entity.clients.get(&to).filter(|c| c.connected()) else {
+            return false;
+        };
+        match c.filters.get(filter) {
+            _ if filter == F_NONE => true,
+            Some(&SHOW_GROUP_ONLY) => {
+                to == sender
+                    || self.can_be_grouped(sender)
+                        && self
+                            .groups
+                            .get_group_by_client_name(&String::from_utf8_lossy(&c.name))
+                            .is_some_and(|g| {
+                                g.has_member(&String::from_utf8_lossy(&self.clean_name(sender)))
+                            })
+            }
+            Some(&SHOW_SELF_ONLY) => to == sender,
+            mode => mode != Some(&HIDE),
         }
     }
 
@@ -576,6 +609,52 @@ mod tests {
         let n = o.iter().filter(|(p, _)| *p == op).count();
         o.clear();
         n
+    }
+
+    /// entity.cpp:1749: a client that is not Connected() is skipped, nothing is held for it.
+    #[tokio::test]
+    async fn a_close_line_is_not_held_for_an_unconnected_client() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (a, b) = (client(&mut s, "Aaa"), client(&mut s, "Bbb"));
+        s.entity.clients.get_mut(&b).unwrap().client_state = crate::client::ClientState::Connecting;
+        s.queue_close_filtered(a, OP_Damage, &[0], true, 200.0, None, F_NONE);
+        assert!(s.entity.clients[&b].pending.is_empty());
+    }
+
+    /// IsGroupMember(Mob*) (groups.cpp:854) includes a merc; a member also passes the group-only filter.
+    #[tokio::test]
+    async fn a_group_only_filter_passes_a_merc_of_the_group() {
+        let (mut s, owner, merc, _) = crate::merc_process::tests::world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().filters[F_PC_SPELLS] = SHOW_GROUP_ONLY;
+        count(&mut s, owner, OP_Damage);
+        s.queue_close_filtered(merc, OP_Damage, &[0], true, 200.0, None, F_PC_SPELLS);
+        assert_eq!(count(&mut s, owner, OP_Damage), 1);
+    }
+
+    #[tokio::test]
+    async fn a_group_only_filter_passes_a_client_of_the_group() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (a, b) = (client(&mut s, "Aaa"), client(&mut s, "Bbb"));
+        let mut g = crate::groups::Group::new(9, "Aaa".into());
+        g.add_member("Aaa".into(), 1, false);
+        g.add_member("Bbb".into(), 2, false);
+        s.groups.groups.insert(9, g);
+        s.entity.clients.get_mut(&b).unwrap().filters[F_PC_SPELLS] = SHOW_GROUP_ONLY;
+        s.queue_close_filtered(a, OP_Damage, &[0], true, 200.0, None, F_PC_SPELLS);
+        assert_eq!(count(&mut s, b, OP_Damage), 1);
+    }
+
+    #[tokio::test]
+    async fn an_npc_interrupt_line_is_under_the_npc_spells_filter() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let a = client(&mut s, "Aaa");
+        let npc = s.add_npc(crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None));
+        for (mode, lines) in [(SHOW, 1), (HIDE, 0)] {
+            s.entity.clients.get_mut(&a).unwrap().filters[F_NPC_SPELLS] = mode;
+            count(&mut s, a, eq_rof2::ops::OP_InterruptCast);
+            s.send_npc_interrupt_line(npc);
+            assert_eq!(count(&mut s, a, eq_rof2::ops::OP_InterruptCast), lines);
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

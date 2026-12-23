@@ -1787,6 +1787,19 @@ impl Server {
                 self.tasks.send_completed_tasks_to_client(c);
             }
         }
+        // the C++ has the group and raid before EVENT_ENTER_ZONE (client_packet.cpp:590 and :1622, event at :781),
+        // so a script there (create_expedition) sees the party
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        self.client_connect_group(id).await;
+        self.phase("cc: group", t);
+        // client_packet.cpp:1643: the owner's grouped bots zone in with it
+        if self.rules.b("Bots:Enabled") {
+            self.client_load_bot_settings(id).await;
+            self.bot_load_and_spawn_zoned(id).await;
+        }
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        self.client_connect_raid(id).await;
+        self.phase("cc: raid", t);
         // EVENT_ENTER_ZONE of the player scripts
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
         // EVENT_ENTER_ZONE of the zone script
@@ -1826,17 +1839,6 @@ impl Server {
         }
         // SendMobPositions (after EVENT_ENTER_ZONE)
         self.send_mob_positions(id);
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
-        self.client_connect_group(id).await;
-        self.phase("cc: group", t);
-        // client_packet.cpp:1643: the owner's grouped bots zone in with it
-        if self.rules.b("Bots:Enabled") {
-            self.client_load_bot_settings(id).await;
-            self.bot_load_and_spawn_zoned(id).await;
-        }
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
-        self.client_connect_raid(id).await;
-        self.phase("cc: raid", t);
         self.send_instance_expiry_notice(id).await;
         self.dz_client_connect(id).await;
         self.send_pet_buff_window_to(id);
@@ -3448,6 +3450,61 @@ mod exp_bar_tests {
                 .persistent;
             assert_eq!(kept, persistent, "persistent {persistent} block {block}");
         }
+    }
+
+    /// client_packet.cpp loads the group (:1584) and the raid (:574) before EVENT_ENTER_ZONE (:781): a script
+    /// of that event sees them, and a request it makes counts them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn event_enter_zone_sees_the_group() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_enterzone_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("quests/qeynos2")).unwrap();
+        std::fs::write(
+            dir.join("quests/qeynos2/player.lua"),
+            "function event_enter_zone(e) e.self:Message(1, 'grouped ' .. tostring(e.self:IsGrouped())) end",
+        )
+        .unwrap();
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ReceivedZoneEntry;
+        c.name = b"Aa".to_vec();
+        c.character_id = 7;
+        let id = s.entity.add_client(c);
+        let row = |name: &str, character_id| eq_db_repos::tables::group_id::GroupId {
+            group_id: 3,
+            name: name.into(),
+            character_id,
+            ..Default::default()
+        };
+        s.zone_in_connect.insert(
+            id,
+            crate::zone_entry::ConnectReads {
+                group: Some(Some(crate::zone_entry::GroupReads {
+                    gid: 3,
+                    rows: vec![row("Aa", 7), row("Bb", 8)],
+                    leader: None,
+                })),
+                raid_id: Some(None),
+                ..crate::zone_entry::ConnectReads::shared_task_for_test(0, vec![], vec![])
+            },
+        );
+        s.complete_connect(id).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        let out = &s.entity.clients[&id].outbox;
+        let said = |text: &[u8]| {
+            out.iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text))
+        };
+        assert!(
+            said(b"grouped true"),
+            "grouped false: {}",
+            said(b"grouped false")
+        );
     }
 
     /// Mob::IsNimbusEffectActive: a client that zones in with a buff whose spell has a nimbus shows it and

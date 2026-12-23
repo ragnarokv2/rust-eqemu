@@ -201,14 +201,9 @@ impl Server {
         self.entity.queue_clients(None, false, op, &b);
     }
 
-    /// `Mob::Stun(duration)`: a shorter stun does not replace a longer one.
+    /// `Stun(duration)` of a skill or a script: no immunity to check
     pub(crate) fn stun_mob(&mut self, id: u16, duration: i32) {
-        let longer = self
-            .mob_ref(id)
-            .is_some_and(|m| m.combat.stun.remaining() > duration as u32);
-        if !longer {
-            self.spell_stun(id, i64::from(duration), i32::MAX, false);
-        }
+        self.spell_stun(id, i64::from(duration), i32::MAX, false);
     }
 }
 

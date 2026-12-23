@@ -86,6 +86,9 @@ pub(crate) struct DeathSave {
 /// A queued new corpse: its row, its items and what the death took.
 type NewCorpse = (CharacterCorpses, Vec<CharacterCorpseItems>, DeathSave);
 
+/// How long zone stop waits, in all, for queued corpses: inside the exit's own limit.
+const QUEUED_CORPSE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The row the queued job made (0: none), and the job's payload, which it holds until it is over.
 pub(crate) type QueuedCorpse = (
     std::sync::Arc<std::sync::atomic::AtomicU32>,
@@ -1001,6 +1004,25 @@ impl Server {
     /// A last try for the corpses whose save was refused: they go with the zone. A depopped one with no
     /// row stays gone, as in the corpse pass: saved, a buried corpse would be there twice.
     pub(crate) async fn save_unsaved_corpses(&mut self) {
+        // a queued job that then writes nothing would go with the zone, and the coin with it: the purse
+        // saved behind it is empty
+        // shortcut: a job still queued after this and refused later loses the coin; put the last try in the
+        // queue if queues get that slow
+        let until = tokio::time::Instant::now() + QUEUED_CORPSE_WAIT;
+        let queued: Vec<(u16, u32)> = self
+            .entity
+            .corpses
+            .iter()
+            .filter_map(|(&id, c)| {
+                let p = c.player.as_ref()?;
+                p.queued.as_ref().map(|_| (id, p.character_id))
+            })
+            .collect();
+        for (id, owner) in queued {
+            let wait = self.writer.hold_at(owner, "corpse at zone stop");
+            let _ = tokio::time::timeout_at(until, wait).await;
+            self.settle_new_corpse(id).await;
+        }
         let unsaved: Vec<u16> = self
             .entity
             .corpses

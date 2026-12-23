@@ -1227,6 +1227,83 @@ async fn a_death_that_could_not_be_saved_loses_and_doubles_nothing() {
     }
 }
 
+/// A death save still in the queue when the zone stops, and refused after that: the purse queued behind
+/// it is empty, so the coin must be made good before the zone goes.
+#[tokio::test]
+async fn a_death_still_queued_when_the_zone_stops_loses_no_coin() {
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_currency", ""),
+        ("inventory", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        s.rules.set("Character:DeathItemLossLevel", "1");
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        let (inv, money) = (db.t("inventory"), db.t("character_currency"));
+        sql(
+            &db,
+            format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)"),
+        )
+        .await;
+        sql(
+            &db,
+            format!("INSERT INTO {inv} (character_id, slot_id, item_id) VALUES (9, 23, 1001)"),
+        )
+        .await;
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let item = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        let cl = s.cl(c).unwrap();
+        cl.character_id = 9;
+        cl.client_data_loaded = true;
+        cl.currency_loaded = true;
+        cl.items.loaded = true;
+        cl.pp.platinum = 7;
+        cl.items.inv.put_item(23, item);
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN charname TO gone"),
+        )
+        .await;
+        // the death's write waits behind a save that is slower than the zone loop waits
+        s.writer
+            .submit(9, |_| tokio::time::sleep(std::time::Duration::from_secs(3)))
+            .await;
+
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 100,
+            ..Default::default()
+        };
+        s.client_melee_death(c, npc, &hit, None, None).await;
+        s.zone_shutdown(true).await;
+        s.writer.flush_all().await.ok();
+
+        let coin = number(&db, format!("SELECT platinum FROM {money} WHERE id = 9")).await
+            + number(
+                &db,
+                format!("SELECT COALESCE(SUM(platinum), 0) FROM {corpses}"),
+            )
+            .await;
+        assert_eq!(coin, 7);
+        let stored = number(
+            &db,
+            format!("SELECT COUNT(*) FROM {inv} WHERE character_id = 9"),
+        )
+        .await
+            + number(&db, format!("SELECT COUNT(*) FROM {items}")).await;
+        assert_eq!(stored, 1);
+    })
+    .await;
+}
+
 /// A corpse whose row could not be updated, or could not be moved to the graveyard, stays where its
 /// row says it is, with what it holds still to be written.
 #[tokio::test]

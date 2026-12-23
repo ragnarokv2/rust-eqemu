@@ -4057,7 +4057,8 @@ impl Server {
         // "killer damage spell skill": no corpse yet; a swing's spell is SPELL_UNKNOWN
         let spell = spell.unwrap_or(0xFFFF);
         let data = format!("{k} {} {spell} {}", hit.damage_done, hit.skill);
-        let init = self.killer_ref(killer);
+        // `killer_mob->GetOwnerOrSelf()` (attack.cpp:2480): a pet's kill is its owner's, the data names the pet
+        let init = self.killer_ref(killer.map(|k| self.owner_or_self(k)));
         self.quest_event_npc(Event::Death, npc, init, &data, 0, &[])
     }
 
@@ -4109,11 +4110,13 @@ impl Server {
     }
 
     /// EVENT_DEATH_COMPLETE of NPC::Death: `n` is the NPC, already out of the NPC list;
-    /// `corpse` the corpse entity id when one was made.
+    /// `corpse` the corpse entity id when one was made. `slayer` is the `owner_or_self` NPC::Death took of the killer
+    /// before anything died (attack.cpp:2480): the initiator here and of EVENT_DEATH_ZONE, while the data names the killer.
     pub fn quest_npc_death_complete(
         &mut self,
         n: &Npc,
         killer: Option<u16>,
+        slayer: Option<u16>,
         hit: &eq_formulas::combat::DamageHitInfo,
         corpse: Option<u16>,
         spell: Option<u16>,
@@ -4144,7 +4147,7 @@ impl Server {
             corpse.map_or(null, |c| EntRef::corpse(c as u32)),
             EntRef::npc(n.id as u32),
         ];
-        let init = self.killer_ref(killer);
+        let init = self.killer_ref(slayer);
         self.quest_event_npc_with(
             Event::DeathComplete,
             n.id,

@@ -954,6 +954,9 @@ impl Server {
             return;
         }
         let level = self.entity.npcs[&target].level;
+        // `owner_or_self`, taken once: `GetOwnerOrSelf()`, the pet itself for a swarm pet, which has no owner id
+        // (attack.cpp:2480)
+        let slayer = self.owner_or_self(source);
         // NPC::Death starts with EVENT_DEATH (attack.cpp:2492-2504): a script returning non-zero keeps the NPC alive (a negative hit point
         // count is raised to 0, `if (GetHP() < 0) SetHP(0)`), and the rest of the death (the kill spells too) does not run
         if self.quest_npc_death(target, Some(source), hit, spell) != 0 {
@@ -989,8 +992,6 @@ impl Server {
         // (EVENT_TARGET_CHANGE), before the slay events
         self.clients_lose_target(target);
         // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
-        // (`owner_or_self` is `GetOwnerOrSelf()`: the pet itself for a swarm pet, which has no owner id; attack.cpp:2480)
-        let slayer = self.owner_or_self(source);
         // `owner_or_self->IsNPC()`: a bot is none (attack.cpp:2480)
         let slayer_npc = |s: &Self| s.entity.npcs.get(&slayer).is_some_and(|n| n.bot.is_none());
         if slayer_npc(self) && slayer != target {
@@ -1271,7 +1272,7 @@ impl Server {
             }
             // attack.cpp:2924-2935: a kill adventure counts the corpse's NPC, not every death
             self.adventure_npc_killed(n.npc_type.npc_id).await;
-            self.quest_npc_death_complete(&n, Some(source), hit, Some(target), spell);
+            self.quest_npc_death_complete(&n, Some(source), Some(slayer), hit, Some(target), spell);
             self.quest_flush().await;
             return;
         }
@@ -1287,7 +1288,7 @@ impl Server {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner, false);
         }
-        self.quest_npc_death_complete(&n, Some(source), hit, None, spell);
+        self.quest_npc_death_complete(&n, Some(source), Some(slayer), hit, None, spell);
         self.quest_flush().await;
     }
 

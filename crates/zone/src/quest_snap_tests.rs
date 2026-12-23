@@ -248,7 +248,7 @@ end"#,
         },
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
+    s.quest_npc_death_complete(&dying, Some(cid), Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(
@@ -257,6 +257,42 @@ end"#,
         ),
         "{text}"
     );
+}
+
+/// A pet's kill: `e.other` of the death events is `killer_mob->GetOwnerOrSelf()`, the owner (attack.cpp:2480), and
+/// `e.killer_id` stays the pet's. It is taken before anything dies: a pet its script kills (`Kill()`, the killer is the
+/// pet itself, gone by EVENT_DEATH_COMPLETE) has its owner there too.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pets_kill_is_its_owners_in_the_death_events() {
+    for own in [false, true] {
+        let (mut s, cid, nid) = populated_with(
+            r#"local function who(e) return tostring(e.other:IsClient()) .. " by " .. e.killer_id end
+local early
+function event_death(e) early = who(e) end
+function event_death_complete(e)
+  for c in eq.get_entity_list():GetClientList().entries do c:Message(15, "death " .. early .. ", complete " .. who(e)) end
+end"#,
+            3,
+            1,
+        );
+        let other = *s.entity.npcs.keys().find(|&&id| id != nid).unwrap();
+        let pet = if own { nid } else { other };
+        s.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
+            cid,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let hit = eq_formulas::combat::DamageHitInfo::default();
+        s.npc_death(nid, pet, &hit, None, None).await;
+        s.quest_flush().await;
+        let text = said(&mut s, cid);
+        assert!(
+            text.contains(&format!("death true by {pet}, complete true by {pet}")),
+            "own {own}: {text}"
+        );
+    }
 }
 
 /// Say, Emote and Shout of a dying NPC's `event_death_complete` carry its name and text: the C++ sends them while the mob
@@ -271,7 +307,7 @@ async fn a_dying_npc_speaks_with_its_name() {
     );
     let dying = s.entity.npcs.remove(&nid).unwrap();
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, None, None);
+    s.quest_npc_death_complete(&dying, Some(cid), Some(cid), &hit, None, None);
     s.quest_flush().await;
     let lines: Vec<(u32, String)> = s.entity.clients[&cid]
         .outbox
@@ -320,7 +356,7 @@ end"#,
         },
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
+    s.quest_npc_death_complete(&dying, Some(cid), Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("own false other true count 1"), "{text}");
@@ -343,7 +379,7 @@ end"#,
     );
     let dying = s.entity.npcs.remove(&nid).unwrap();
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, None, None);
+    s.quest_npc_death_complete(&dying, Some(cid), Some(cid), &hit, None, None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("own true count 2 engaged false"), "{text}");
@@ -389,7 +425,7 @@ end"#;
             );
         }
         s.quest_npc_killed_merit(&dying, cid, corpse);
-        s.quest_npc_death_complete(&dying, Some(cid), &hit, cor, None);
+        s.quest_npc_death_complete(&dying, Some(cid), Some(cid), &hit, cor, None);
         s.quest_flush().await;
         let text = said(&mut s, cid);
         for tag in ["MERIT", "COMPLETE", "ZONE"] {
@@ -1751,7 +1787,7 @@ end"#,
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
     crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.set(0));
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
+    s.quest_npc_death_complete(&dying, Some(cid), Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(

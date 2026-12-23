@@ -1221,3 +1221,44 @@ async fn a_zone_that_takes_the_shared_content_gets_the_evolving_items() {
     })
     .await;
 }
+
+/// A door an init script makes (`eq.create_door` reads the table's doors itself) is there after the boot, and the
+/// table's doors, objects and ground spawns are there once.
+#[tokio::test]
+async fn a_door_made_in_script_init_leaves_one_of_each_door_and_object() {
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.extend([
+        ("doors", "zone = 'qeynos2' AND version = 0"),
+        ("items", "id = 1001"),
+        ("ground_spawns", "zoneid = 2"),
+        ("object", "zoneid = 2"),
+        ("object_contents", "zoneid = 2"),
+    ]);
+    with_scratch(&tables, |db| async move {
+        let dir = crate::quest_events_raised::write_files(&[(
+            "quests/qeynos2/script_init.lua",
+            "eq.create_door('ZZDOOR', 0, 0, 0, 0) eq.create_ground_object(1001, 0, 0, 0, 0)",
+        )]);
+        let mut stock = (0, 0);
+        for scripted in [false, true] {
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            if scripted {
+                s.cfg.dir = dir.clone();
+                s.cfg.quest_dir = "quests".into();
+            }
+            assert!(s.startup().await);
+            assert!(s.zone_bootup(s.store.zone_id("qeynos2"), 0, false).await);
+            let (doors, objects) = (s.entity.doors.len(), s.entity.objects.len());
+            if scripted {
+                assert_eq!((doors, objects), (stock.0 + 1, stock.1 + 1));
+                let mine = s.entity.doors.values().filter(|d| d.row.name == "ZZDOOR");
+                assert_eq!(mine.count(), 1);
+            } else {
+                assert!(doors > 0 && objects > 0, "qeynos2 has doors and objects");
+                stock = (doors, objects);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    })
+    .await;
+}

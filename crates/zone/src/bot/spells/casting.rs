@@ -582,7 +582,13 @@ impl Server {
             && duration != 0
             && other.as_ref().is_some_and(|m| {
                 self.entity.mob_ref(tar).is_some_and(|x| {
-                    x.buffs.slots.iter().flatten().count() >= crate::buffs::current_buff_slots(m)
+                    // GetCurrentBuffSlots: NPC's (bots, mercs and pets too) is the rule, only a client's is computed
+                    let full = if m.is_npc || m.is_bot {
+                        crate::buffs::NpcSlots::of(&self.rules).buff
+                    } else {
+                        crate::buffs::current_buff_slots(m)
+                    };
+                    x.buffs.slots.iter().flatten().count() >= full
                 })
             })
         {
@@ -817,5 +823,30 @@ pub(crate) mod tests {
         s.entity.npcs.get_mut(&bot).unwrap().mob.buffs.slots.clear();
         let sp = spell(8001, 0, 1, 10, false);
         assert!(s.can_buff_stack(bot, &sp, 10, true));
+    }
+
+    /// bot.cpp:9847: a bot target is full at `NPC::GetCurrentBuffSlots` (`Spells:MaxBuffSlotsNPC`, 60), not at the
+    /// client formula. Before, a bot with 15 buffs got no more beneficial spells from bots.
+    #[tokio::test]
+    async fn a_bot_target_has_the_npc_buff_slots() {
+        let (mut s, bot, _, _) = world().await;
+        s.zone.as_mut().unwrap().can_combat = true;
+        crate::timer::set_for_test(11_000);
+        s.entity.mob_mut(bot).unwrap().mana = 100;
+        let mut sp = spell(933, 0, 10, 10, false);
+        sp.range = 1000.0;
+        sp.formula.target_type = 6;
+        sp.formula.good_effect = 1;
+        s.spells.insert_for_test(sp);
+        let other = crate::buffs::Buff {
+            row: Default::default(),
+            caster: bot,
+        };
+        let slots = &mut s.entity.npcs.get_mut(&bot).unwrap().mob.buffs.slots;
+        *slots = vec![Some(other.clone()); 20];
+        assert!(s.bot_cast_checks(bot, 933, Some(bot), u16::MAX, false, true));
+        let slots = &mut s.entity.npcs.get_mut(&bot).unwrap().mob.buffs.slots;
+        *slots = vec![Some(other); 60];
+        assert!(!s.bot_cast_checks(bot, 933, Some(bot), u16::MAX, false, true));
     }
 }

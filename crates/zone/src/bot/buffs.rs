@@ -9,7 +9,8 @@ use crate::spell_cures::{
 };
 use crate::spell_data::Spells;
 
-/// `BUFF_COUNT` (common/eq_packet_structs.h:33)
+/// `BUFF_COUNT` (common/eq_packet_structs.h:33). A bot has `Spells:MaxBuffSlotsNPC` (60) buff slots, so as in C++ the
+/// buffs past the first 42 slots are not saved.
 pub const BUFF_COUNT: usize = 42;
 
 /// The rows `SaveBuffs` writes for the bot's buff slots (the first `BUFF_COUNT`, valid spells only). A row

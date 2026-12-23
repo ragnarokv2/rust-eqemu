@@ -752,6 +752,21 @@ async fn lockouts_reach_non_members_inside_the_instance() {
         relay(&mut outside, RemoveLockout(String::new())).await;
         assert_eq!(rows("Keep").await, [(a.0, 600), (INSIDE, 600)]);
 
+        // AddLockoutTime scales the added seconds for the expedition's own row too
+        outside
+            .rules
+            .set("Expedition:LockoutDurationMultiplier", "2.0");
+        relay(&mut outside, add("Twice")).await;
+        relay(&mut outside, longer("Twice")).await;
+        let l = outside.dzs[&id]
+            .lockouts
+            .iter()
+            .find(|l| l.event == "Twice");
+        assert_eq!(l.map(|l| l.duration), Some(3200));
+        outside
+            .rules
+            .set("Expedition:LockoutDurationMultiplier", "1.0");
+
         // every member is removed before the instance hears of the lockout: they are still the ones it knows
         // (C++ asks its cached m_members), and none gets the duration a second time
         outside.dz_apply_op(id, longer("Last")).await;

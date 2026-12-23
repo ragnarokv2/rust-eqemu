@@ -192,6 +192,8 @@ pub struct PetState {
     pub owner_npc: bool,
     /// the owner is a bot (`pet_owner_bot`); `owner_npc` is also true then: both mean "no client owns it"
     pub owner_bot: bool,
+    /// saved equipment (slot, item id) whose item could not be read: not worn, but written back by every save
+    pub unread_items: Vec<(u8, u32)>,
 }
 
 /// The owner's bonuses a pet fights with: `PetMeleeMitigation`, `PetAvoidance` and `PetCriticalHit` (plus
@@ -239,6 +241,7 @@ impl PetState {
             owner_bonus: PetOwnerBonus::default(),
             owner_npc: false,
             owner_bot: false,
+            unread_items: Vec::new(),
         }
     }
 
@@ -1341,6 +1344,7 @@ impl Server {
         // the base items: always loaded
         if let Some(items) = self.base_pet_items(record.equipmentset).await {
             let entry = pet_loot_entry();
+            self.load_items(items.to_vec()).await;
             for id in items.into_iter().filter(|&i| i != 0) {
                 if let Some(item) = self.items.source.get_item(id) {
                     crate::loot::add_loot_drop(&mut npc, &item, &entry);
@@ -2267,12 +2271,21 @@ impl Server {
                 })
             })
             .collect();
-        let items = n
+        let mut items: Vec<(u8, u32)> = n
             .equipment
             .iter()
             .enumerate()
             .filter_map(|(i, e)| e.as_ref().map(|it| (i as u8, it.ID)))
             .collect();
+        // the unread ones keep their slot, or the first free one if the pet has since worn something there
+        for &(slot, item) in &p.unread_items {
+            let free = std::iter::once(slot)
+                .chain(0..EQUIPMENT_COUNT as u8)
+                .find(|s| items.iter().all(|(used, _)| used != s));
+            if let Some(slot) = free {
+                items.push((slot, item));
+            }
+        }
         Some(SavedPet {
             name: eq_db_repos::latin1_decode(&n.name),
             power: p.power,
@@ -2298,6 +2311,13 @@ impl Server {
         }
         let keep_suspended_rows = c.suspended_pet_unread && c.suspended_pet.is_none();
         let saved = [self.pet_to_save(owner), c.suspended_pet.clone()];
+        let keep_current_rows = c.pet_unread && saved[0].is_none();
+        if saved[0].is_some()
+            && let Some(c) = self.entity.clients.get_mut(&owner)
+        {
+            // this pet's rows replace the ones that could not be read
+            c.pet_unread = false;
+        }
         let saved = std::sync::Arc::new(saved);
         self.writer
             .submit(cid, move |db| {
@@ -2310,7 +2330,7 @@ impl Server {
                         opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
                         let mut tx = conn.start_transaction(opts).await?;
                         for (which, saved) in [(0i32, current), (1, suspended)] {
-                            if which == 1 && keep_suspended_rows {
+                            if [keep_current_rows, keep_suspended_rows][which as usize] {
                                 continue;
                             }
                             let filter = format!("`char_id` = {cid} AND `pet` = {which}");
@@ -2389,16 +2409,12 @@ impl Server {
     }
 
     /// ZoneDatabase::LoadPetInfo for the current pet.
-    pub(crate) async fn load_pet_info(&self, cid: u32) -> Option<SavedPet> {
-        load_pet_info_of(&self.db, cid).await
-    }
-
     /// Handle_Connect_OP_ZoneEntry's "Load Pet": MakePoweredPet from the saved row, then
     /// SetPetState (buffs, items), SetHP, and the taunting flag.
     pub(crate) async fn restore_pet(
         &mut self,
         owner: u16,
-        pre: Option<Option<SavedPet>>,
+        pre: Option<Result<Option<SavedPet>, ()>>,
         suspended: Option<Result<Option<SavedPet>, ()>>,
         ingame: bool,
     ) {
@@ -2411,9 +2427,13 @@ impl Server {
         };
         let loaded = match pre {
             Some(p) => p,
-            None => self.load_pet_info(cid).await,
+            None => load_pet_row(&self.db, cid, 0).await,
         };
-        let Some(p) = loaded else {
+        // as for the minion: rows that could not be read are not "no pet"
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.pet_unread = loaded.is_err();
+        }
+        let Ok(Some(p)) = loaded else {
             return;
         };
         if p.spell_id <= 1
@@ -2439,7 +2459,7 @@ impl Server {
         else {
             return;
         };
-        self.set_pet_state(pet, &p);
+        self.set_pet_state(pet, &p).await;
         self.recalculate_buffs(pet);
         if let Some(n) = self.entity.npcs.get_mut(&pet) {
             n.current_hp = p.hp.clamp(0, n.max_hp.max(0));
@@ -2532,7 +2552,7 @@ impl Server {
                 return;
             };
             if value >= 1 {
-                self.set_pet_state(pet, &p);
+                self.set_pet_state(pet, &p).await;
                 self.send_pet_buffs(pet);
             }
             self.recalculate_buffs(pet);
@@ -2607,7 +2627,10 @@ impl Server {
 
     /// NPC::SetPetState: the saved buffs (no duplicates, valid spells, charm / rune / illusion /
     /// negate dropped) and the saved equipment (no-drop items only when the rule allows).
-    pub(crate) fn set_pet_state(&mut self, pet: u16, p: &SavedPet) {
+    pub(crate) async fn set_pet_state(&mut self, pet: u16, p: &SavedPet) {
+        // a database-backed item source only knows the ids it was asked to load
+        self.load_items(p.items.iter().map(|&(_, id)| id).collect())
+            .await;
         // `RuleB(Pets, CanTakeNoDrop) && _CLIENTPET(this)`: the pet of a bot or an NPC takes no no-drop item
         let can_take_no_drop = self.rules.b("Pets:CanTakeNoDrop")
             && self
@@ -2655,11 +2678,19 @@ impl Server {
             ));
         }
         let mut worn = vec![];
-        for &(_, item) in &p.items {
-            if let Some(it) = self.items.source.get_item(item)
-                && (it.NoDrop != 0 || can_take_no_drop)
-            {
-                worn.push(it);
+        let mut unread = vec![];
+        for &(slot, item) in &p.items {
+            match self.items.source.get_item(item) {
+                Some(it) if it.NoDrop != 0 || can_take_no_drop => worn.push(it),
+                Some(_) => {}
+                None if item != 0 => {
+                    crate::log!(
+                        Error,
+                        "Pet item [{item}] could not be read: kept in the pet's rows"
+                    );
+                    unread.push((slot, item));
+                }
+                None => {}
             }
         }
         let Some(n) = self.entity.npcs.get_mut(&pet) else {
@@ -2671,6 +2702,9 @@ impl Server {
                 n.buffs.slots.resize_with(slot + 1, || None);
             }
             n.buffs.slots[slot] = Some(b);
+        }
+        if let Some(st) = n.pet.as_mut() {
+            st.unread_items = unread;
         }
         let entry = pet_loot_entry();
         for it in worn {
@@ -2701,11 +2735,6 @@ fn chat_red() -> u32 {
 
 fn chat_shout() -> u32 {
     crate::worldserver::chat::SHOUT
-}
-
-/// ZoneDatabase::LoadPetInfo for the current pet.
-pub(crate) async fn load_pet_info_of(db: &crate::db::Db, cid: u32) -> Option<SavedPet> {
-    load_pet_row(db, cid, 0).await.unwrap_or(None)
 }
 
 /// ZoneDatabase::LoadPetInfo: the `pet` rows `which` (0 current, 1 suspended minion). `Err`: a query
@@ -3107,10 +3136,64 @@ mod tests {
                 buffs: vec![(0, 5, 1, 6, 0, 0), (3, 6, 1, 6, 0, 0)],
                 ..Default::default()
             };
-            s.set_pet_state(pet, &saved);
+            s.set_pet_state(pet, &saved).await;
             let slots = &s.entity.npcs[&pet].buffs.slots;
             assert_eq!(slots.iter().flatten().count(), kept, "rule {rule}");
         }
+    }
+
+    /// A database-backed item source has no item before it is asked to load it (a zone that has not seen the pet's
+    /// equipment): the restored pet wears it, the next save keeps the rows, and an item that cannot be read stays in them.
+    #[tokio::test]
+    async fn a_restored_pet_keeps_items_the_zone_had_not_loaded() {
+        let tables = [
+            ("character_pet_info", ""),
+            ("character_pet_buffs", ""),
+            ("character_pet_inventory", ""),
+            ("items", "id IN (1001, 5001)"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, owner, _other, pet) = fixture_on(db.clone());
+            s.items.source = Box::new(crate::item_data::DbItems::default());
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.character_id = 1;
+            c.data_loaded = true;
+            // two items the database has and one it does not (999999)
+            db.raw(&format!(
+                "INSERT INTO {} (char_id, pet, petname, spell_id) VALUES (1, 0, 'Pet', 5)",
+                db.t("character_pet_info")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (char_id, pet, slot, item_id) VALUES (1, 0, 13, 5001), (1, 0, 17, 1001), (1, 0, 20, 999999)",
+                db.t("character_pet_inventory")
+            ))
+            .await;
+            let rows = || async {
+                let p = load_pet_row(&db, 1, 0).await.unwrap().unwrap();
+                let mut ids: Vec<u32> = p.items.iter().map(|&(_, i)| i).collect();
+                ids.sort_unstable();
+                ids
+            };
+            assert_eq!(rows().await, [1001, 5001, 999999]);
+            let saved = load_pet_row(&db, 1, 0).await.unwrap().unwrap();
+            s.set_pet_state(pet, &saved).await;
+            assert_eq!(s.entity.npcs[&pet].equipment.iter().flatten().count(), 2);
+            s.entity.clients.get_mut(&owner).unwrap().pet_unread = true;
+            s.save_pet_info(owner).await;
+            assert!(!s.entity.clients[&owner].pet_unread, "replaced by this pet's rows");
+            assert_eq!(rows().await, [1001, 5001, 999999]);
+
+            // rows that could not be read at zone entry are not deleted by a save without a pet
+            s.entity.npcs.remove(&pet);
+            s.entity.clients.get_mut(&owner).unwrap().pet_unread = true;
+            s.save_pet_info(owner).await;
+            assert_eq!(rows().await, [1001, 5001, 999999]);
+            s.entity.clients.get_mut(&owner).unwrap().pet_unread = false;
+            s.save_pet_info(owner).await;
+            assert!(load_pet_row(&db, 1, 0).await.unwrap().is_none());
+        })
+        .await;
     }
 
     /// PET_SITDOWN: a sitting pet stops the spell it was casting (`InterruptSpell`). Before, it went on
@@ -3671,9 +3754,13 @@ mod tests {
     }
 
     fn fixture() -> (Server, u16, u16, u16) {
+        fixture_on(crate::itest::dead_db())
+    }
+
+    fn fixture_on(db: crate::db::Db) -> (Server, u16, u16, u16) {
         use crate::client::Client;
-        use crate::itest::{dead_db, server};
-        let (mut s, _) = server(0, dead_db(), vec![]);
+        use crate::itest::server;
+        let (mut s, _) = server(0, db, vec![]);
         let owner = s
             .entity
             .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
@@ -3704,7 +3791,7 @@ mod tests {
         let fails = crate::db::query_fails();
         assert!(load_pet_row(&s.db, 9, 1).await.is_err());
         assert!(crate::db::query_fails() > fails, "the failure is counted");
-        assert!(load_pet_info_of(&s.db, 9).await.is_none());
+        assert!(load_pet_row(&s.db, 9, 0).await.is_err());
         s.load_suspended_minion(owner, None).await;
         let c = s.cl(owner).unwrap();
         assert!(c.suspended_pet_unread && c.suspended_pet.is_none());

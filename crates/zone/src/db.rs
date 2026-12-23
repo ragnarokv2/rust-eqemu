@@ -38,6 +38,8 @@ pub struct Fails {
     pub away: u32,
     /// writes the job left out on purpose: not a failure, but not written either
     pub dropped: u32,
+    /// the pool is closed: nothing is to wait for
+    pub closed: bool,
 }
 
 tokio::task_local! {
@@ -95,9 +97,15 @@ pub enum Kind {
     Away,
     /// it may work at the next try (a deadlock, a dropped connection: `Db::unreachable` says more)
     Again,
+    /// the pool was closed on purpose: unlike a database that is away, it never comes back
+    Closed,
 }
 
 pub fn kind(e: &mysql_async::Error) -> Kind {
+    use mysql_async::{DriverError::PoolDisconnected, Error::Driver};
+    if matches!(e, Driver(PoolDisconnected)) {
+        return Kind::Closed;
+    }
     let mysql_async::Error::Server(s) = e else {
         return Kind::Again;
     };
@@ -141,6 +149,7 @@ fn note(kind: Kind) {
         f.all += 1;
         f.refused += u32::from(kind == Kind::Refused);
         f.away += u32::from(kind == Kind::Away);
+        f.closed |= kind == Kind::Closed;
         c.set(f);
     });
     let _ = ENTRY_FAILS.try_with(|c| c.set(c.get() + 1));
@@ -566,6 +575,15 @@ mod unreachable_tests {
 #[cfg(test)]
 mod pool_tests {
     use super::*;
+
+    /// No server is needed: a closed pool never asks one.
+    #[tokio::test]
+    async fn a_closed_pool_is_told_apart_from_an_outage() {
+        let pool = mysql_async::Pool::new(mysql_async::Opts::default());
+        pool.clone().disconnect().await.unwrap();
+        let e = pool.get_conn().await.err().unwrap();
+        assert_eq!(kind(&e), Kind::Closed);
+    }
 
     #[test]
     fn the_pool_keeps_idle_connections_and_takes_its_size_from_the_config() {

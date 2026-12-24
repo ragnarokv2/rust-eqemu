@@ -5,8 +5,7 @@
 //!
 //! The values live in `character_alt_currency` (`Client::alt_currency`, read when the client zones in and
 //! written on every change); the currencies in `alternate_currency` are read when needed.
-//! Not ported: the merchant buy and sell player event logs, the trader
-//! and buyer mode ending of a reclaim. The `EVENT_ALT_CURRENCY_*` quest events are raised below.
+//! Not ported: the merchant buy and sell player event logs. The `EVENT_ALT_CURRENCY_*` quest events are raised below.
 
 use crate::transfer_check::Transfer;
 use eq_db_repos::tables::{
@@ -554,6 +553,17 @@ impl Server {
         if item_id == 0 || !self.alt_currency_ready(id, currency).await {
             return;
         }
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.bazaar.trader)
+        {
+            self.trader_end_trader(id).await;
+        }
+        if self.entity.clients.get(&id).is_some_and(|c| c.buyer.active) {
+            self.toggle_buyer_mode(id, false).await;
+        }
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
@@ -887,6 +897,21 @@ mod tests {
             };
         }
         n
+    }
+
+    /// `Handle_OP_AltCurrencyReclaim` ends trader and buyer mode before it moves anything. Before, both stayed
+    /// on while the items left or arrived.
+    #[tokio::test]
+    async fn a_reclaim_ends_trader_and_buyer_mode() {
+        let (mut s, id, _npc) = world();
+        let c = s.cl(id).unwrap();
+        c.bazaar.trader = true;
+        c.buyer.active = true;
+        c.alt_currency.insert(CURRENCY, 1);
+        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 1, 0]))
+            .await;
+        let c = &s.entity.clients[&id];
+        assert!(!c.bazaar.trader && !c.buyer.active);
     }
 
     /// A reclaim gives at most what one stack can hold as saved charges (32767 is stored for "unlimited"): the

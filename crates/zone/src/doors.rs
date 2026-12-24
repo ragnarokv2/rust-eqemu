@@ -1232,6 +1232,9 @@ impl Server {
         if self.move_within_zone(id, zone_id, instance_id, to, mode) {
             return;
         }
+        // ZonePC: -1 is the public copy, which the shard pick leaves alone
+        let public = instance_id == u32::MAX;
+        let instance_id = if public { 0 } else { instance_id };
         // ZonePC: the safe-coords modes ask for the target zone's safe point, and the request carries it (a request for
         // the client's own zone is a move inside it)
         let mut to = to;
@@ -1250,6 +1253,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
+        c.shard_skip = public;
         c.zone_mode = mode;
         c.zone_summon_location = to;
         c.zonesummon_id = zone_id as u16;

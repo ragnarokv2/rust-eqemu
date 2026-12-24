@@ -243,13 +243,8 @@ impl Server {
             .clients
             .get(&id)
             .map_or([0.0; 4], |c| c.position);
-        // a -1 is the public copy (ProcessMovePC turns it into 0 after the shard choice)
-        self.move_pc(id, zone_id, instance_id.max(0) as u32, pos);
-        if instance_id == -1
-            && let Some(c) = self.cl(id)
-        {
-            c.shard_skip = true;
-        }
+        // -1 wraps to u32::MAX, the public copy (move_pc_mode)
+        self.move_pc(id, zone_id, instance_id as u32, pos);
     }
 
     /// `Client::ProcessMovePC`'s zone sharding: the instance id a client entering `zone_id` (instance 0) gets.

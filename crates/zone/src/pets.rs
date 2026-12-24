@@ -2891,6 +2891,20 @@ mod tests {
         s.move_pc_mode(id, 2, 0, [50.0, 60.0, 5.0, 0.0], ZoneSolicited);
         assert_eq!(at(&s), [25.0, 20.0, 5.0, 0.01]);
         assert_eq!(s.entity.clients[&id].position[..2], [50.0, 60.0]);
+
+        // -1 (`#zoneshard <zone> -1`) is the public copy and not yet "here": a request goes out with instance 0
+        // (zoning.cpp:694 compares before :841 turns it into 0) and the shard pick leaves it alone
+        s.cl(id).unwrap().outbox.clear();
+        s.move_pc_mode(id, 2, u32::MAX, [90.0, 90.0, 5.0, 0.0], ZoneSolicited);
+        let c = &s.entity.clients[&id];
+        let request = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_RequestClientZoneChange)
+            .expect("a zone change request");
+        assert_eq!(request.1[..4], [2, 0, 0, 0]);
+        assert!(c.shard_skip);
+        assert_eq!(c.position[..2], [50.0, 60.0]);
     }
 
     /// NPC::Death's SetPet(0): the pet of an NPC that is dead or gone depops, one of a live NPC stays, and a

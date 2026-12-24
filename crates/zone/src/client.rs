@@ -218,7 +218,7 @@ pub struct Client {
     pub pvp_announce: bool,
     /// player events a client method recorded; the zone sends them (`Server::pe_drain`)
     pub pe_pending: Vec<(i32, String)>,
-    /// `#zoneshard <zone> -1`: the next move into the zone is the public copy (zone_shard.rs)
+    /// A move to instance -1 (`#zoneshard <zone> -1`): the next zone change takes the public copy
     pub shard_skip: bool,
     /// `Client::cheat_manager` (cheat_manager.rs)
     pub cheat: crate::cheat_manager::CheatManager,

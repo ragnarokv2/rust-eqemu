@@ -4298,7 +4298,7 @@ impl Server {
         }
     }
 
-    /// What the engaged NPC does when its target is in melee range, before its swings.
+    /// What the engaged NPC does before the combat range check and its swings.
     pub(crate) fn npc_engaged_start(&mut self, id: u16) {
         self.start_enrage(id);
     }
@@ -8279,6 +8279,27 @@ mod tests {
         crate::timer::set_for_test(10_000 + 5_100 + 20_100);
         s.npc_engaged_start(n);
         assert!(s.entity.npcs[&n].combat.enraged);
+    }
+
+    /// mob_ai.cpp:1146: `StartEnrage` runs before the combat range and melee checks. Before, an NPC
+    /// enraged only on a pass that reached its swings, so never while kited or with its melee disabled.
+    #[tokio::test]
+    async fn enrage_starts_without_a_target_in_reach_or_melee() {
+        for (who, x, disabled) in [
+            ("out of reach", 200.0, false),
+            ("melee disabled", 2.0, true),
+        ] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100, "2,1,50,5000,20000", npc_at(x, 128.0));
+            hate(&mut s, n, c, 10);
+            let m = s.entity.npcs.get_mut(&n).unwrap();
+            m.current_hp = 40;
+            m.combat.target = Some(c);
+            m.combat.melee_disabled = disabled;
+            s.npc_melee_tick(n).await;
+            assert!(s.entity.npcs[&n].combat.enraged, "{who}");
+        }
     }
 
     /// mob_ai.cpp:1945: with NPC:LiveLikeEnrage only a client's or bot's pet (not a charmed one) or

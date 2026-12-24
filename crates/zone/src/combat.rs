@@ -2368,8 +2368,9 @@ impl Server {
         {
             return;
         }
-        // `StartEnrage()` (mob_ai.cpp:1146): before the combat range and melee checks. Bot::AI_Process has no such call
-        if n.bot.is_none() {
+        // `StartEnrage()` (mob_ai.cpp:1146): before the combat range and melee checks, in the `engaged` branch
+        // (a non-empty hate list). Bot::AI_Process has no such call
+        if n.bot.is_none() && !n.combat.hate.is_empty() {
             self.npc_engaged_start(id);
         }
         let Some(n) = self.entity.npcs.get_mut(&id) else {

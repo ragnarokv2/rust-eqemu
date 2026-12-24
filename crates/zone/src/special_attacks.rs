@@ -8285,23 +8285,27 @@ mod tests {
     /// enraged only on a pass that reached its swings, so never while kited or with its melee disabled.
     #[tokio::test]
     async fn enrage_starts_without_a_target_in_reach_or_melee() {
-        for (who, x, disabled, mezzed) in [
-            ("out of reach", 200.0, false, false),
-            ("melee disabled", 2.0, true, false),
+        for (who, x, disabled, mezzed, hated) in [
+            ("out of reach", 200.0, false, false, true),
+            ("melee disabled", 2.0, true, false, true),
             // NPC::Process returns before AI_Process
-            ("mezzed", 2.0, false, true),
+            ("mezzed", 2.0, false, true, true),
+            // AI_Process: `engaged` is a non-empty hate list, whatever the target
+            ("a target without hate", 200.0, false, false, false),
         ] {
             let mut s = server_with_zone(&[]);
             let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
             let n = add_npc(&mut s, 50, 100, "2,1,50,5000,20000", npc_at(x, 128.0));
-            hate(&mut s, n, c, 10);
+            if hated {
+                hate(&mut s, n, c, 10);
+            }
             let m = s.entity.npcs.get_mut(&n).unwrap();
             m.current_hp = 40;
             m.combat.target = Some(c);
             m.combat.melee_disabled = disabled;
             m.buffs.mezzed = mezzed;
             s.npc_melee_tick(n).await;
-            assert_eq!(s.entity.npcs[&n].combat.enraged, !mezzed, "{who}");
+            assert_eq!(s.entity.npcs[&n].combat.enraged, !mezzed && hated, "{who}");
         }
     }
 

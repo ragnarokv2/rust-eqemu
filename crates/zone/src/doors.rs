@@ -1677,6 +1677,27 @@ const _: i32 = PACKET_WORLD_CONTAINER;
 mod tests {
     use super::*;
 
+    /// LoadZoneObjects puts a table object on the floor under it (FindBestZ) and Object::Object does not
+    /// FixZ it after that (object.cpp:84, fix_z is on by default).
+    /// Before, FixZ then lifted it onto a floor a few units above.
+    #[tokio::test]
+    async fn a_table_object_stays_on_the_floor_under_it() {
+        crate::itest::with_scratch(&[("object", "id = 0")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, zoneid, version, type, xpos, ypos, zpos) VALUES (1, 2, 0, 1, 50, 50, 1)",
+                db.t("object")
+            ))
+            .await;
+            let (mut s, _) = zone_server();
+            s.db = db;
+            s.zone.as_mut().unwrap().spawns.map = Some(crate::movement::tests::floors(&[0., 3.]));
+            s.load_zone_objects().await;
+            let z: Vec<f32> = s.entity.objects.values().map(|o| o.data.z).collect();
+            assert_eq!(z, [0.]);
+        })
+        .await;
+    }
+
     #[test]
     fn from_struct_keeps_the_struct_and_has_no_decay() {
         let mut d: Object_Struct = zeroed();

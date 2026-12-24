@@ -1727,15 +1727,22 @@ pub(crate) mod tests {
 
     /// A 100 x 100 floor at z = 0.
     pub(crate) fn floor() -> Map {
+        floors(&[0.])
+    }
+
+    /// Level floors over (0, 0)-(100, 100), one at each height.
+    pub(crate) fn floors(heights: &[f32]) -> Map {
         let mut m = 0x0100_0000u32.to_le_bytes().to_vec();
-        m.extend(2u32.to_le_bytes());
+        m.extend((2 * heights.len() as u32).to_le_bytes());
         m.extend([0; 6]);
-        for f in [
-            [0f32, 0., 0., 100., 0., 0., 100., 100., 0.],
-            [0., 0., 0., 100., 100., 0., 0., 100., 0.],
-        ] {
-            for v in f.iter().chain(&[0.0, 0.0, 1.0, 0.0]) {
-                m.extend(v.to_le_bytes());
+        for &z in heights {
+            for f in [
+                [0f32, 0., z, 100., 0., z, 100., 100., z],
+                [0., 0., z, 100., 100., z, 0., 100., z],
+            ] {
+                for v in f.iter().chain(&[0.0, 0.0, 1.0, 0.0]) {
+                    m.extend(v.to_le_bytes());
+                }
             }
         }
         Map::from_bytes(&m).unwrap()

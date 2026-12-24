@@ -151,7 +151,6 @@ impl Server {
         };
         // try main hand first
         if primary {
-            self.npc_engaged_start(id);
             Box::pin(self.melee_swing_ex(id, t, SLOT_PRIMARY, false)).await;
             if owner_here(self) && self.merc_still_targets(id, t) && doubles {
                 if owner_here(self) {

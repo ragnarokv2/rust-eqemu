@@ -184,7 +184,6 @@ impl Server {
         dual: bool,
         class_attacks: bool,
     ) {
-        self.npc_engaged_start(id);
         if class_attacks {
             Box::pin(self.bot_class_attacks(id, target, false)).await;
         }

@@ -2368,8 +2368,10 @@ impl Server {
         {
             return;
         }
-        // `StartEnrage()` (mob_ai.cpp:1146): before the combat range and melee checks
-        self.npc_engaged_start(id);
+        // `StartEnrage()` (mob_ai.cpp:1146): before the combat range and melee checks. Bot::AI_Process has no such call
+        if n.bot.is_none() {
+            self.npc_engaged_start(id);
+        }
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };

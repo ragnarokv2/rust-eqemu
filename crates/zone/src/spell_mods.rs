@@ -2075,7 +2075,9 @@ impl Server {
                         .map_or(0, |r| i64::from(*r));
                     if reduce >= rune {
                         damage -= rune;
-                        self.fade_spell_buff(target, g.slot);
+                        if !self.try_fade_effect(target, g.slot) {
+                            self.fade_spell_buff(target, g.slot);
+                        }
                     } else {
                         if let Some(r) = self.rune_field(target, g.slot, RuneKind::Melee) {
                             *r = (rune - reduce) as u32;
@@ -2121,7 +2123,9 @@ impl Server {
                         .map_or(0, |r| i64::from(*r));
                     if reduce >= rune {
                         damage -= rune;
-                        self.fade_spell_buff(target, g.slot);
+                        if !self.try_fade_effect(target, g.slot) {
+                            self.fade_spell_buff(target, g.slot);
+                        }
                     } else {
                         if let Some(r) = self.rune_field(target, g.slot, RuneKind::Melee) {
                             *r = (rune - reduce).max(0) as u32;
@@ -3625,6 +3629,29 @@ mod tests {
         assert_eq!(magic, 30, "the magic rune took the other 20");
         // a DoT tick meets neither
         assert_eq!(s.reduce_damage(client, 15, DamageKind::Dot), 15);
+    }
+
+    /// A threshold guard that is used up goes through Mob::TryFadeEffect (SE_CastOnRuneFadeEffect), melee
+    /// and spell alike. Before, the buff faded and cast nothing.
+    #[tokio::test]
+    async fn a_used_up_threshold_guard_casts_its_fade_spell() {
+        let (mut s, client, _npc) = world();
+        s.spells.insert_for_test(ds_spell(931, RUNE, 10, 0));
+        for (guard, kind) in [
+            (MELEE_THRESHOLD_GUARD, DamageKind::Melee),
+            (SPELL_THRESHOLD_GUARD, DamageKind::Spell),
+        ] {
+            let mut g = rune_spell(930, guard, 50, 1, 5);
+            g.formula.effect_id[1] = 333; // SE_CastOnRuneFadeEffect
+            g.formula.base_value[1] = 931;
+            s.spells.insert_for_test(g);
+            buff_at(&mut s, client, 0, 930, |r| {
+                r.melee_rune = 5;
+                r.magic_rune = 5;
+            });
+            assert_eq!(s.reduce_damage(client, 100, kind), 95);
+            assert_eq!(std::mem::take(&mut s.fade_casts), vec![(client, 931)]);
+        }
     }
 
     /// SE_MitigateMeleeDamage: a percent, capped per hit, out of a pool; SE_MitigateSpellDamage and

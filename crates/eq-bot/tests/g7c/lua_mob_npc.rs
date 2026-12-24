@@ -341,7 +341,8 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     // send packets (the bot counts them below; Opcode checks below)
     (
         4,
-        "e.self:RemoveNimbusEffect(5); g7sx, g7sy, g7sz = mv:GetX(), mv:GetY(), mv:GetZ(); mv:SendToFixZ(g7sx + 2, g7sy, g7sz); e.self:SendAppearanceEffect(1, 0, 0, 0, 0); e.self:SendSpellEffect(2, 1000, 0, false, 0); e.self:CameraEffect(500, 1.0); e.self:SendBeginCast(200, 1000); e.self:ProjectileAnimation(gm, 0, true, 1.0)",
+        // without its guard spot, or the idle NPC walks back to where it was spawned after each move
+        "mv:SaveGuardSpot(true); e.self:RemoveNimbusEffect(5); g7sx, g7sy, g7sz = mv:GetX(), mv:GetY(), mv:GetZ(); mv:SendToFixZ(g7sx + 2, g7sy, g7sz); e.self:SendAppearanceEffect(1, 0, 0, 0, 0); e.self:SendSpellEffect(2, 1000, 0, false, 0); e.self:CameraEffect(500, 1.0); e.self:SendBeginCast(200, 1000); e.self:ProjectileAnimation(gm, 0, true, 1.0)",
         "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(mv:GetX() - g7sx > 1)",
         "0,8,0,true",
     ),

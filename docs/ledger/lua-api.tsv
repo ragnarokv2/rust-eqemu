@@ -2082,7 +2082,7 @@ NPC:RemoveCash	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 NPC:RemoveItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 3 overloads
 NPC:ResumeWandering	present	crates/eq-quest-lua	tests/g7c/lua_npc_wander.rs	method
 NPC:ReturnHandinItems	present	crates/eq-quest-lua	tests/g7c/lua_npc_handin.rs	method
-NPC:SaveGuardSpot	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method, 3 overloads
+NPC:SaveGuardSpot	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs	method, 3 overloads
 NPC:ScaleNPC	present	crates/eq-quest-lua	tests/g7c/lua_npc_wander.rs	method, 2 overloads
 NPC:SendPayload	present	crates/eq-quest-lua	tests/scenarios/bot_lua_spells.rs tests/scenarios/gm_events_points.rs	method, 2 overloads
 NPC:SetBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs tests/scenarios/bot_lua_buckets.rs	method, 2 overloads

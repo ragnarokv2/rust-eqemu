@@ -48,8 +48,12 @@ impl Link {
         } else {
             "0.0.0.0:0"
         };
-        let sock = UdpSocket::bind(bind).await.map_err(|e| e.to_string())?;
-        sock.connect(server).await.map_err(|e| e.to_string())?;
+        let open = || async move {
+            let sock = UdpSocket::bind(bind).await?;
+            sock.connect(server).await?;
+            Ok::<_, std::io::Error>(sock)
+        };
+        let mut sock = open().await.map_err(|e| e.to_string())?;
         let mut conn = Connection::new_client(rand::random(), Instant::now());
         let mut buf = vec![0u8; 4096];
         let end = tokio::time::Instant::now() + timeout;
@@ -60,8 +64,10 @@ impl Link {
             if tokio::time::Instant::now() >= end {
                 return Err(format!("no session with {server}"));
             }
-            // the stream gives up on an unanswered request after 5 s; a zone that boots longer is asked again
+            // the stream gives up on an unanswered request after 5 s; a zone that boots longer is asked again,
+            // from a new port: the server keeps an address's first connect code and refuses another
             if conn.status == Status::Disconnecting {
+                sock = open().await.map_err(|e| e.to_string())?;
                 conn = Connection::new_client(rand::random(), Instant::now());
                 continue;
             }
@@ -186,6 +192,33 @@ mod tests {
             sock.send_to(&d, from).await.unwrap();
         }
         assert!(link.await.unwrap().is_ok());
+    }
+
+    /// A slow zone with its port already open keeps one session per address, as the server does, so the retry has
+    /// to come from a new port. (Before: the same port with a new connect code, "no session with".)
+    #[tokio::test]
+    async fn connect_retries_from_a_new_port() {
+        let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let server = sock.local_addr().unwrap();
+        let zone = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(5500)).await;
+            let mut sessions = std::collections::HashMap::new();
+            let mut buf = vec![0u8; 4096];
+            loop {
+                let (n, from) = sock.recv_from(&mut buf).await.unwrap();
+                let now = Instant::now();
+                let c = sessions.entry(from).or_insert_with(|| {
+                    Connection::new_server(&buf[..n], 1, now, Opts::default()).unwrap()
+                });
+                c.process_packet(&buf[..n], now);
+                for d in c.outgoing.drain(..) {
+                    let _ = sock.send_to(&d, from).await;
+                }
+            }
+        });
+        let link = Link::connect(server, Duration::from_secs(10)).await;
+        assert!(link.is_ok(), "{:?}", link.err());
+        zone.abort();
     }
 
     /// A client and a server Connection wired through a lossy/reordering "wire".

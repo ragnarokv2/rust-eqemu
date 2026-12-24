@@ -2368,6 +2368,11 @@ impl Server {
         {
             return;
         }
+        // `StartEnrage()` (mob_ai.cpp:1146): before the combat range and melee checks
+        self.npc_engaged_start(id);
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
         // the two abilities asked about below, without the formula snapshot: that is built only for a swing
         let has = |a| crate::combat_data::ability(&n.npc_type.special_abilities, a).0 != 0;
         if !reach {
@@ -2391,7 +2396,6 @@ impl Server {
         // An NPC whose swing timers run and are not due swings nothing this pass, so it needs no snapshot: its
         // delays are read only to start a timer. `dual` is `get_skill(DUAL_WIELD) > 0` of `npc_mob`.
         if npc_swings_nothing(n, &self.combat_data) {
-            self.npc_engaged_start(id);
             Box::pin(self.npc_class_attacks(id, target)).await;
             return;
         }
@@ -2462,7 +2466,6 @@ impl Server {
         let primary = n.combat.timers.primary.check();
         let secondary = dual && n.combat.timers.secondary.check() && npc_dual_wields(n, &m, live);
         let doubles = self.rules.f().can_this_class_double_attack(&m);
-        self.npc_engaged_start(id);
         if primary {
             Box::pin(self.npc_main_hand_rounds(id, target, false)).await;
             Box::pin(self.trigger_defensive_procs(id, target, SLOT_PRIMARY)).await;

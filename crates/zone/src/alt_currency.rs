@@ -166,6 +166,19 @@ impl Server {
         c.queue(OP_AltCurrency, p);
     }
 
+    /// After a refusal the C++ does not have: the client may have moved its own number, so the balance goes again
+    async fn resend_alt_currency_value(&mut self, id: u16, currency_id: u32) {
+        if self.ensure_alt_currency(id).await {
+            self.send_alt_currency_value(id, currency_id, true);
+        }
+    }
+
+    /// The same for a refused sale: the client also took the item out of its window
+    async fn resend_refused_sale(&mut self, id: u16, slot: i16, currency_id: u32) {
+        self.send_item_packet_at(id, slot, crate::inventory::packet_type::TRADE);
+        self.resend_alt_currency_value(id, currency_id).await;
+    }
+
     /// `Client::AddAlternateCurrencyValue`: the new balance (a balance never goes below zero)
     pub async fn add_alt_currency(&mut self, id: u16, currency_id: u32, amount: i64) -> u32 {
         if amount == 0
@@ -412,6 +425,7 @@ impl Server {
             .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
             .await
         {
+            self.resend_alt_currency_value(id, currency).await;
             return;
         }
         if !self.alt_currency_ready(id, currency).await {
@@ -533,6 +547,7 @@ impl Server {
             .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
             .await
         {
+            self.resend_alt_currency_value(id, currency).await;
             return;
         }
         let item_id = self.currency_item_id(currency).await;
@@ -659,16 +674,15 @@ impl Server {
         let Some((npc, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
+        let slot = u32_at(d, 4) as i16;
         if self
             .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
             .await
+            || !self.alt_currency_ready(id, currency).await
         {
+            self.resend_refused_sale(id, slot, currency).await;
             return;
         }
-        if !self.alt_currency_ready(id, currency).await {
-            return;
-        }
-        let slot = u32_at(d, 4) as i16;
         let mut charges = u32_at(d, 8);
         let Some((item, stackable, held, holds_items)) = self
             .entity
@@ -708,7 +722,7 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.message(chat_color::RED, crate::merchant::SELL_HOLDS_ITEMS);
             }
-            self.send_item_packet_at(id, slot, crate::inventory::packet_type::TRADE);
+            self.resend_refused_sale(id, slot, currency).await;
             return;
         }
         let mut cost = self.alt_unit_price(&ml, &item);
@@ -718,7 +732,7 @@ impl Server {
                 c.message(chat_color::RED, "The merchant does not want that item.");
             }
             // the client already took it out of its window, as above
-            self.send_item_packet_at(id, slot, crate::inventory::packet_type::TRADE);
+            self.resend_refused_sale(id, slot, currency).await;
             return;
         }
         if stackable {
@@ -1018,6 +1032,45 @@ mod tests {
                 assert!(c.outbox.iter().any(|(o, _)| *o == OP_ItemPacket));
             }
         }
+    }
+
+    /// A sale or a reclaim that `transfer_check` refuses sends the balance again, and a sale the item: the client
+    /// has moved both on its own.
+    #[tokio::test]
+    async fn a_refused_trade_sends_the_balance_again() {
+        struct Refuse;
+        impl crate::hooks::ZoneHooks for Refuse {
+            fn transfer_check<'a>(
+                &'a self,
+                _: &'a Server,
+                _: u16,
+                _: Transfer,
+                _: Option<u32>,
+            ) -> crate::hooks::Fut<'a, Option<String>> {
+                Box::pin(async { Some("no".into()) })
+            }
+        }
+        let (mut s, id, npc) = world();
+        s.hooks = Arc::new(Refuse);
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 40);
+        put(&mut s, id, 23, WARES, 1);
+        let sell = le(&[u32::from(npc), 23, 1, 0]);
+        let buy = le(&[u32::from(npc), WARES, 0]);
+        let reclaim = le(&[CURRENCY, 0, 5, 0]);
+        for (what, d) in [("sell", sell), ("buy", buy), ("reclaim", reclaim)] {
+            s.cl(id).unwrap().outbox.clear();
+            match what {
+                "sell" => s.handle_alt_currency_sell(id, &d).await,
+                "buy" => s.handle_alt_currency_purchase(id, &d).await,
+                _ => s.handle_alt_currency_reclaim(id, &d).await,
+            }
+            let out = &s.cl(id).unwrap().outbox;
+            let sent = out.iter().find(|(o, _)| *o == OP_AltCurrency);
+            assert_eq!(sent.map(|(_, p)| u32_at(p, 76)), Some(40), "{what}");
+            let item = out.iter().any(|(o, _)| *o == OP_ItemPacket);
+            assert_eq!(item, what == "sell", "{what}");
+        }
+        assert_eq!(count_of(&mut s, id, WARES), 1);
     }
 
     /// At zone-in the currency list and the balances reach the client; a balance never goes below zero.

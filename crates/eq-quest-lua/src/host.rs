@@ -2467,6 +2467,8 @@ pub enum SpawnSlot {
     Existing(u32),
     /// the id the new NPC gets
     Reserved(u32),
+    /// the type cannot be loaded: the call answers nil and spawns nothing
+    Refused,
 }
 
 /// Which connection a script's `Database` uses.

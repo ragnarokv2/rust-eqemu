@@ -864,9 +864,13 @@ impl QuestHost for ThreadHost {
         }
     }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
-        // QuestManager::spawn2 / unique_spawn: nil for a type without a npc_types row
+        // QuestManager::spawn2 / unique_spawn: a type that LoadNPCTypesData does not give (no row, or the read
+        // failed) is nil and nothing is spawned, so the spawn must not be queued to try again later
         let row = match self.npc_type_row(npc_type) {
-            Some(None) => return None,
+            Some(None) => {
+                log!(Quests, "eq.spawn2: NPC type {npc_type} was not found");
+                return Some(eq_quest_lua::SpawnSlot::Refused);
+            }
             r => r.flatten(),
         };
         let slot = self

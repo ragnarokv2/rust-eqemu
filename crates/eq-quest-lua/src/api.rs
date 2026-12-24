@@ -5040,6 +5040,9 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 if let Some(crate::host::SpawnSlot::Existing(id)) = slot {
                     return mk(lua, &inn.host, EntRef::npc(id));
                 }
+                if let Some(crate::host::SpawnSlot::Refused) = slot {
+                    return mk(lua, &inn.host, null());
+                }
                 let id = match slot {
                     Some(crate::host::SpawnSlot::Reserved(id)) => Some(id),
                     _ => None,

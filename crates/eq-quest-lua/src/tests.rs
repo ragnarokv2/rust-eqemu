@@ -117,6 +117,9 @@ impl QuestHost for Fake {
         if unique && npc_type == 200 {
             return Some(crate::SpawnSlot::Existing(8));
         }
+        if npc_type == 404 {
+            return Some(crate::SpawnSlot::Refused);
+        }
         let id = self.next_spawn.get();
         (id != 0).then(|| {
             self.next_spawn.set(id + 1);
@@ -6467,6 +6470,21 @@ end"#,
         host.calls(),
         vec!["say 7 900 true 901 mob8 None", "say 900 new None"]
     );
+}
+
+/// `QuestManager::spawn2` / `unique_spawn` for a type `LoadNPCTypesData` does not give: nil, nothing spawned.
+/// Before, the call answered nil and still queued the spawn.
+#[test]
+fn a_refused_spawn_is_nil_and_not_queued() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.spawn2(404, 0, 0, 1, 2, 3, 4).valid) .. tostring(eq.unique_spawn(404, 0, 0, 1, 2, 3, 4).valid))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.actions(), vec![]);
+    assert_eq!(host.calls(), vec!["say 7 falsefalse None"]);
 }
 
 #[test]

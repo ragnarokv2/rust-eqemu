@@ -2768,7 +2768,7 @@ mod tests {
         let lose: fn(&crate::itest::Faults) = |f| {
             *f.lose_reply_to.lock().unwrap() = Some("Delivered from a Bazaar Purchase");
         };
-        bazaar_parcel_purchase(lose, false).await;
+        bazaar_parcel_purchase(lose, false, |_| {}).await;
     }
 
     #[tokio::test]
@@ -2777,16 +2777,20 @@ mod tests {
             f.lose_commit_reply
                 .store(true, std::sync::atomic::Ordering::SeqCst);
         };
-        bazaar_parcel_purchase(lose, false).await;
+        bazaar_parcel_purchase(lose, false, |_| {}).await;
     }
 
     /// As the bazaar buy: what left a trader whose session is dropped as late is written all the same.
     #[tokio::test]
     async fn a_bazaar_parcel_takes_the_item_from_a_trader_whose_saves_are_late() {
-        bazaar_parcel_purchase(|_| {}, true).await;
+        bazaar_parcel_purchase(|_| {}, true, |_| {}).await;
     }
 
-    async fn bazaar_parcel_purchase(lose: fn(&crate::itest::Faults), trader_behind: bool) {
+    async fn bazaar_parcel_purchase(
+        lose: fn(&crate::itest::Faults),
+        trader_behind: bool,
+        mark: fn(&mut crate::item_instance::ItemInstance),
+    ) {
         use crate::inventory_profile::{InventoryProfile, invslot};
         use mysql_async::prelude::Queryable;
         let tables = [("trader", ""), ("inventory", ""), ("character_parcels", "")];
@@ -2805,7 +2809,9 @@ mod tests {
                 crate::item_instance::ItemInstance::new(std::sync::Arc::new(d), 1, serials)
             };
             let satchel = make(1, &mut s.items.serials);
-            let ware = make(2, &mut s.items.serials);
+            let mut ware = make(2, &mut s.items.serials);
+            mark(&mut ware);
+            let marked = ware.has_unrecorded();
             let serial = ware.serial_number;
             let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
             let c = s.cl(id).unwrap();
@@ -2851,6 +2857,7 @@ mod tests {
                 .await
                 .unwrap();
             assert!(!trader_behind || sold);
+            assert!(!marked || !sold);
             assert_eq!(rows.is_empty(), sold);
         })
         .await;
@@ -2859,39 +2866,60 @@ mod tests {
     /// A purchase whose copy the tables refuse is undone: the trader keeps the item, the coin goes back.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_not_saved_gives_the_coin_back() {
-        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'", false, false).await;
+        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'", false, |_| {}).await;
     }
 
     /// The same when the write is only slow: it lands after the purchase was undone and is taken out again.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_saved_late_leaves_one_copy() {
-        bazaar_buy_refused_by("inventory", "DO SLEEP(3)", false, false).await;
+        bazaar_buy_refused_by("inventory", "DO SLEEP(3)", false, |_| {}).await;
     }
 
     /// A row of the buyer's that has nothing to do with the purchase does not undo it.
     #[tokio::test]
     async fn a_bazaar_buy_stands_when_another_save_of_the_buyer_is_refused() {
-        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'", false, false).await;
+        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'", false, |_| {}).await;
     }
 
     /// The trader's session is dropped as late: what left them is written all the same, the buyer has it.
     #[tokio::test]
     async fn a_bazaar_buy_takes_the_item_from_a_trader_whose_saves_are_late() {
-        bazaar_buy_refused_by("inventory", "DO 0", true, false).await;
+        bazaar_buy_refused_by("inventory", "DO 0", true, |_| {}).await;
     }
 
     /// The copy the buyer would get is made from the item id, and the removal from the trader refuses
     /// custom data: the sale is refused, or both would keep one.
     #[tokio::test]
     async fn an_item_with_custom_data_is_not_bought_from_the_trader() {
-        bazaar_buy_refused_by("inventory", "DO 0", false, true).await;
+        bazaar_buy_refused_by("inventory", "DO 0", false, custom_data).await;
+    }
+
+    /// The same for an ornamentation no augment gives: the copy would not have it.
+    #[tokio::test]
+    async fn an_ornamented_item_is_not_bought_from_the_trader() {
+        bazaar_buy_refused_by("inventory", "DO 0", false, |i| i.ornament_icon = 1).await;
+    }
+
+    /// A parcel purchase goes through the trader's zone, which refuses both as well.
+    #[tokio::test]
+    async fn a_bazaar_parcel_purchase_of_an_item_with_custom_data_is_refused() {
+        bazaar_parcel_purchase(|_| {}, false, custom_data).await;
+    }
+
+    #[tokio::test]
+    async fn a_bazaar_parcel_purchase_of_an_ornamented_item_is_refused() {
+        bazaar_parcel_purchase(|_| {}, false, |i| i.ornament_icon = 1).await;
+    }
+
+    fn custom_data(i: &mut crate::item_instance::ItemInstance) {
+        i.custom_data.insert("maker".into(), "me".into());
     }
 
     async fn bazaar_buy_refused_by(
         table: &'static str,
         fault: &'static str,
         trader_behind: bool,
-        custom: bool,
+        mark: fn(&mut crate::item_instance::ItemInstance),
     ) {
         use crate::inventory_profile::{InventoryProfile, invslot};
         use mysql_async::prelude::Queryable;
@@ -2931,9 +2959,7 @@ mod tests {
             let (trader, buyer) = (ids[0], ids[1]);
             let satchel = new(1, &mut s.items.serials);
             let mut ware = new(2, &mut s.items.serials);
-            if custom {
-                ware.custom_data.insert("maker".into(), "me".into());
-            }
+            mark(&mut ware);
             let serial = ware.serial_number;
             let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
             let t = s.cl(trader).unwrap();

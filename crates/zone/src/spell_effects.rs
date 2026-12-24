@@ -2740,8 +2740,14 @@ impl Server {
                             // the NPC is wiped from every hate list too (a hit-point-less charm break)
                             if self.entity.npcs.contains_key(&id) {
                                 self.remove_from_hate_lists(id);
+                                // `WipeHateList(true)`: NPCs only, so the charmer just added stays
+                                let npcs: Vec<u16> =
+                                    self.entity.npcs.get(&id).map_or_else(Vec::new, |n| {
+                                        let ids = n.combat.hate.ids();
+                                        ids.filter(|&h| !self.keeps_on_npc_only_wipe(h)).collect()
+                                    });
                                 if let Some(n) = self.entity.npcs.get_mut(&id) {
-                                    n.combat.hate = Default::default();
+                                    npcs.into_iter().for_each(|h| n.combat.hate.remove(h));
                                 }
                             }
                             break;
@@ -4290,6 +4296,27 @@ pub(crate) mod tests {
         assert!(n.pet.is_none() && !n.p_depop);
         assert!(n.combat.hate.contains(caster));
         assert!(n.buffs.slots.iter().flatten().next().is_none());
+    }
+
+    /// `Mob::DoBuffTic` case Charm (spell_effects.cpp): a charm that breaks on a tick leaves the NPC hating its charmer, as
+    /// `WipeHateList(true)` takes only NPCs off its list. Before, the whole list was cleared and the charmer was forgotten.
+    #[tokio::test]
+    async fn a_charm_that_breaks_on_a_tick_turns_the_npc_on_its_charmer() {
+        let (mut s, caster, npc) = zone_fixture();
+        let sp = charm_spell(301, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.pet_of(caster), Some(npc));
+        // the buff's caster is not found: the tick breaks the charm
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        for b in n.buffs.slots.iter_mut().flatten() {
+            b.caster = 9999;
+        }
+        crate::timer::set_for_test(7000);
+        s.process_spell_ticks().await;
+        let n = &s.entity.npcs[&npc];
+        assert!(n.pet.is_none());
+        assert!(n.combat.hate.contains(caster));
     }
 
     /// SE_Charm (spell_effects.cpp:804-830): the buff list goes again to those who target the NPC, now a pet

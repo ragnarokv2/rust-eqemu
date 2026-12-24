@@ -368,6 +368,48 @@ impl Server {
         }
     }
 
+    /// `SpellOnTarget`'s hate of a fully resisted detrimental spell on an NPC: whoever the caster is, and a resisted
+    /// lull too when the NPC passes no second check (`Mob::PassCharismaCheck`, aggro.cpp).
+    pub(crate) fn resisted_spell_aggro(&mut self, caster: u16, target: u16, spell: &SpellData) {
+        let aggro = self.check_aggro_amount(caster, spell, target, false);
+        if aggro > 0 {
+            if !is_harmony_spell(spell) || !self.harmony_charisma_passes(target, caster, spell) {
+                self.spell_hate_by(caster, target, aggro);
+            }
+        } else if let Some(n) = self.entity.npcs.get_mut(&target) {
+            let new = n.combat.hate.hate_of(caster) + aggro;
+            n.combat.hate.set_amounts(caster, new.max(1), 0);
+        }
+    }
+
+    /// `Mob::PassCharismaCheck` for a lull: a resist check with the caster's charisma, which must not resist at all.
+    fn harmony_charisma_passes(&mut self, target: u16, caster: u16, spell: &SpellData) -> bool {
+        let (Some(t), Some(c)) = (self.spell_mob(target), self.spell_mob(caster)) else {
+            return false;
+        };
+        if spell.formula.resist_difficulty <= -600 {
+            return true;
+        }
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        let mut rng = crate::combat::FormulaRandom(z.spawns.random.as_mut());
+        self.rules.f().resist_spell(
+            &t,
+            &self.rules.formula,
+            spell.formula.resist_type as u8,
+            spell.id,
+            &spell.formula,
+            Some(&c),
+            None,
+            eq_formulas::spells::ResistOptions {
+                charisma_check: true,
+                ..Default::default()
+            },
+            &mut rng,
+        ) == 100.0
+    }
+
     /// SE_Hate (192) on `target`: a positive value adds the caster's hate (not a feigned client's), a
     /// negative one lowers it, to at least 1. A buff does this on every tic, an instant spell once.
     pub(crate) fn hate_effect(&mut self, caster: u16, target: u16, value: i64) {

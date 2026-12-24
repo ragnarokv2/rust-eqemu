@@ -722,7 +722,11 @@ impl Server {
             100.0
         };
         if s.detrimental && self.entity.npcs.contains_key(&target) {
-            self.spell_aggro(caster, target, entry);
+            if resist <= 0.0 {
+                self.resisted_spell_aggro(caster, target, entry);
+            } else {
+                self.spell_aggro(caster, target, entry);
+            }
         }
         // SpellOnTarget: a helpful spell puts hate on those who fight the target (not between NPCs)
         else if !s.detrimental
@@ -4444,6 +4448,27 @@ pub(crate) mod tests {
         nuke.formula.resist_type = 0;
         s.land_spell(caster, npc, &sp_mob(&s, caster), &nuke).await;
         assert!(s.entity.clients[&caster].current_hp < 20);
+    }
+
+    /// SpellOnTarget: a resisted lull gets a second check with charisma, and puts the caster on the NPC's hate list
+    /// when that is resisted too. Before, a resisted lull never aggroed.
+    #[tokio::test]
+    async fn a_resisted_lull_aggros() {
+        let (mut s, caster, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.combat.resists = [32000; 7];
+            n.npc_type = Arc::new(t);
+            n.mob.level = 60;
+        }
+        let mut lull = spell(356, 18, 0, 10, true);
+        lull.formula.resist_type = 1;
+        // a lull makes hate only through its `HateAdded`
+        lull.hate_added = 100;
+        s.spells.insert_for_test(lull.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &lull).await;
+        assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
     }
 
     /// `DoBuffTic`: a positive SE_CurrentHP in a buff is a regeneration the regen bonus carries (`HPRegen`);

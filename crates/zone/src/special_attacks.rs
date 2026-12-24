@@ -8319,6 +8319,23 @@ mod tests {
         }
     }
 
+    /// `StartEnrage` is `Mob::AI_Process`'s, which `Bot::AI_Process` replaces: a bot under the threshold,
+    /// with hate and its target in reach, never enrages.
+    #[tokio::test]
+    async fn a_bot_never_enrages() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100, "2,1,50,5000,20000", npc_at(2.0, 128.0));
+        hate(&mut s, n, c, 10);
+        let bot = crate::bot::spells::state::tests::bot(1, &s.rules);
+        let m = s.entity.npcs.get_mut(&n).unwrap();
+        m.bot = Some(Box::new(bot));
+        m.current_hp = 40;
+        m.combat.target = Some(c);
+        s.npc_melee_tick(n).await;
+        assert!(!s.entity.npcs[&n].combat.enraged);
+    }
+
     /// mob_ai.cpp:1945: with NPC:LiveLikeEnrage only a client's or bot's pet (not a charmed one) or
     /// swarm pet enrages. Before, a charmed pet and an NPC's pet enraged too and a swarm pet did not.
     #[tokio::test]

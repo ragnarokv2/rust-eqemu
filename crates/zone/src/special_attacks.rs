@@ -4146,7 +4146,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if n.combat.enraged {
+        // NPC::Process returns for a mezzed or stunned NPC before ProcessEnrage (npc.cpp)
+        if n.combat.enraged && !(n.combat.stun.active() || n.buffs.mezzed) {
             self.process_enrage(id);
         }
         let Some(n) = self.entity.npcs.get_mut(&id) else {
@@ -8271,12 +8272,21 @@ mod tests {
         s.npc_engaged_upkeep(n);
         assert!(s.entity.npcs[&n].combat.enraged);
         crate::timer::set_for_test(10_000 + 5_100);
+        // NPC::Process returns for a mezzed or stunned NPC before ProcessEnrage (npc.cpp)
+        s.entity.npcs.get_mut(&n).unwrap().buffs.mezzed = true;
+        s.npc_engaged_upkeep(n);
+        assert!(s.entity.npcs[&n].combat.enraged, "mezzed");
+        s.entity.npcs.get_mut(&n).unwrap().buffs.mezzed = false;
+        s.entity.npcs.get_mut(&n).unwrap().combat.stun.start(1_000);
+        s.npc_engaged_upkeep(n);
+        assert!(s.entity.npcs[&n].combat.enraged, "stunned");
+        crate::timer::set_for_test(10_000 + 5_100 + 1_100);
         s.npc_engaged_upkeep(n);
         assert!(!s.entity.npcs[&n].combat.enraged);
         // the cooldown blocks a new enrage until it has run out
         s.npc_engaged_start(n);
         assert!(!s.entity.npcs[&n].combat.enraged);
-        crate::timer::set_for_test(10_000 + 5_100 + 20_100);
+        crate::timer::set_for_test(10_000 + 5_100 + 1_100 + 20_100);
         s.npc_engaged_start(n);
         assert!(s.entity.npcs[&n].combat.enraged);
     }

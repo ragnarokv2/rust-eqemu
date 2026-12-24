@@ -593,11 +593,6 @@ impl Server {
                 o.decay_timer.disable();
             }
             o.respawn_timer.disable();
-            // Object::Object: FixZ unless fix_z is on (its default is off)
-            fix_z(
-                self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()),
-                &mut o,
-            );
             o.display_name = e.display_name.clone();
             let temporary_item = o.kind == OBJECT_TEMPORARY && e.itemid != 0;
             let id = self.add_object(o, false);
@@ -2046,6 +2041,8 @@ mod tests {
         d.MaxCharges = 3;
         src.insert(d);
         s.items.source = Box::new(src);
+        // a floor at z = 0 under the object, which the C++ does not put it on (object.h:137)
+        s.zone.as_mut().unwrap().spawns.map = Some(crate::movement::tests::floor());
         let pos = [1.0, 2.0, 3.0, 4.0];
         s.quest_do(HostAction::CreateGroundObject {
             item: 84090,

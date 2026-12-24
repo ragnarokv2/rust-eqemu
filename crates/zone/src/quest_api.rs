@@ -2263,11 +2263,7 @@ impl Server {
                         &mut self.items.serials,
                     );
                     let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
-                    let mut o = crate::doors::Object::for_item(inst, pos, decay_ms, zone_id);
-                    crate::doors::fix_object_z(
-                        self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()),
-                        &mut o,
-                    );
+                    let o = crate::doors::Object::for_item(inst, pos, decay_ms, zone_id);
                     self.add_object(o, true);
                 }
             }

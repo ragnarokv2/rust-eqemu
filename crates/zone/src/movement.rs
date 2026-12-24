@@ -1590,7 +1590,7 @@ impl ClampLikeEq for f32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::npc_types::NpcType;
     use crate::random::Scripted;
@@ -1726,7 +1726,7 @@ mod tests {
     }
 
     /// A 100 x 100 floor at z = 0.
-    fn floor() -> Map {
+    pub(crate) fn floor() -> Map {
         let mut m = 0x0100_0000u32.to_le_bytes().to_vec();
         m.extend(2u32.to_le_bytes());
         m.extend([0; 6]);

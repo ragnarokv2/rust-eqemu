@@ -1274,6 +1274,34 @@ fn with_spawnable(script: &str) -> (Server, u16, u16) {
     (s, cid, nid)
 }
 
+/// QuestManager::spawn2 has made the NPC when it returns, so a script reads the type's race, class and gender from the
+/// NPC it got back. Before, they read as 0 until the event had returned.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_npc_reads_as_its_type_at_once() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local made = eq.spawn2(301, 0, 0, 1, 2, 3, 0)
+  e.self:Say("is " .. made:GetRace() .. " " .. made:GetClass() .. " " .. made:GetGender())
+end"#,
+    );
+    let t = NpcType {
+        npc_id: 301,
+        name: "Typed".into(),
+        max_hp: 10,
+        level: 1,
+        race: 42,
+        class_: 3,
+        gender: 2,
+        ..Default::default()
+    };
+    let zone = s.zone.as_mut().unwrap();
+    zone.spawns.npctable.insert(301, Arc::new(t));
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("is 42 3 2"), "{text}");
+}
+
 /// QuestManager::spawn2 of a type the zone has not loaded reads its `npc_types` row as the zone reads it for the NPC
 /// it then makes: a name byte that is not UTF-8 (a latin1 connection hands it on as it is; a binary column stands in
 /// for one here) is read. Before, the script thread panicked on it.

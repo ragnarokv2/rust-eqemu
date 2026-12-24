@@ -35,10 +35,10 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, fleeing: bool, enraged
     .fold(0, |acc, (_, bit)| acc | bit)
 }
 
-/// An NPC `eq.spawn2` has promised and the zone has not made yet, as scripts see it before they know more
-/// (`ThreadHost::spawn_slot` adds its name, level and hit points, `push` its position).
-// shortcut: the name is the npc type's, without the number the zone adds, and the stats are the row's before the
-// level roll and the loot; make the NPC at once if a script needs those
+/// An NPC `eq.spawn2` has promised and the zone has not made yet, when its type cannot be read
+/// (`ThreadHost::spawn_slot` else makes the info from the type, `push` adds its position).
+// shortcut: what a script reads until the event returns is the type's, without the number the zone adds to the name,
+// the level roll, the loot, and what the script itself set on it; make the NPC at once if a script needs those
 pub(crate) fn pending_npc_info(npc_type: u32) -> EntInfo {
     EntInfo {
         kind: Some(EntKind::Npc),

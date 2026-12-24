@@ -25,6 +25,7 @@ pub use eq_quest_lua::{
 };
 
 use crate::npc::Npc;
+use crate::npc_types::NpcType;
 use crate::{Server, log};
 
 /// Mob::GetCleanName / CleanMobName: `_` becomes a space, letters and backticks stay, the rest goes.
@@ -700,32 +701,24 @@ impl ThreadHost {
 }
 
 impl ThreadHost {
-    /// The name, level and hit points of an NPC type (of the zone's table, else the database). `Some(None)`: the
-    /// database answers that there is no such type; `None`: it cannot be asked.
-    #[allow(clippy::type_complexity)]
-    fn npc_type_basics(&self, npc_type: u32) -> Option<Option<(String, i32, i64)>> {
-        let (loaded, table) = self.ask(move |s| {
-            let t = s
-                .zone
-                .as_ref()
-                .and_then(|z| z.spawns.npctable.get(&npc_type));
+    /// An NPC type (of the zone's table, else the database). `Some(None)`: there is no such type; `None`: it cannot be
+    /// asked.
+    fn npc_type_row(&self, npc_type: u32) -> Option<Option<Arc<NpcType>>> {
+        let (loaded, disable_last) = self.ask(move |s| {
+            let z = s.zone.as_ref();
             (
-                t.map(|t| (t.name.clone(), i32::from(t.level), t.max_hp)),
-                s.db.t("npc_types"),
+                z.and_then(|z| z.spawns.npctable.get(&npc_type).cloned()),
+                s.rules.b("NPC:DisableLastNames"),
             )
         })?;
         if loaded.is_some() {
             return Some(loaded);
         }
-        self.instances
-            .write(async |db| {
-                use mysql_async::prelude::Queryable;
-                let sql = format!("SELECT name, level, hp FROM {table} WHERE id = {npc_type}");
-                let mut c = db.conn().await.ok()?;
-                let row = c.query_first::<(Vec<u8>, i32, i64), _>(sql).await.ok()?;
-                Some(row.map(|(name, level, hp)| (eq_db_repos::latin1_decode(&name), level, hp)))
-            })
-            .flatten()
+        self.instances.write(async |db| {
+            let mut own = Default::default();
+            db.load_npc_types_data(&mut own, npc_type, None, disable_last)
+                .await
+        })
     }
 }
 
@@ -872,23 +865,18 @@ impl QuestHost for ThreadHost {
     }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
         // QuestManager::spawn2 / unique_spawn: nil for a type without a npc_types row
-        let basics = match self.npc_type_basics(npc_type) {
+        let row = match self.npc_type_row(npc_type) {
             Some(None) => return None,
-            b => b.flatten(),
+            r => r.flatten(),
         };
         let slot = self
             .ask(move |s| s.entity.reserve_spawn(npc_type, unique))
             .flatten();
         // EntityList::AddNPC is inside the call: the lists this event has read get it too
         if let Some(eq_quest_lua::SpawnSlot::Reserved(id)) = slot {
-            let mut info = crate::quest_api::pending_npc_info(npc_type);
-            if let Some((name, level, hp)) = basics {
-                info.type_name.clone_from(&name);
-                // GetName is the name's own bytes, as npc_info reads them once the NPC is added
-                info.name =
-                    String::from_utf8_lossy(&eq_db_repos::latin1_encode(&name)).into_owned();
-                (info.level, info.hp, info.max_hp) = (level, hp, hp);
-            }
+            let made =
+                row.and_then(|t| self.ask(move |s| s.npc_info(&Npc::new(t, 0, [0.0; 4], None))));
+            let info = made.unwrap_or_else(|| crate::quest_api::pending_npc_info(npc_type));
             self.cur.borrow_mut().insert(id, Rc::new(info));
         }
         slot

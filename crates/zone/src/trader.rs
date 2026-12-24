@@ -1205,7 +1205,10 @@ impl Server {
             return;
         };
         if !self.entity.clients.get(&trader).is_some_and(|c| {
-            buy.item.NoDrop != 0 && buy.is_droppable(true, c.items.inv.fv_no_drop_rule)
+            buy.item.NoDrop != 0
+                && buy.is_droppable(true, c.items.inv.fv_no_drop_rule)
+                // the removal below refuses it, so the trader would keep it
+                && !buy.has_unrecorded()
         }) {
             self.trade_request_failed(id, tbs);
             return;
@@ -2856,28 +2859,40 @@ mod tests {
     /// A purchase whose copy the tables refuse is undone: the trader keeps the item, the coin goes back.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_not_saved_gives_the_coin_back() {
-        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'", false).await;
+        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'", false, false).await;
     }
 
     /// The same when the write is only slow: it lands after the purchase was undone and is taken out again.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_saved_late_leaves_one_copy() {
-        bazaar_buy_refused_by("inventory", "DO SLEEP(3)", false).await;
+        bazaar_buy_refused_by("inventory", "DO SLEEP(3)", false, false).await;
     }
 
     /// A row of the buyer's that has nothing to do with the purchase does not undo it.
     #[tokio::test]
     async fn a_bazaar_buy_stands_when_another_save_of_the_buyer_is_refused() {
-        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'", false).await;
+        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'", false, false).await;
     }
 
     /// The trader's session is dropped as late: what left them is written all the same, the buyer has it.
     #[tokio::test]
     async fn a_bazaar_buy_takes_the_item_from_a_trader_whose_saves_are_late() {
-        bazaar_buy_refused_by("inventory", "DO 0", true).await;
+        bazaar_buy_refused_by("inventory", "DO 0", true, false).await;
     }
 
-    async fn bazaar_buy_refused_by(table: &'static str, fault: &'static str, trader_behind: bool) {
+    /// The copy the buyer would get is made from the item id, and the removal from the trader refuses
+    /// custom data: the sale is refused, or both would keep one.
+    #[tokio::test]
+    async fn an_item_with_custom_data_is_not_bought_from_the_trader() {
+        bazaar_buy_refused_by("inventory", "DO 0", false, true).await;
+    }
+
+    async fn bazaar_buy_refused_by(
+        table: &'static str,
+        fault: &'static str,
+        trader_behind: bool,
+        custom: bool,
+    ) {
         use crate::inventory_profile::{InventoryProfile, invslot};
         use mysql_async::prelude::Queryable;
         let tables = [
@@ -2915,7 +2930,10 @@ mod tests {
             }
             let (trader, buyer) = (ids[0], ids[1]);
             let satchel = new(1, &mut s.items.serials);
-            let ware = new(2, &mut s.items.serials);
+            let mut ware = new(2, &mut s.items.serials);
+            if custom {
+                ware.custom_data.insert("maker".into(), "me".into());
+            }
             let serial = ware.serial_number;
             let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
             let t = s.cl(trader).unwrap();

@@ -43,7 +43,7 @@ const SPELL_THRESHOLD_GUARD: i32 = 452;
 const DMG_RUNE: i64 = -6;
 const DAMAGE_SHIELD: i32 = 59;
 const REVERSE_DS: i32 = 121;
-const SPELL_DAMAGE_SHIELD: i32 = 157;
+pub(crate) const SPELL_DAMAGE_SHIELD: i32 = 157;
 const DS_MITIGATION_AMOUNT: i32 = 467;
 const DS_MITIGATION_PERCENT: i32 = 468;
 /// Chat::DamageShield

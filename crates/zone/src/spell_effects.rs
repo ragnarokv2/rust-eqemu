@@ -755,8 +755,9 @@ impl Server {
             let hate = self.check_heal_aggro_amount(caster, entry, target, missing);
             self.add_heal_aggro(target, caster, hate);
         }
-        // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield
-        if entry.feedbackable && caster != target {
+        // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield (a resisted one has
+        // returned before)
+        if entry.feedbackable && caster != target && resist > 0.0 {
             Box::pin(self.damage_shield(target, caster, true, false)).await;
         }
         // BreakFeignDeathWhenCastOn: a hostile spell stands a feigned player up, resisted or not (and on its own caster)
@@ -4411,6 +4412,38 @@ pub(crate) mod tests {
                 && p.windows(4).any(|w| w == b"Bolt")
         });
         assert!(told);
+    }
+
+    /// SpellOnTarget: a fully resisted spell returns before the target's spell damage shield. Before, the shield
+    /// answered a resisted spell too.
+    #[tokio::test]
+    async fn a_resisted_spell_does_not_meet_the_spell_damage_shield() {
+        let (mut s, caster, npc) = zone_fixture();
+        let shield = spell(355, crate::spell_mods::SPELL_DAMAGE_SHIELD, -5, 10, false);
+        s.spells.insert_for_test(shield);
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.combat.resists = [32000; 7];
+            n.npc_type = Arc::new(t);
+            n.mob.level = 60;
+            let row = CharacterBuffs {
+                spell_id: 355,
+                ticsremaining: 10,
+                ..Default::default()
+            };
+            n.buffs.slots = vec![Some(Buff { row, caster: npc })];
+        }
+        let mut nuke = spell(354, 0, -1, 0, true);
+        nuke.formula.resist_type = 1;
+        nuke.feedbackable = true;
+        s.spells.insert_for_test(nuke.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &nuke).await;
+        assert_eq!(s.entity.clients[&caster].current_hp, 20);
+        // the same spell, not resisted, is answered
+        nuke.formula.resist_type = 0;
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &nuke).await;
+        assert!(s.entity.clients[&caster].current_hp < 20);
     }
 
     /// `DoBuffTic`: a positive SE_CurrentHP in a buff is a regeneration the regen bonus carries (`HPRegen`);

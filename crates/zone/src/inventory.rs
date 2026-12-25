@@ -1479,6 +1479,16 @@ impl Server {
 
     /// Writes held saves of character `cid` as one transaction (queued).
     pub(crate) async fn submit_held_saves(&mut self, cid: u32, ops: Vec<InvOp>) {
+        self.submit_held_behind(cid, ops, None).await
+    }
+
+    /// `behind`: see `DbWriter::submit_item`.
+    pub(crate) async fn submit_held_behind(
+        &mut self,
+        cid: u32,
+        ops: Vec<InvOp>,
+        behind: Option<crate::writer::Mark>,
+    ) {
         if ops.is_empty() {
             return;
         }
@@ -1498,7 +1508,7 @@ impl Server {
         let ops = std::sync::Arc::new(ops);
         let job = move |db| write_inventory(db, cid, ops.clone(), true);
         let moving = self.items.moving;
-        self.writer.submit_item(cid, job, moving, None).await;
+        self.writer.submit_item(cid, job, moving, behind).await;
     }
 
     /// `ops` of character `cid` join the held saves if a transaction is open, else they are one of

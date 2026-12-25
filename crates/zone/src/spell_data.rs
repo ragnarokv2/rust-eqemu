@@ -1,6 +1,6 @@
 //! The zone's spell records, loaded from the source table for shared memory.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use eq_db_repos::Entity;
@@ -32,14 +32,33 @@ pub struct Spells {
 /// distance columns too (`SpellData::is_distance_modifier`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpellExtra {
-    pub player_1: String,
-    pub you_cast: String,
-    pub other_casts: String,
-    pub cast_on_you: String,
-    pub cast_on_other: String,
-    pub spell_fades: String,
+    pub player_1: Arc<str>,
+    pub you_cast: Arc<str>,
+    pub other_casts: Arc<str>,
+    pub cast_on_you: Arc<str>,
+    pub cast_on_other: Arc<str>,
+    pub spell_fades: Arc<str>,
     pub ints: SpellInts,
     pub deities: [i32; 17],
+}
+
+impl SpellExtra {
+    /// Most spells repeat another's messages: one copy of each
+    fn share(&mut self, seen: &mut HashSet<Arc<str>>) {
+        for s in [
+            &mut self.player_1,
+            &mut self.you_cast,
+            &mut self.other_casts,
+            &mut self.cast_on_you,
+            &mut self.cast_on_other,
+            &mut self.spell_fades,
+        ] {
+            match seen.get(s) {
+                Some(first) => *s = first.clone(),
+                None => drop(seen.insert(s.clone())),
+            }
+        }
+    }
 }
 
 /// The plain number columns of `SpellExtra`
@@ -236,12 +255,12 @@ impl SpellData {
 
     pub(crate) fn from_row(r: SpellsNew, id: u16) -> Self {
         let extra = Box::new(SpellExtra {
-            player_1: r.player_1.clone(),
-            you_cast: r.you_cast.clone(),
-            other_casts: r.other_casts.clone(),
-            cast_on_you: r.cast_on_you.clone(),
-            cast_on_other: r.cast_on_other.clone(),
-            spell_fades: r.spell_fades.clone(),
+            player_1: r.player_1.as_str().into(),
+            you_cast: r.you_cast.as_str().into(),
+            other_casts: r.other_casts.as_str().into(),
+            cast_on_you: r.cast_on_you.as_str().into(),
+            cast_on_other: r.cast_on_other.as_str().into(),
+            spell_fades: r.spell_fades.as_str().into(),
             ints: SpellInts {
                 short_buff_box: i32::from(r.short_buff_box as i8),
                 ae_duration: r.AEDuration,
@@ -485,6 +504,7 @@ impl Spells {
         let repo = db.repo::<SpellsNew>();
         let mut conn = None;
         let mut lane = Lane::default();
+        let mut seen = HashSet::new();
         for &start in starts.iter().skip(k).step_by(lanes) {
             let end = (start + 1023).min(u32::from(u16::MAX) - 1);
             let filter = format!("id BETWEEN {start} AND {end} AND player_1 <> ''");
@@ -518,7 +538,9 @@ impl Spells {
             lane.spells.extend(rows.iter().map(|r| {
                 let r = SpellsNew::from_row(&eq_db_repos::Cells(r));
                 let id = r.id as u16;
-                SpellData::from_row(r, id)
+                let mut spell = SpellData::from_row(r, id);
+                spell.extra.share(&mut seen);
+                spell
             }));
         }
         lane
@@ -691,6 +713,24 @@ mod short_buff_tests {
         assert!(!SpellData::from_row(row(1, 8, 1, 0), 1).formula.detrimental);
         assert!(!SpellData::from_row(row(0, 41, 0, 0), 2).formula.detrimental);
         assert!(SpellData::from_row(row(0, 5, 0, 0), 3).formula.detrimental);
+    }
+}
+
+#[cfg(test)]
+mod share_tests {
+    use super::*;
+
+    #[test]
+    fn equal_messages_are_held_once() {
+        let mut seen = HashSet::new();
+        let [a, b] = [1, 2].map(|id| {
+            let mut s = SpellData::from_row(SpellsNew::default(), id);
+            s.extra.spell_fades = "It fades.".into();
+            s.extra.share(&mut seen);
+            s
+        });
+        assert!(Arc::ptr_eq(&a.extra.spell_fades, &b.extra.spell_fades));
+        assert_eq!(&*b.extra.spell_fades, "It fades.");
     }
 }
 

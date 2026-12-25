@@ -1,0 +1,17 @@
+[package]
+name = "eq-sqlcheck"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Checks every SQL statement in the Rust source against a real database schema (PREPARE, never executed)"
+publish = false
+
+[dependencies]
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+regex = "1"
+syn = { version = "2", default-features = false, features = ["parsing"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

@@ -22,6 +22,8 @@ jobs:
       - run: cargo test --workspace
       # every test of diff_cpp is in exactly one step of the Acceptance and Fuzz workflows
       - run: .github/check-diff-shards.py
+      # every relative link and backticked file path of README.md and docs/ exists
+      - run: .github/check-doc-links.py
       # docs/ledger is what the source gives, and no count of missing units got worse (docs/ledger/README.md)
       - run: cargo run -p eq-ledger -- check
   # security advisories, licences and crate sources (deny.toml)

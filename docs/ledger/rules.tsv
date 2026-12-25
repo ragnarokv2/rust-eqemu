@@ -100,7 +100,7 @@ Character:EnableAggroMeter	present	crates/zone/src/aggro_meter.rs	-	bool
 Character:KeepLevelOverMax	present	crates/zone/src/death.rs	-	bool
 Character:FoodLossPerUpdate	present	crates/zone/src/food.rs	-	int
 Character:EnableHungerPenalties	present	crates/zone/src/vitals.rs	-	bool
-Character:EnableFoodRequirement	present	crates/eq-quest-lua/src/api.rs	-	bool
+Character:EnableFoodRequirement	present	crates/eq-quest-lua/src/api/ent.rs	-	bool
 Character:BaseInstrumentSoftCap	present	crates/zone/src/bard.rs	-	int
 Character:UseSpellFileSongCap	present	crates/zone/src/bard.rs	-	bool
 Character:BaseRunSpeedCap	present	crates/zone/src/run_speed.rs	-	int
@@ -123,8 +123,8 @@ Character:IksarCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:OgreCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:TrollCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:ActiveInvSnapshots	present	crates/zone/src/inventory.rs	-	bool
-Character:InvSnapshotMinIntervalM	present	crates/zone/src/gmcmd_rest26.rs	-	int
-Character:InvSnapshotMinRetryM	present	crates/zone/src/gmcmd_rest26.rs	-	int
+Character:InvSnapshotMinIntervalM	present	crates/zone/src/gmcmd_rest26/items.rs	-	int
+Character:InvSnapshotMinRetryM	present	crates/zone/src/gmcmd_rest26/items.rs	-	int
 Character:InvSnapshotHistoryD	present	crates/world/src/db.rs	-	int
 Character:RestrictSpellScribing	present	crates/zone/src/spell_book.rs	-	bool
 Character:UseStackablePickPocketing	present	crates/zone/src/bot/commands/skills.rs	-	bool
@@ -246,7 +246,7 @@ Pets:PetPowerLevelCap	present	crates/zone/src/pets.rs	-	real
 Pets:LivelikeBreakCharmOnInvis	present	crates/zone/src/spell_invis.rs	-	bool
 Pets:ClientPetsUseOwnerNameInLastName	present	crates/zone/src/pet_kinds.rs	-	bool
 Pets:CanTakeNoDrop	present	crates/zone/src/pets.rs	-	bool
-Pets:PetTauntRange	present	crates/zone/src/special_attacks.rs	-	int
+Pets:PetTauntRange	present	crates/zone/src/special_attacks/npc.rs	-	int
 Pets:AlwaysAllowPetRename	present	crates/zone/src/client_packet.rs	-	bool
 Pets:PetsRequireLoS	present	crates/zone/src/pets.rs	-	bool
 GM:MinStatusToSummonItem	excluded	upstream reads it only inside commented-out code of Client::SummonItem (inventory.cpp)	-	evidence.tsv
@@ -261,7 +261,7 @@ World:EnableReturnHomeButton	present	crates/world/src/charsel.rs	-	bool
 World:MaxLevelForTutorial	present	crates/world/src/charsel.rs	-	int
 World:TutorialZoneID	present	crates/world/src/charcreate.rs	-	int
 World:MinOfflineTimeToReturnHome	present	crates/world/src/charsel.rs	-	int
-World:MaxClientsPerIP	present	crates/eq-quest-lua/src/api.rs	-	int
+World:MaxClientsPerIP	present	crates/eq-quest-lua/src/api/ent.rs	-	int
 World:ExemptMaxClientsStatus	present	crates/world/src/client.rs	-	int
 World:AddMaxClientsPerIP	present	crates/world/src/client.rs	-	int
 World:AddMaxClientsStatus	present	crates/world/src/client.rs	-	int
@@ -280,14 +280,14 @@ World:PVPMinLevel	present	crates/zone/src/vitals.rs	-	int
 World:IsGMPetitionWindowEnabled	present	crates/world/src/client.rs	-	bool
 World:FVNoDropFlag	present	crates/world/src/client.rs	-	int
 World:IPLimitDisconnectAll	present	crates/world/src/client.rs	-	bool
-World:TellQueueSize	present	crates/world/src/zones.rs	-	int
+World:TellQueueSize	present	crates/world/src/zones/messages.rs	-	int
 World:StartZoneSameAsBindOnCreation	present	crates/world/src/charcreate.rs	-	bool
 World:EnforceCharacterLimitAtLogin	present	crates/world/src/login.rs	-	bool
 World:EnableDevTools	present	crates/zone/src/gmcmd_rest26.rs	-	bool
 World:EnableChecksumVerification	present	crates/world/src/client.rs	-	bool
 World:MaximumQuestErrors	present	crates/eq-quest-lua/src/lib.rs	-	int
 World:BootHour	present	crates/world/src/lib.rs	-	int
-World:UseItemLinksForKeyRing	present	crates/eq-quest-lua/src/api.rs	-	bool
+World:UseItemLinksForKeyRing	present	crates/eq-quest-lua/src/api/ent.rs	-	bool
 World:UseOldShadowKnightClassExport	present	crates/zone/src/npc_emotes.rs	-	bool
 World:IPExemptionZones	present	crates/world/src/client.rs	-	string
 World:MOTD	present	crates/world/src/client.rs	-	string
@@ -388,7 +388,7 @@ Spells:AdditiveBonusWornType	present	crates/zone/src/bonuses.rs	-	int
 Spells:UseCHAScribeHack	present	crates/zone/src/gmcmd_cmds.rs	-	bool
 Spells:BuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
-Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects.rs	-	int
+Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects/ticks.rs	-	int
 Spells:SuccorFailChance	present	crates/zone/src/bind_effects.rs	-	int
 Spells:FRProjectileItem_Titanium	excluded	S4 client versions other than RoF2: the Titanium projectile item id	-	evidence.tsv
 Spells:FRProjectileItem_SOF	present	crates/zone/src/spell_projectile.rs	-	int
@@ -447,7 +447,7 @@ Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	present	crates/zone/src/spells.rs	-	bool
 Spells:TargetsTargetRequiresCombatRange	present	crates/zone/src/spell_targets.rs	-	bool
 Spells:NPCBuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
-Spells:ResurrectionEffectBlock	present	crates/eq-quest-lua/src/api.rs	-	int
+Spells:ResurrectionEffectBlock	present	crates/eq-quest-lua/src/api/eq.rs	-	int
 Spells:WaterMatchRequiredForLoS	present	crates/zone/src/los_cheat.rs	-	bool
 Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
@@ -474,7 +474,7 @@ Spells:PointBlankAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
 Spells:DefaultAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
 Spells:AllowFocusOnSkillDamageSpells	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:AlwaysStackSpells	present	crates/zone/src/buffs.rs	-	string
-Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks.rs	-	real
+Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks/npc.rs	-	real
 Combat:PetBaseCritChance	present	crates/zone/src/bonus_consumers.rs	-	int
 Combat:NPCBashKickLevel	present	crates/zone/src/merc_combat.rs	-	int
 Combat:NPCKickStunLevel	present	crates/zone/src/bash_stun.rs	-	int
@@ -502,22 +502,22 @@ Combat:ProcDexDivideBy	present	crates/zone/src/procs.rs	-	real
 Combat:MinRangedAttackDist	present	crates/zone/src/bot/ai.rs	-	int
 Combat:ArcheryBonusRequiresStationary	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:ArcheryBonusLevelRequirement	present	crates/eq-formulas/src/rules.rs	-	int
-Combat:ArcheryNPCMultiplier	present	crates/zone/src/special_attacks.rs	-	real
+Combat:ArcheryNPCMultiplier	present	crates/zone/src/special_attacks/ranged.rs	-	real
 Combat:AssistNoTargetSelf	present	crates/zone/src/player_skills.rs	-	bool
-Combat:MaxRampageTargets	present	crates/zone/src/special_attacks.rs	-	int
-Combat:DefaultRampageTargets	present	crates/zone/src/special_attacks.rs	-	int
-Combat:RampageHitsTarget	present	crates/zone/src/special_attacks.rs	-	bool
-Combat:MaxFlurryHits	present	crates/zone/src/special_attacks.rs	-	int
+Combat:MaxRampageTargets	present	crates/zone/src/special_attacks/npc.rs	-	int
+Combat:DefaultRampageTargets	present	crates/zone/src/special_attacks/npc.rs	-	int
+Combat:RampageHitsTarget	present	crates/zone/src/special_attacks/npc.rs	-	bool
+Combat:MaxFlurryHits	present	crates/zone/src/special_attacks/npc.rs	-	int
 Combat:MinHastedDelay	present	crates/zone/src/bot/ranged.rs	-	int
 Combat:AvgDefProcsPerMinute	present	crates/zone/src/procs.rs	-	real
 Combat:DefProcPerMinAgiContrib	present	crates/zone/src/procs.rs	-	real
-Combat:NPCFlurryChance	present	crates/zone/src/special_attacks.rs	-	int
+Combat:NPCFlurryChance	present	crates/zone/src/special_attacks/npc.rs	-	int
 Combat:TauntOverLevel	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntOverAggro	present	crates/zone/src/special_attacks.rs	-	int
 Combat:TauntChanceBonus	present	crates/zone/src/special_attacks.rs	-	int
 Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
-Combat:EXPFromDmgShield	present	crates/zone/src/spell_effects.rs	-	bool
+Combat:EXPFromDmgShield	present	crates/zone/src/spell_effects/hate.rs	-	bool
 Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BerserkerFrenzyStart	present	crates/zone/src/bot/ai.rs	-	int
 Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/ai.rs	-	int
@@ -542,8 +542,8 @@ Combat:UseExtendedPoisonProcs	present	crates/zone/src/procs.rs	-	bool
 Combat:EnableSneakPull	present	crates/zone/src/aggro.rs	-	bool
 Combat:SneakPullAssistRange	present	crates/zone/src/aggro.rs	-	int
 Combat:Classic2HBAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	bool
-Combat:ArcheryConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
-Combat:ThrowingConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:ArcheryConsumesAmmo	present	crates/zone/src/special_attacks/ranged.rs	-	bool
+Combat:ThrowingConsumesAmmo	present	crates/zone/src/special_attacks/ranged.rs	-	bool
 Combat:UseLiveRiposteMechanics	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:FrontalStunImmunityClasses	present	crates/zone/src/bash_stun.rs	-	int
 Combat:NPCsUseFrontalStunImmunityClasses	present	crates/zone/src/bash_stun.rs	-	bool
@@ -603,12 +603,12 @@ NPC:UseBaneDamage	present	crates/zone/src/combat.rs	-	bool
 NPC:SayPauseTimeInSec	present	crates/zone/src/quest_mob_ops.rs	-	int
 NPC:OOCRegen	present	crates/zone/src/pet_kinds.rs	-	int
 NPC:BuffFriends	present	crates/zone/src/npc_spells.rs	-	bool
-NPC:EnableNPCQuestJournal	present	crates/eq-quest-lua/src/api.rs	-	bool
+NPC:EnableNPCQuestJournal	present	crates/eq-quest-lua/src/api/ent.rs	-	bool
 NPC:LastFightingDelayMovingMin	present	crates/zone/src/ai.rs	-	int
 NPC:LastFightingDelayMovingMax	present	crates/zone/src/ai.rs	-	int
 NPC:SmartLastFightingDelayMoving	present	crates/zone/src/movement.rs	-	bool
-NPC:StartEnrageValue	present	crates/zone/src/special_attacks.rs	-	int
-NPC:LiveLikeEnrage	present	crates/zone/src/special_attacks.rs	-	bool
+NPC:StartEnrageValue	present	crates/zone/src/special_attacks/npc.rs	-	int
+NPC:LiveLikeEnrage	present	crates/zone/src/special_attacks/npc.rs	-	bool
 NPC:EnableMeritBasedFaction	present	crates/zone/src/death.rs	-	bool
 NPC:NPCToNPCAggroTimerMin	present	crates/zone/src/aggro.rs	-	int
 NPC:NPCToNPCAggroTimerMax	present	crates/zone/src/aggro.rs	-	int
@@ -644,7 +644,7 @@ Aggro:UseLevelAggro	present	crates/zone/src/aggro.rs	-	bool
 Aggro:ClientAggroCheckMovingInterval	present	crates/zone/src/combat.rs	-	int
 Aggro:ClientAggroCheckIdleInterval	present	crates/zone/src/combat.rs	-	int
 Aggro:PetAttackRange	present	crates/zone/src/pets.rs	-	real
-Aggro:NPCAggroMaxDistanceEnabled	present	crates/zone/src/special_attacks.rs	-	bool
+Aggro:NPCAggroMaxDistanceEnabled	present	crates/zone/src/special_attacks/npc.rs	-	bool
 Aggro:AggroPlayerPets	present	crates/zone/src/aggro.rs	-	bool
 Aggro:UndeadAlwaysAggro	present	crates/zone/src/aggro.rs	-	bool
 Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int
@@ -652,7 +652,7 @@ Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	present	crates/zone/src/aggro.rs	-	bool
-TaskSystem:EnableTaskSystem	present	crates/eq-quest-lua/src/api.rs	-	bool
+TaskSystem:EnableTaskSystem	present	crates/eq-quest-lua/src/api/eq.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
 TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool
@@ -835,9 +835,9 @@ Chat:IntervalDurationMS	present	crates/ucs/src/rules.rs	-	int
 Chat:KarmaUpdateIntervalMS	present	crates/zone/src/client.rs	-	int
 Chat:KarmaGlobalChatLimit	present	crates/ucs/src/rules.rs	-	int
 Chat:GlobalChatLevelLimit	present	crates/ucs/src/rules.rs	-	int
-Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/api.rs	-	bool
-Chat:AutoInjectSaylinksToClientMessage	present	crates/eq-quest-lua/src/api.rs	-	bool
-Chat:QuestDialogueUsesDialogueWindow	present	crates/eq-quest-lua/src/api.rs	-	bool
+Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/api/ent.rs	-	bool
+Chat:AutoInjectSaylinksToClientMessage	present	crates/eq-quest-lua/src/api/entity_list.rs	-	bool
+Chat:QuestDialogueUsesDialogueWindow	present	crates/eq-quest-lua/src/api/ent.rs	-	bool
 Chat:DialogueWindowAnimatesNPCsIfNoneSet	present	crates/zone/src/dialogue_window.rs	-	bool
 Chat:AlwaysCaptureCommandText	present	crates/zone/src/chat.rs	-	bool
 Merchant:UsePriceMod	present	crates/zone/src/merchant.rs	-	bool
@@ -908,21 +908,21 @@ QueryServ:PlayerLogZone	excluded	no upstream reader at 1d9cb5c (declared in rule
 QueryServ:PlayerLogDeaths	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogConnectDisconnect	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogLevels	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
-QueryServ:PlayerLogAARate	present	crates/zone/src/quest.rs	-	bool
+QueryServ:PlayerLogAARate	present	crates/zone/src/quest/events.rs	-	bool
 QueryServ:PlayerLogQGlobalUpdate	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogTaskUpdates	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogAAPurchases	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogTradeSkillEvents	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogIssuedCommandes	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogAlternateCurrencyTransactions	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
-Inventory:EnforceAugmentRestriction	present	crates/zone/src/gmcmd_rest26.rs	-	bool
+Inventory:EnforceAugmentRestriction	present	crates/zone/src/gmcmd_rest26/items.rs	-	bool
 Inventory:EnforceAugmentUsability	present	crates/zone/src/inventory.rs	-	bool
 Inventory:EnforceAugmentWear	present	crates/zone/src/inventory.rs	-	bool
 Inventory:DeleteTransformationMold	present	crates/zone/src/tradeskills.rs	-	bool
 Inventory:AllowAnyWeaponTransformation	present	crates/zone/src/tradeskills.rs	-	bool
 Inventory:TransformSummonedBags	present	crates/zone/src/inventory.rs	-	bool
 Inventory:AllowMultipleOfSameAugment	present	crates/zone/src/augments.rs	-	bool
-Inventory:AlternateAugmentationSealer	present	crates/zone/src/gmcmd_rest26.rs	-	int
+Inventory:AlternateAugmentationSealer	present	crates/zone/src/gmcmd_rest26/items.rs	-	int
 Inventory:LazyLoadBank	present	crates/zone/src/inventory.rs	-	bool
 Client:UseLiveFactionMessage	present	crates/zone/src/faction.rs	-	bool
 Client:UseLiveBlockedMessage	present	crates/zone/src/buffs.rs	-	bool

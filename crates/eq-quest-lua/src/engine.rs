@@ -34,6 +34,7 @@ impl QuestEngine {
             paths,
             mods_dir: RefCell::new(None),
             server_commands: Default::default(),
+            max_mods: Default::default(),
             lua: RefCell::new(Lua::new()),
             st: RefCell::new(State::default()),
             player_extra: RefCell::new((None, None)),

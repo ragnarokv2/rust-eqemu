@@ -242,6 +242,8 @@ pub(crate) struct Inner {
     mods_dir: RefCell<Option<PathBuf>>,
     /// the commands a script cannot take; kept over reloads
     server_commands: RefCell<HashSet<String>>,
+    /// the maximum hooks (`GetMaxHP`, `GetMaxMana`) each mod had when it last loaded; kept over reloads
+    max_mods: RefCell<HashSet<(&'static str, String)>>,
     lua: RefCell<Lua>,
     pub st: RefCell<State>,
     /// the item / entity a player event carries (loot: item and corpse, click door: the door id)

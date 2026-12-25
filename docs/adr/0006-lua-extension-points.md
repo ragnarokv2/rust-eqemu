@@ -33,7 +33,7 @@ A hook follows the convention of the 17 that exist (`ignore_default`, `return_va
 the mods of `load_order.txt` run one after another, any of them sets `ignore_default`, the last one that returns
 a value wins. The new hooks check the value: missing, not a number, not finite, negative or beyond the range of
 the field means the stock result and one log line per hook until the next reload. Maximum hit points and mana
-keep the hook's last answer instead while it fails or a mod does not load, because the stock number would cut a
+keep the hook's last answer instead while it fails or a mod that had it does not load, because the stock number would cut a
 player's current points for good. A price factor the hook changed also caps what selling pays at that merchant;
 one it leaves alone is priced as stock.
 

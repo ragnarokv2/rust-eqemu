@@ -517,4 +517,44 @@ end
             assert_eq!(reload(&mut s, &lua), (4321, 4321));
         }
     }
+
+    #[test]
+    fn a_broken_mod_keeps_the_maximum_while_another_mod_still_answers() {
+        let (mut s, id, _npc) = zone_fixture();
+        let dir = mods_dir("first", &always("GetMaxHP", "5"));
+        // the mod listed last wins
+        std::fs::write(dir.join("mods/load_order.txt"), "first.lua\nsecond.lua\n").unwrap();
+        std::fs::write(dir.join("mods/second.lua"), always("GetMaxHP", "4321")).unwrap();
+        start_with_mods(&mut s, &dir);
+        let dir = Dir(dir);
+        let hp = |s: &mut Server, id: u16| {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.calc_bonuses(&s.combat_data, &s.rules);
+            c.max_hp
+        };
+        assert_eq!(hp(&mut s, id), 4321);
+        let second = dir.0.join("mods/second.lua");
+        std::fs::write(&second, "function GetMaxHP(e) return").unwrap();
+        for _ in 0..2 {
+            s.quests_load(false);
+            assert_eq!(hp(&mut s, id), 4321);
+        }
+
+        // at death the client takes a new id, and its answer with it
+        let new = s.entity.rekey_client(id).unwrap();
+        s.quest_client_rekeyed(id, new);
+        assert_eq!(hp(&mut s, new), 4321);
+
+        // gone from the zone, its answer too: whoever gets the id next gets what the other mod says
+        s.quest_mob_removed(new);
+        assert_eq!(hp(&mut s, new), 5);
+
+        // a mod that loads without the hook is an answer
+        std::fs::write(&second, always("GetMaxHP", "4321")).unwrap();
+        s.quests_load(false);
+        assert_eq!(hp(&mut s, new), 4321);
+        std::fs::write(&second, "").unwrap();
+        s.quests_load(false);
+        assert_eq!(hp(&mut s, new), 5);
+    }
 }

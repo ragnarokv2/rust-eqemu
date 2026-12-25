@@ -755,10 +755,11 @@ impl Server {
     pub fn quest_mob_removed(&mut self, id: u16) {
         self.quest_prox_removed(id);
         // (also for a mob without timers: its entity variables go with it)
-        if let Some(q) = self.quests.as_ref()
-            && let Ok(t) = q.tx.lock()
-        {
-            let _ = t.send(Req::StopTimers(id as u32));
+        if let Some(q) = self.quests.as_ref() {
+            q.bridge.forget(id);
+            if let Ok(t) = q.tx.lock() {
+                let _ = t.send(Req::StopTimers(id as u32));
+            }
         }
     }
 
@@ -767,10 +768,11 @@ impl Server {
     pub(crate) fn quest_client_rekeyed(&mut self, old: u16, new: u16) {
         self.quest_prox_rekey(old, new);
         self.handin_rekey(old, new);
-        if let Some(q) = self.quests.as_ref()
-            && let Ok(t) = q.tx.lock()
-        {
-            let _ = t.send(Req::RekeyClient(u32::from(old), u32::from(new)));
+        if let Some(q) = self.quests.as_ref() {
+            q.bridge.rekey(old, new);
+            if let Ok(t) = q.tx.lock() {
+                let _ = t.send(Req::RekeyClient(u32::from(old), u32::from(new)));
+            }
         }
     }
 

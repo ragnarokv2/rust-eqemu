@@ -150,9 +150,10 @@ quote more than is paid. None of this stops buying at a cheap merchant and selli
 when your hook has changed its answer: keep the factors steady if that matters. The factors need the rule
 `Merchant:UsePriceMod`, which is on by default.
 
-While `GetMaxHP` or `GetMaxMana` fails or returns a wrong value, or a mod of `load_order.txt` does not load, a
-player keeps the hook's last answer, also after `#reload quest`: a typo cuts nobody's hit points. Taking the hook
-out goes back to the server's number. `#reload quest hard` forgets the last answers.
+While `GetMaxHP` or `GetMaxMana` fails or returns a wrong value, or a mod that had the hook does not load, a
+player keeps the hook's last answer, also after `#reload quest`: a typo cuts nobody's hit points. A player who
+enters the zone meanwhile has no last answer and gets what your other mods or the server give. Taking the hook out
+goes back to the server's number. `#reload quest hard` forgets the last answers.
 
 In `GetMaxHP`, `GetMaxMana`, `GetHPRegen` and `GetManaRegen`, `e.self` only knows its hit points, maximum hit
 points, level, race, class and gender. A new maximum never heals and never kills: current hit points and mana are

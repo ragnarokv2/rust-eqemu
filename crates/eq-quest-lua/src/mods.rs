@@ -146,6 +146,16 @@ impl QuestEngine {
             .any(|m| !m.is_empty() && !st.loaded.contains(m))
     }
 
+    /// The maximum hooks of the mods that did not load and had them when they last did.
+    pub fn lost_max_hooks(&self) -> Vec<&'static str> {
+        let st = self.0.st.borrow();
+        let had = self.0.max_mods.borrow();
+        had.iter()
+            .filter(|(_, m)| st.mods.contains(m) && !st.loaded.contains(m))
+            .map(|&(hook, _)| hook)
+            .collect()
+    }
+
     /// `LuaParser::<hook>`: every mod that defines `hook` runs with the event table `e`. The hooks:
     /// `LuaParser::MeleeMitigation`, `LuaParser::ApplyDamageTable`, `LuaParser::AvoidDamage`,
     /// `LuaParser::CheckHitChance`, `LuaParser::TryCriticalHit`, `LuaParser::CommonOutgoingHitSuccess`,
@@ -226,6 +236,17 @@ impl Inner {
             let name = line.split([' ', '\r']).next().unwrap_or("");
             self.st.borrow_mut().mods.push(name.to_string());
             self.load_script(&dir.join(name), name);
+            // a mod that did not load keeps what it had
+            if self.st.borrow().loaded.contains(name) {
+                for hook in ["GetMaxHP", "GetMaxMana"] {
+                    let key = (hook, name.to_string());
+                    if self.has_function(hook, name) {
+                        self.max_mods.borrow_mut().insert(key);
+                    } else {
+                        self.max_mods.borrow_mut().remove(&key);
+                    }
+                }
+            }
         }
     }
 

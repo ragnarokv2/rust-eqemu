@@ -387,13 +387,34 @@ const BROKEN_MODS: &str = "!broken";
 /// hit points, mana; a script's reads beyond that find nothing) and the script's actions wait for the next
 /// `quest_flush`. Skipped while an event of the script thread is running (it is waiting on the zone); the
 /// maximum hit points and mana then are the mod's last answer for that entity. So are they while the hook
-/// fails, or a mod does not load: a typo and `#reload quest` must not cut anyone's hit points.
+/// fails, a mod that had it does not load (`!GetMaxHP` in the set), or a mod does not load and no other defines
+/// it: a typo and `#reload quest` must not cut anyone's hit points.
 pub(crate) struct ModBridge {
     tx: Mutex<Sender<Req>>,
     hooks: Arc<Mutex<std::collections::HashSet<String>>>,
     busy: Arc<AtomicBool>,
     pending: Mutex<Vec<Action>>,
     last_max: Mutex<HashMap<(&'static str, u16), eq_formulas::mods::ModCall>>,
+}
+
+impl ModBridge {
+    /// The entity left the zone: a later one with its id is not given its maximum.
+    fn forget(&self, id: u16) {
+        if let Ok(mut m) = self.last_max.lock() {
+            m.retain(|k, _| k.1 != id);
+        }
+    }
+
+    /// A client's new id at its death takes the answers along.
+    fn rekey(&self, old: u16, new: u16) {
+        if let Ok(mut m) = self.last_max.lock() {
+            for hook in ["GetMaxHP", "GetMaxMana"] {
+                if let Some(v) = m.remove(&(hook, old)) {
+                    m.insert((hook, new), v);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -442,6 +463,14 @@ impl eq_formulas::mods::ModHooks for ModBridge {
         let last = || self.last_max.lock().ok()?.get(&kept?).cloned();
         {
             let hooks = self.hooks.lock().ok()?;
+            // a mod that had this maximum is missing: what the others say is not the whole answer
+            if kept.is_some()
+                && hooks.contains(BROKEN_MODS)
+                && hooks.contains(&format!("!{hook}"))
+                && let Some(l) = last()
+            {
+                return Some(l);
+            }
             if !hooks.contains(hook) {
                 if hooks.contains(BROKEN_MODS) {
                     return last();
@@ -653,6 +682,7 @@ fn engine_thread(
     let note_mods = |engine: &QuestEngine| {
         if let Ok(mut m) = mod_hooks.lock() {
             *m = engine.mod_hooks().into_iter().collect();
+            m.extend(engine.lost_max_hooks().iter().map(|h| format!("!{h}")));
             if engine.mods_broken() {
                 m.insert(BROKEN_MODS.to_string());
             }

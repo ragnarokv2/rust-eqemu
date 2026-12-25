@@ -6,3 +6,4 @@
 2026-12-25 | zone: the 16.7 ms stream tick only while a client is connected | a sleeping zone burns 321 ms -> 211 ms CPU and wakes 6185 -> 2828 times per 60 s | one zone, no client, release with fat LTO, 3 interleaved runs, medians (x86_64)
 2026-12-25 | zone: one copy of each repeated spell message (40722 spells, 12426 distinct sets) | mean memory of all processes 253 MB -> 238 MB, sleeping zone RSS 63.0 MB -> 57.6 MB | compare_cpp Rust only as above, and one sleeping zone (x86_64)
 2026-12-25 | zone: the skill cap level table takes the cap table's own hasher instead of SipHash | every skill's cap once 1117 ns -> 606 ns | release, fat LTO, x86_64, median of 36 timed loops per side
+2026-12-25 | zone: the combat Mob of a client or an NPC is filled in place, not built aside and copied over (17 KB) | npc_mob 5022 ns -> 3387 ns, client_mob 4891 ns -> 4483 ns (with the hasher above) | release, fat LTO, x86_64, median of 36 timed loops per side

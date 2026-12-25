@@ -417,6 +417,12 @@ impl From<&Client> for Body {
         }
     }
 }
+impl From<&Box<Npc>> for Body {
+    fn from(n: &Box<Npc>) -> Self {
+        Self::from(&**n)
+    }
+}
+
 impl From<&Npc> for Body {
     fn from(n: &Npc) -> Self {
         Self {
@@ -833,19 +839,20 @@ impl Client {
 }
 
 /// What the formulas' `Mob` takes from the shared mob state, for a client and an NPC alike.
+// assigned in place: a `Mob` literal is built aside and copied over, 17 KB a call
+#[allow(clippy::field_reassign_with_default)]
 pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
-    Mob {
-        entity_id: m.id,
-        level: m.level,
-        class: m.class_,
-        race: m.race,
-        gender: m.gender,
-        spellbonuses: m.buffs.stats.clone(),
-        invisible: m.invisible != 0,
-        invisible_undead: m.invisible_undead != 0,
-        see_invis_undead: m.see_invis_undead != 0,
-        ..Mob::default()
-    }
+    let mut out = Mob::default();
+    out.entity_id = m.id;
+    out.level = m.level;
+    out.class = m.class_;
+    out.race = m.race;
+    out.gender = m.gender;
+    out.spellbonuses = m.buffs.stats.clone();
+    out.invisible = m.invisible != 0;
+    out.invisible_undead = m.invisible_undead != 0;
+    out.see_invis_undead = m.see_invis_undead != 0;
+    out
 }
 
 /// `Client::GetSkill`: the profile's value with the item skill modifier; 0 past the highest skill
@@ -874,33 +881,32 @@ pub(crate) fn npc_skill(n: &Npc, db: &CombatData, i: usize) -> u16 {
 
 pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let pp = &c.pp;
-    let mut m = Mob {
-        is_client: true,
-        base_race: pp.race as u16,
-        drakkin_heritage: pp.drakkin_heritage,
-        deity: c.deity,
-        sitting: c.combat.sitting(),
-        berserk: c.combat.berserk,
-        use_double_melee_round_dmg_bonus: c.combat.double_melee_round,
-        gm: pp.gm,
-        exp: pp.exp,
-        current_hp: c.combat_hp(),
-        max_hp: c.max_hp,
-        current_mana: i64::from(pp.mana),
-        aabonuses: c.aa.bonuses.clone(),
-        per_aa: c.epp.perAA.min(100),
-        char_id: c.character_id,
-        extra_haste: c.extra_haste,
-        pp: PpStats {
-            str: pp.STR,
-            sta: pp.STA,
-            dex: pp.DEX,
-            agi: pp.AGI,
-            int: pp.INT,
-            wis: pp.WIS,
-            cha: pp.CHA,
-        },
-        ..mob_base(&c.mob)
+    // field by field: `..base` would build a second `Mob` (17 KB) and copy it over
+    let mut m = mob_base(&c.mob);
+    m.is_client = true;
+    m.base_race = pp.race as u16;
+    m.drakkin_heritage = pp.drakkin_heritage;
+    m.deity = c.deity;
+    m.sitting = c.combat.sitting();
+    m.berserk = c.combat.berserk;
+    m.use_double_melee_round_dmg_bonus = c.combat.double_melee_round;
+    m.gm = pp.gm;
+    m.exp = pp.exp;
+    m.current_hp = c.combat_hp();
+    m.max_hp = c.max_hp;
+    m.current_mana = i64::from(pp.mana);
+    m.aabonuses = c.aa.bonuses.clone();
+    m.per_aa = c.epp.perAA.min(100);
+    m.char_id = c.character_id;
+    m.extra_haste = c.extra_haste;
+    m.pp = PpStats {
+        str: pp.STR,
+        sta: pp.STA,
+        dex: pp.DEX,
+        agi: pp.AGI,
+        int: pp.INT,
+        wis: pp.WIS,
+        cha: pp.CHA,
     };
     let skills = pp.skills;
     // Client::CanHaveSkill: the class's cap at `Character:MaxLevel` (the berserker piercing swap is for clients older than RoF2 only)
@@ -1093,52 +1099,51 @@ fn bot_atk(n: &Npc, m: &mut Mob, rules: &Rules) {
 
 pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
-    let mut m = Mob {
-        is_npc: true,
-        // IsMerc(): the `IsOfClientBotMerc` branches of the formulas, the merc haste caps
-        is_merc: n.merc.is_some(),
-        ai_controlled: true,
-        bodytype: n.bodytype,
-        str: t.strength,
-        sta: t.stamina,
-        agi: t.agility,
-        dex: t.dexterity,
-        int: t.intelligence,
-        wis: t.wisdom,
-        // GetCHA() of an NPC is npc_types.cha: the charisma check of its charm, mez and fear (`ResistSpell`) reads it
-        cha: t.charisma,
-        atk: t.atk,
-        ac: t.ac,
-        accuracy_rating: t.accuracy,
-        avoidance_rating: t.avoidance,
-        mr: t.resists[0] + n.mob.buffs.stats.mr,
-        fr: t.resists[1] + n.mob.buffs.stats.fr,
-        cr: t.resists[2] + n.mob.buffs.stats.cr,
-        pr: t.resists[3] + n.mob.buffs.stats.pr,
-        dr: t.resists[4] + n.mob.buffs.stats.dr,
-        corrup: t.resists[5] + n.mob.buffs.stats.corrup,
-        phr: t.resists[6],
-        heroic_strikethrough: t.heroic_strikethrough,
-        // the NPC's attack speed counts in the haste formula as it did; Mob::extra_haste itself is `n.extra_haste`
-        extra_haste: n.extra_haste + t.attack_speed as i32,
-        hp_ratio: n.current_hp as f32 * 100.0 / n.max_hp.max(1) as f32,
-        merchant_type: n.npc_type.merchanttype,
-        enraged: n.combat.enraged,
-        is_pet: n.is_pet(),
-        // `IsTempPet()`: a swarm pet (PetOnSpawn, npc.cpp:2203)
-        is_temp_pet: n.swarm.is_some(),
-        pet_owner_client: n.pet.as_ref().is_some_and(|p| !p.owner_npc),
-        pet_ac_bonus: owner_bonus(n).map_or(0, |b| b.ac),
-        pet_atk_bonus: owner_bonus(n).map_or(0, |b| b.atk),
-        pet_avoidance_bonus: owner_bonus(n).map_or(0, |b| b.avoidance),
-        // a pet's (or a swarm pet's: `NPC::GetSwarmOwner`) owner bonuses for `TryPetCriticalHit`
-        swarm_owner: n.swarm.as_ref().map_or(0, |s| s.owner),
-        pet_crit_chance: owner_bonus(n).map_or(0, |b| b.crit_chance),
-        pet_crit_dmg_pct_owner: owner_bonus(n).map_or(0, |b| b.crit_dmg_pct),
-        kill_exp_mod: t.kill_exp_mod,
-        primary_faction: db.primary_faction(t.faction),
-        ..mob_base(&n.mob)
-    };
+    // field by field: `..base` would build a second `Mob` (17 KB) and copy it over
+    let mut m = mob_base(&n.mob);
+    m.is_npc = true;
+    // IsMerc(): the `IsOfClientBotMerc` branches of the formulas, the merc haste caps
+    m.is_merc = n.merc.is_some();
+    m.ai_controlled = true;
+    m.bodytype = n.bodytype;
+    m.str = t.strength;
+    m.sta = t.stamina;
+    m.agi = t.agility;
+    m.dex = t.dexterity;
+    m.int = t.intelligence;
+    m.wis = t.wisdom;
+    // GetCHA() of an NPC is npc_types.cha: the charisma check of its charm, mez and fear (`ResistSpell`) reads it
+    m.cha = t.charisma;
+    m.atk = t.atk;
+    m.ac = t.ac;
+    m.accuracy_rating = t.accuracy;
+    m.avoidance_rating = t.avoidance;
+    m.mr = t.resists[0] + n.mob.buffs.stats.mr;
+    m.fr = t.resists[1] + n.mob.buffs.stats.fr;
+    m.cr = t.resists[2] + n.mob.buffs.stats.cr;
+    m.pr = t.resists[3] + n.mob.buffs.stats.pr;
+    m.dr = t.resists[4] + n.mob.buffs.stats.dr;
+    m.corrup = t.resists[5] + n.mob.buffs.stats.corrup;
+    m.phr = t.resists[6];
+    m.heroic_strikethrough = t.heroic_strikethrough;
+    // the NPC's attack speed counts in the haste formula as it did; Mob::extra_haste itself is `n.extra_haste`
+    m.extra_haste = n.extra_haste + t.attack_speed as i32;
+    m.hp_ratio = n.current_hp as f32 * 100.0 / n.max_hp.max(1) as f32;
+    m.merchant_type = n.npc_type.merchanttype;
+    m.enraged = n.combat.enraged;
+    m.is_pet = n.is_pet();
+    // `IsTempPet()`: a swarm pet (PetOnSpawn, npc.cpp:2203)
+    m.is_temp_pet = n.swarm.is_some();
+    m.pet_owner_client = n.pet.as_ref().is_some_and(|p| !p.owner_npc);
+    m.pet_ac_bonus = owner_bonus(n).map_or(0, |b| b.ac);
+    m.pet_atk_bonus = owner_bonus(n).map_or(0, |b| b.atk);
+    m.pet_avoidance_bonus = owner_bonus(n).map_or(0, |b| b.avoidance);
+    // a pet's (or a swarm pet's: `NPC::GetSwarmOwner`) owner bonuses for `TryPetCriticalHit`
+    m.swarm_owner = n.swarm.as_ref().map_or(0, |s| s.owner);
+    m.pet_crit_chance = owner_bonus(n).map_or(0, |b| b.crit_chance);
+    m.pet_crit_dmg_pct_owner = owner_bonus(n).map_or(0, |b| b.crit_dmg_pct);
+    m.kill_exp_mod = t.kill_exp_mod;
+    m.primary_faction = db.primary_faction(t.faction);
     abilities_into(
         &n.npc_type.special_abilities,
         &mut m.special,

@@ -113,6 +113,8 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
     // Mob::Mob: the clean name (the C++ strcpy(name, GetCleanName()) in the constructor)
     n.name = eq_db_repos::latin1_encode(&e.name);
     n.name.truncate(63);
+    // Bot::Bot: SetExtraHaste of the saved column
+    n.extra_haste = e.extra_haste;
     n.bot = Some(Box::new(BotState {
         bot_id: e.bot_id,
         owner_character_id: e.owner_id,
@@ -759,6 +761,7 @@ mod tests {
             face: 3,
             hp: 500,
             mana: 80,
+            extra_haste: 30,
             // the saved stats LoadBot does not read back
             str: 200,
             ac: 99,
@@ -816,6 +819,7 @@ mod tests {
             (75, 12)
         );
         assert_eq!(n.name, b"Warbot");
+        assert_eq!(n.extra_haste, 30);
     }
 
     /// bot.cpp:3617-3740 `Spawn`: only the owner spawns it, at the owner's position; bot.cpp:3816-3840

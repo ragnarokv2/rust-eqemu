@@ -1396,7 +1396,7 @@ mod tests {
         let (s, rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
         let mut lines = s.api.events.subscribe();
         let zone = tokio::spawn(crate::serve(s, rx, "nozone".into(), 0));
-        let heard = tokio::time::timeout(Duration::from_secs(5), async {
+        let heard = eq_clock::real::timeout(Duration::from_secs(5), async {
             while !lines.recv().await.unwrap().1.contains("Zone Bootup failed") {}
         })
         .await;

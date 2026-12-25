@@ -3326,13 +3326,13 @@ mod tests {
                     .await
                     .unwrap();
                 let soon = std::time::Duration::from_secs(5);
-                tokio::time::timeout(soon, s.handle_shop_player_sell(id, pod::bytes(&sell)))
+                eq_clock::real::timeout(soon, s.handle_shop_player_sell(id, pod::bytes(&sell)))
                     .await
                     .expect("the zone waited for the sale's write");
                 assert_eq!(s.entity.clients[&id].get_carried_money(), before);
                 assert!(sale_answers(&s, id).is_empty());
                 if then == "leaves" {
-                    tokio::time::timeout(soon, s.client_save(id, 2))
+                    eq_clock::real::timeout(soon, s.client_save(id, 2))
                         .await
                         .expect("the leaving save waited");
                     s.entity.clients.remove(&id);

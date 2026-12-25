@@ -29,7 +29,6 @@
 //! The port is bound on 127.0.0.1 only. The feed carries account names and what players say: a
 //! site or a bot on the same machine reads it and decides what to show.
 // a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 use std::collections::VecDeque;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -129,7 +128,7 @@ impl Hub {
         let capacity = capacity.max(1);
         Arc::new(Hub {
             capacity,
-            started: std::time::SystemTime::now()
+            started: eq_clock::real::system_now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs() as i64),
             ring: Mutex::new(Ring {

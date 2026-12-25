@@ -1688,7 +1688,7 @@ mod udp_queue_tests {
         for i in 0..10u8 {
             peer.send_to(&[0, i], to).await.unwrap();
         }
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(200)).await;
         let mut got = vec![];
         while let Ok(Ev::Udp { data, .. }) = rx.try_recv() {
             got.push(data);

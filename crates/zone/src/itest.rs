@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_db_repos::tables::zone::Zone as ZoneRow;
 use eq_servertalk::{FrameReader, MESSAGE, frame, message, parse_message};
@@ -26,7 +26,7 @@ pub struct FakeWorld {
 
 impl FakeWorld {
     pub async fn accept(l: &TcpListener) -> FakeWorld {
-        let (sock, _) = tokio::time::timeout(Duration::from_secs(10), l.accept())
+        let (sock, _) = eq_clock::real::timeout(Duration::from_secs(10), l.accept())
             .await
             .expect("zone connects to world")
             .unwrap();
@@ -43,7 +43,7 @@ impl FakeWorld {
             if !self.queued.is_empty() {
                 return self.queued.remove(0);
             }
-            let n = tokio::time::timeout(Duration::from_secs(10), self.sock.read(&mut buf))
+            let n = eq_clock::real::timeout(Duration::from_secs(10), self.sock.read(&mut buf))
                 .await
                 .expect("frame from zone")
                 .unwrap();
@@ -262,7 +262,7 @@ async fn an_idle_zone_asks_world_before_it_shuts_down() {
     s.zone_bootup(2, 0, false).await;
     told();
     assert!(idle(&mut s).await);
-    let asked = |secs| Instant::now().checked_sub(Duration::from_secs(secs));
+    let asked = |secs| eq_clock::real::now().checked_sub(Duration::from_secs(secs));
     s.zone.as_mut().unwrap().retiring = asked(9);
     assert!(s.zone_process().await);
     s.zone.as_mut().unwrap().retiring = asked(10);
@@ -415,7 +415,7 @@ async fn boot_lifecycle_against_a_fake_world() {
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
     assert_eq!(w.expect(OP_ZONE_ENDING).await, vec![2]);
     assert_eq!(w.expect(OP_SET_ZONE).await, set_zone(0, 0, false));
-    let code = tokio::time::timeout(Duration::from_secs(10), task)
+    let code = eq_clock::real::timeout(Duration::from_secs(10), task)
         .await
         .expect("zone exits")
         .unwrap();
@@ -453,7 +453,7 @@ async fn a_port_that_cannot_be_bound_is_given_back() {
     w.send(OP_SET_CONNECT_INFO, pod::bytes(&a)).await;
     let mut bound = false;
     for _ in 0..80 {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        eq_clock::real::sleep(Duration::from_millis(100)).await;
         if tokio::net::UdpSocket::bind(("127.0.0.1", free))
             .await
             .is_err()

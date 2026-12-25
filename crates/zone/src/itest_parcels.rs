@@ -5,7 +5,7 @@
 //! nobody has is refused and the item stays.
 //! Tests write only to zz_<pid>_ scratch tables; loopback binds only.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use eq_rof2::pod as epod;
@@ -179,7 +179,7 @@ fn take(c: &mut FakeClient, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {
 
 /// Pump until `c` has got every op of `expect`, then a little more for what follows.
 async fn settle(c: &mut FakeClient, expect: &[eq_rof2::EmuOp]) {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     loop {
         c.pump(50).await;
         if expect.iter().all(|e| c.got.iter().any(|(o, _)| o == e)) {
@@ -230,7 +230,7 @@ async fn refused_while_the_delete_fails(db: &Db, c: &mut FakeClient, retrieve: &
     c.got.clear();
     c.send(ops::OP_ShopRetrieveParcel, retrieve);
     settle(c, &[ops::OP_ShopRetrieveParcel]).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_clock::real::sleep(Duration::from_millis(500)).await;
     run(format!("DROP TRIGGER {table}_kept")).await;
 }
 
@@ -239,10 +239,10 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !f().await {
         assert!(t0.elapsed() < Duration::from_secs(30), "timeout: {what}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        eq_clock::real::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -419,7 +419,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         }
     };
     let wait = |w: crate::writer::DbWriter| async move {
-        w.submit(cids[0], |_| tokio::time::sleep(Duration::from_secs(7)))
+        w.submit(cids[0], |_| eq_clock::real::sleep(Duration::from_secs(7)))
             .await;
     };
     wait(writer.clone()).await;
@@ -524,7 +524,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     .await;
 
     // ---- A sends 40 platinum (more copper than one item holds charges): the coin moves into the window, then goes by parcel ----
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    eq_clock::real::sleep(Duration::from_millis(50)).await;
     let mut mc = Vec::new();
     for v in [1i32, 3, 3, 3, 40] {
         mc.extend(v.to_le_bytes());
@@ -620,7 +620,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     .await;
 
     // ---- more copper than a parcel row can carry is not sent, and stays A's ----
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    eq_clock::real::sleep(Duration::from_millis(1100)).await;
     let mut mc = Vec::new();
     for v in [1i32, 3, 3, 3, 5_000_000] {
         mc.extend(v.to_le_bytes());
@@ -686,7 +686,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     b.got.clear();
     b.send(ops::OP_ShopRetrieveParcel, &gone);
     settle(&mut b, &[ops::OP_ShopRetrieveParcel]).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_clock::real::sleep(Duration::from_millis(500)).await;
     assert_eq!(
         platinum(&db, cids[1]).await,
         40,
@@ -727,7 +727,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     run(format!("RENAME TABLE {contents} TO {contents}_away")).await;
     b.send(ops::OP_ShopRetrieveParcel, &bag);
     settle(&mut b, &[ops::OP_ShopRetrieveParcel]).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_clock::real::sleep(Duration::from_millis(500)).await;
     run(format!("RENAME TABLE {contents}_away TO {contents}")).await;
     assert_eq!(owned(&db, cids[1], BAG_ID).await, 0, "no empty bag");
     assert_eq!(parcels(&db).await.len(), 1, "the parcel waits");
@@ -770,7 +770,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         db.t("inventory"),
         cids[1]
     );
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_clock::real::sleep(Duration::from_millis(500)).await;
     let mut conn = db.conn().await.unwrap();
     let got: Option<u32> = conn.query_first(sum).await.unwrap();
     assert_eq!(got, Some(30), "none of it is lost with the row");

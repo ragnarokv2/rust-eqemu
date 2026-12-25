@@ -368,11 +368,11 @@ fn timers_fire_from_the_tick_and_stop_with_the_mob() {
         })
     };
     assert!(tick(&q).actions.is_empty(), "not due yet");
-    std::thread::sleep(Duration::from_millis(150));
+    eq_clock::real::thread_sleep(Duration::from_millis(150));
     assert_eq!(tick(&q).actions, vec![Action::Say(10, "tick t".into())]);
     // the mob leaves: its timers go
     q.tx.lock().unwrap().send(Req::StopTimers(10)).unwrap();
-    std::thread::sleep(Duration::from_millis(150));
+    eq_clock::real::thread_sleep(Duration::from_millis(150));
     assert!(tick(&q).actions.is_empty());
     assert!(!q.has_timers.load(Ordering::Relaxed));
     drop(q);
@@ -413,7 +413,7 @@ function event_timer(e) e.self:Say('tock ' .. e.timer) end",
     assert!(q.reload_file(f.clone()).is_empty());
     assert_eq!(say(&q).actions, vec![Action::Say(10, "new".into())]);
     // the timer set by the old script fires into the new one
-    std::thread::sleep(Duration::from_millis(150));
+    eq_clock::real::thread_sleep(Duration::from_millis(150));
     assert_eq!(tick(&q).actions, vec![Action::Say(10, "tock t".into())]);
     // a whole-engine reload keeps timers too, `reset` drops them
     std::fs::write(&f, "function event_say(e) e.self:Say('again') end").unwrap();
@@ -442,13 +442,13 @@ fn the_watcher_reloads_a_changed_script() {
     };
     assert_eq!(say(&q).actions, vec![Action::Say(10, "old".into())]);
     q.set_watch(true);
-    std::thread::sleep(Duration::from_millis(1200)); // first poll records the mtime
+    eq_clock::real::thread_sleep(Duration::from_millis(1200)); // first poll records the mtime
     let f = dir.join("testzone/Orc_Pawn.lua");
     std::fs::write(&f, "function event_say(e) e.self:Say('new') end").unwrap();
     let t = std::fs::File::options().write(true).open(&f).unwrap();
-    t.set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
+    t.set_modified(eq_clock::real::system_now() + Duration::from_secs(5))
         .unwrap();
-    std::thread::sleep(Duration::from_millis(1200));
+    eq_clock::real::thread_sleep(Duration::from_millis(1200));
     assert_eq!(say(&q).actions, vec![Action::Say(10, "new".into())]);
     drop(q);
     let _ = std::fs::remove_dir_all(dir);

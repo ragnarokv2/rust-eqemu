@@ -161,9 +161,9 @@ mod tests {
             .await;
             s.finish_one().await;
             let p = s.net.as_mut().unwrap().peers.get_mut(&addr).unwrap();
-            p.conn.flush_held(std::time::Instant::now());
+            p.conn.flush_held(eq_clock::real::now());
             assert!(p.conn.outgoing.is_empty(), "the answer was still held");
-            peer.close(std::time::Instant::now());
+            peer.close(eq_clock::real::now());
         })
         .await;
     }
@@ -185,7 +185,7 @@ mod tests {
                     id,
                     async move {
                         most.fetch_max(now.fetch_add(1, SeqCst) + 1, SeqCst);
-                        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                        eq_clock::real::sleep(std::time::Duration::from_millis(5)).await;
                         now.fetch_sub(1, SeqCst);
                     },
                     move |_, ()| answered.lock().unwrap().push(i),

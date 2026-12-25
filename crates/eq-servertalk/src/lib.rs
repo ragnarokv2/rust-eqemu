@@ -3,7 +3,6 @@
 //! The non-legacy C++ path has no encryption, so there is none here. Each program keeps its own
 //! connection loop (they differ, see the workspace README); the bytes and parsing are shared.
 // a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -189,7 +188,7 @@ pub async fn close_writer(
     mut writer: tokio::task::JoinHandle<std::io::Result<()>>,
 ) {
     let _ = tx.send(Vec::new());
-    if tokio::time::timeout(std::time::Duration::from_secs(1), &mut writer)
+    if eq_clock::real::timeout(std::time::Duration::from_secs(1), &mut writer)
         .await
         .is_err()
     {
@@ -238,13 +237,13 @@ mod signal_tests {
             tokio::pin!(wait);
             // the future registers its handlers when first polled
             assert!(
-                tokio::time::timeout(std::time::Duration::from_millis(50), &mut wait)
+                eq_clock::real::timeout(std::time::Duration::from_millis(50), &mut wait)
                     .await
                     .is_err()
             );
             // SAFETY: raise(3) of a signal the process has a handler for
             unsafe { libc::raise(sig) };
-            let got = tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+            let got = eq_clock::real::timeout(std::time::Duration::from_secs(5), wait)
                 .await
                 .expect("the signal ends the wait");
             assert_eq!(got, sig);

@@ -1020,7 +1020,6 @@ mod tests {
 pub(crate) mod wake_tests {
     use super::*;
     use crate::itest::{dead_db, server, test_zone_row};
-    use std::time::Instant;
 
     /// A server with its socket and one client stream that is connected to it, both in memory.
     async fn streamed() -> (Server, eq_stream::Connection, SocketAddr) {
@@ -1037,7 +1036,7 @@ pub(crate) mod wake_tests {
         let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let ops = eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf"));
         s.net = Some(crate::net::Net::new(sock, Default::default(), ops));
-        let mut c = eq_stream::Connection::new_client(1, Instant::now());
+        let mut c = eq_stream::Connection::new_client(1, eq_clock::real::now());
         let addr = SocketAddr::from(([127, 0, 0, 1], 9));
         exchange(&mut s, &mut c, addr);
         assert_eq!(c.status, eq_stream::Status::Connected);
@@ -1046,14 +1045,14 @@ pub(crate) mod wake_tests {
 
     /// What the client has to send goes to the server, and the server's answers back.
     fn exchange(s: &mut Server, c: &mut eq_stream::Connection, addr: SocketAddr) {
-        c.tick(Instant::now());
+        c.tick(eq_clock::real::now());
         let n = s.net.as_mut().unwrap();
         for d in c.outgoing.drain(..) {
             n.on_udp(addr, &d);
         }
         if let Some(p) = n.peers.get_mut(&addr) {
             for d in std::mem::take(&mut p.conn.outgoing) {
-                c.process_packet(&d, Instant::now());
+                c.process_packet(&d, eq_clock::real::now());
             }
         }
     }
@@ -1074,7 +1073,7 @@ pub(crate) mod wake_tests {
             .to_le_bytes()
             .to_vec();
         app.extend_from_slice(body);
-        c.queue_packet(&app, Instant::now());
+        c.queue_packet(&app, eq_clock::real::now());
         exchange(s, c, addr);
     }
 
@@ -1173,13 +1172,13 @@ pub(crate) mod wake_tests {
     /// that asks for it stays in the stream, or world's OP_ZoneChange would have no client to go to.
     #[tokio::test]
     async fn delete_spawn_waits_for_worlds_answer_to_the_zone_request() {
-        use std::time::{Duration, Instant};
-        assert!(!delete_spawn_served(ZoneRequest::Saving(Instant::now())).await);
-        assert!(!delete_spawn_served(ZoneRequest::Asked(Instant::now())).await);
-        assert!(delete_spawn_served(ZoneRequest::Granted(Instant::now())).await);
+        use std::time::Duration;
+        assert!(!delete_spawn_served(ZoneRequest::Saving(eq_clock::real::now())).await);
+        assert!(!delete_spawn_served(ZoneRequest::Asked(eq_clock::real::now())).await);
+        assert!(delete_spawn_served(ZoneRequest::Granted(eq_clock::real::now())).await);
         assert!(delete_spawn_served(ZoneRequest::Idle).await);
         // world never answered
-        let long_ago = Instant::now() - Duration::from_secs(6);
+        let long_ago = eq_clock::real::now() - Duration::from_secs(6);
         assert!(delete_spawn_served(ZoneRequest::Asked(long_ago)).await);
     }
 
@@ -1191,7 +1190,7 @@ pub(crate) mod wake_tests {
         let (mut s, mut c, addr) = streamed().await;
         let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let other = SocketAddr::from(([127, 0, 0, 1], 10));
-        let mut c2 = eq_stream::Connection::new_client(2, Instant::now());
+        let mut c2 = eq_stream::Connection::new_client(2, eq_clock::real::now());
         exchange(&mut s, &mut c2, other);
         send(&mut s, &mut c2, other, OP_ZoneEntry, &entry(b"Other"));
         send(&mut s, &mut c, addr, OP_AckPacket, &[0; 4]);
@@ -1334,8 +1333,8 @@ pub(crate) mod wake_tests {
     async fn a_client_on_its_way_out_keeps_its_clicks_for_the_tick() {
         let out: [fn(&mut Client); 5] = [
             |c| c.zoning = true,
-            |c| c.zone_request = ZoneRequest::Asked(std::time::Instant::now()),
-            |c| c.zone_request = ZoneRequest::Granted(std::time::Instant::now()),
+            |c| c.zone_request = ZoneRequest::Asked(eq_clock::real::now()),
+            |c| c.zone_request = ZoneRequest::Granted(eq_clock::real::now()),
             |c| c.client_state = ClientState::LinkDead,
             |c| c.client_state = ClientState::Kicked,
         ];
@@ -1427,7 +1426,7 @@ pub(crate) mod wake_tests {
             cl.zoning = true;
             cl.lock_save_position = true;
             if open {
-                cl.zone_request = ZoneRequest::Asked(Instant::now());
+                cl.zone_request = ZoneRequest::Asked(eq_clock::real::now());
             }
             s.handle_zone_change(id, pod::bytes(&zc)).await;
             let cl = s.cl(id).unwrap();
@@ -1447,7 +1446,7 @@ pub(crate) mod wake_tests {
             sock.set_read_timeout(Some(std::time::Duration::from_millis(200)))
                 .unwrap();
             let addr = sock.local_addr().unwrap();
-            let mut c = eq_stream::Connection::new_client(3, Instant::now());
+            let mut c = eq_stream::Connection::new_client(3, eq_clock::real::now());
             exchange(&mut s, &mut c, addr);
             let id = s.client_new(addr);
             let cl = s.cl(id).unwrap();
@@ -1496,8 +1495,8 @@ pub(crate) mod wake_tests {
     #[tokio::test]
     async fn every_packet_waits_for_worlds_answer_to_the_zone_request() {
         for state in [
-            ZoneRequest::Saving(Instant::now()),
-            ZoneRequest::Asked(Instant::now()),
+            ZoneRequest::Saving(eq_clock::real::now()),
+            ZoneRequest::Asked(eq_clock::real::now()),
         ] {
             let (mut s, mut c, addr) = streamed().await;
             let id = traveller(&mut s, addr, state);
@@ -1512,8 +1511,8 @@ pub(crate) mod wake_tests {
     #[tokio::test]
     async fn after_the_grant_only_delete_spawn_is_served() {
         use std::time::Duration;
-        let long_ago = Instant::now() - Duration::from_secs(6);
-        for (granted, ignored) in [(Instant::now(), true), (long_ago, false)] {
+        let long_ago = eq_clock::real::now() - Duration::from_secs(6);
+        for (granted, ignored) in [(eq_clock::real::now(), true), (long_ago, false)] {
             let (mut s, mut c, addr) = streamed().await;
             let id = traveller(&mut s, addr, ZoneRequest::Granted(granted));
             send(&mut s, &mut c, addr, OP_ZoneChange, &zone_change(0));
@@ -1532,7 +1531,7 @@ pub(crate) mod wake_tests {
     async fn a_zone_change_that_waited_runs_when_world_refuses_the_first() {
         use crate::client::ZoneMode;
         let (mut s, mut c, addr) = streamed().await;
-        let id = traveller(&mut s, addr, ZoneRequest::Asked(Instant::now()));
+        let id = traveller(&mut s, addr, ZoneRequest::Asked(eq_clock::real::now()));
         s.move_pc_mode(id, 2, 0, [10.0, 20.0, 3.0, 0.0], ZoneMode::GMSummon);
         send(&mut s, &mut c, addr, OP_ZoneChange, &zone_change(2));
         s.client_packets(id, None, false).await;
@@ -1548,7 +1547,7 @@ pub(crate) mod wake_tests {
     #[tokio::test]
     async fn a_held_delete_spawn_is_served_after_a_refusal() {
         let (mut s, mut c, addr) = streamed().await;
-        let id = traveller(&mut s, addr, ZoneRequest::Asked(Instant::now()));
+        let id = traveller(&mut s, addr, ZoneRequest::Asked(eq_clock::real::now()));
         send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
         s.client_packets(id, None, false).await;
         assert_eq!(s.cl(id).unwrap().client_state, ClientState::Connected);
@@ -1561,7 +1560,7 @@ pub(crate) mod wake_tests {
     #[tokio::test]
     async fn a_client_rekeyed_while_saving_is_still_asked_and_saving_ends() {
         let (mut s, _c, addr) = streamed().await;
-        let old = traveller(&mut s, addr, ZoneRequest::Saving(Instant::now()));
+        let old = traveller(&mut s, addr, ZoneRequest::Saving(eq_clock::real::now()));
         let new = s.entity.rekey_client(old).unwrap();
         let req = pod::to_vec(&refusal());
         s.on_link_event(
@@ -1572,7 +1571,7 @@ pub(crate) mod wake_tests {
             s.cl(new).unwrap().zone_request,
             ZoneRequest::Asked(_)
         ));
-        let long_ago = Instant::now() - std::time::Duration::from_secs(31);
+        let long_ago = eq_clock::real::now() - std::time::Duration::from_secs(31);
         assert!(!ZoneRequest::Saving(long_ago).open());
     }
 }

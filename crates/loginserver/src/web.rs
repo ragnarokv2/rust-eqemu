@@ -431,8 +431,9 @@ mod tests {
         let probes = [(); 2].map(|_| tokio::spawn(health_check_user_login(port)));
         let mut from = std::collections::HashSet::new();
         let mut buf = [0u8; 2048];
-        let second = tokio::time::Instant::now() + std::time::Duration::from_millis(1000);
-        while let Ok(Ok((_, a))) = tokio::time::timeout_at(second, server.recv_from(&mut buf)).await
+        let second = eq_clock::real::now() + std::time::Duration::from_millis(1000);
+        while let Ok(Ok((_, a))) =
+            eq_clock::real::timeout_at(second, server.recv_from(&mut buf)).await
         {
             from.insert(a);
         }

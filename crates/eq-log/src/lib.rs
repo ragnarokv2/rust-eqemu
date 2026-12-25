@@ -11,7 +11,6 @@
 //! A program calls [`init`] with its [`Platform`] first, then [`LogSys::set_log_path`],
 //! [`LogSys::load_database_settings`] and [`LogSys::start_file_logs`] once the database is up (see [`start`]).
 // a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 mod category;
 mod console;

@@ -4,7 +4,7 @@
 //! item removed from inventory, item added to merchantlist_temp), and closes the shop (OP_ShopEnd).
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use eq_rof2::slots::server_to_rof2_typeless_slot;
@@ -125,7 +125,7 @@ async fn run_flood(db: Db, id: u32, name: String, account: u32) {
     client.pump(500).await;
     client.got.clear();
     let ticks = || stats.lock().unwrap().tick_lag_us.summary().0;
-    let (before, start, mut sent) = (ticks(), Instant::now(), 0);
+    let (before, start, mut sent) = (ticks(), eq_clock::real::now(), 0);
     while start.elapsed() < Duration::from_secs(1) {
         for _ in 0..20 {
             client.send(ops::OP_ShopEnd, &[]);

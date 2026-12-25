@@ -5,7 +5,7 @@
 //! in a handler does not stop the zone. EVENT_CONNECT and the guild member list come at a login
 //! (`character_data.ingame`), not at a zone change.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
@@ -46,7 +46,7 @@ fn count(got: &[(eq_rof2::EmuOp, Vec<u8>)], needle: &str) -> usize {
 /// World's admission, then a zone-in up to OP_ClientReady.
 async fn enter(w: &mut FakeWorld, ch: &(u32, String, u32), port: u16) -> FakeClient {
     w.send(OP_ZONE_INC_CLIENT, &incoming(ch)).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
     let mut a = FakeClient::connect(port).await;
     a.zone_entry(ch.1.as_bytes());
     a.wait_for(ops::OP_NewZone).await;
@@ -269,7 +269,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
             break;
         }
     }
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
 
     // EVENT_SPAWN ran for the NPCs as they spawned at boot
     let spawned = std::fs::read_to_string(&log).unwrap_or_default();
@@ -318,7 +318,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
     );
 
     // EVENT_TIMER: the spawn event's repeating timer emotes at the client (GENERIC_EMOTE)
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !has(&a.got, ops::OP_FormattedMessage, "timer fired tick")
         && t0.elapsed() < Duration::from_secs(30)
     {
@@ -335,7 +335,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
     a.send(ops::OP_TargetMouse, &(tyslin as u32).to_le_bytes());
     a.pump(100).await;
     a.say(8, b"", b"Hail, Merchant Tyslin");
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     let greeting = format!("Greetings, {}! Level", ch.1);
     while !(has(&a.got, ops::OP_FormattedMessage, &greeting)
         && a.got.iter().any(|g| g.0 == ops::OP_ItemPacket))
@@ -367,7 +367,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
 
     // ---- [brackets] in Say and Message become saylinks (Chat:AutoInjectSaylinksTo*); a click says the text
     a.say(8, b"", b"links");
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !has(&a.got, ops::OP_SpecialMesg, "the whisper") && t0.elapsed() < Duration::from_secs(5)
     {
         a.pump(100).await;
@@ -396,7 +396,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
     let say_id = u32::from_str_radix(&body[6..11], 16).unwrap();
     click[4..8].copy_from_slice(&say_id.to_le_bytes());
     a.send(ops::OP_ItemLinkClick, &click);
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !has(&a.got, ops::OP_FormattedMessage, "Quest accepted")
         && t0.elapsed() < Duration::from_secs(5)
     {
@@ -412,7 +412,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
     a.say(8, b"", b"boom");
     a.pump(300).await;
     a.say(8, b"", b"hail again");
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !has(&a.got, ops::OP_FormattedMessage, &greeting)
         && t0.elapsed() < Duration::from_secs(30)
     {
@@ -461,7 +461,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
 
     // ---- the experience and the items reach the database (logout saves the character)
     a.send(ops::OP_Logout, &[]);
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     let (mut exp, mut items) = (0u32, 0u32);
     while t0.elapsed() < Duration::from_secs(30) {
         a.pump(100).await;
@@ -507,7 +507,7 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .
     assert!(a.got.iter().any(|g| g.0 == ops::OP_GuildMemberList));
     drop(c);
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
-    let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
+    let _ = eq_clock::real::timeout(Duration::from_secs(10), task).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -672,7 +672,7 @@ end
         client.wait_for(ops::OP_MobHealth).await;
         client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
         // the NPC hits for 1 every 3 s, so the level 1 player outlives the 50 s below
-        let start = Instant::now();
+        let start = eq_clock::real::now();
         loop {
             assert!(start.elapsed() < Duration::from_secs(50), "NPC did not die");
             let (_, (op, body)) = client
@@ -687,7 +687,7 @@ end
         }
         client.send(ops::OP_AutoAttack, &[0, 0, 0, 0]);
         // the killer's message from event_death_complete (queued before that handler's error)
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         while !has(&client.got, ops::OP_SpecialMesg, "You slew Combat_Test_NPC000 killed nil")
             && t0.elapsed() < Duration::from_secs(30)
         {

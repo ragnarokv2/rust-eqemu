@@ -1566,7 +1566,7 @@ mod flush_tests {
             c.outbox.iter().any(|(op, _)| *op == OP_LogoutReply)
         };
         s.writer
-            .submit(77, |_| tokio::time::sleep(Duration::from_millis(60)))
+            .submit(77, |_| eq_clock::real::sleep(Duration::from_millis(60)))
             .await;
         s.handle_camp(id).await;
         assert!(!replied(&mut s), "the save is still queued");
@@ -1592,7 +1592,7 @@ mod flush_tests {
                 .submit(77, move |_| {
                     let d = d.clone();
                     async move {
-                        tokio::time::sleep(Duration::from_millis(60)).await;
+                        eq_clock::real::sleep(Duration::from_millis(60)).await;
                         d.fetch_add(1, Ordering::SeqCst);
                     }
                 })
@@ -2022,8 +2022,7 @@ mod handoff_tests {
     }
 
     fn asked(a: &mut crate::Server, id: u16) {
-        a.cl(id).unwrap().zone_request =
-            crate::client::ZoneRequest::Asked(std::time::Instant::now());
+        a.cl(id).unwrap().zone_request = crate::client::ZoneRequest::Asked(eq_clock::real::now());
     }
 
     fn tester(a: &mut crate::Server) -> u16 {
@@ -2116,7 +2115,7 @@ mod handoff_tests {
         assert!(!sent_on(&a, id), "not while a save is queued");
         assert!(a.entity.clients[&id].zone_request.open());
         go.send(true).unwrap();
-        let (name, e) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        let (name, e) = eq_clock::real::timeout(Duration::from_secs(5), rx.recv())
             .await
             .unwrap()
             .unwrap();
@@ -2146,7 +2145,7 @@ mod handoff_tests {
             .submit(5, |_| async { crate::db::note_fail() })
             .await;
         while a.writer.outage().is_none() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            eq_clock::real::sleep(Duration::from_millis(5)).await;
         }
         let id = tester(&mut a);
         a.cl(id).unwrap().data_loaded = true;
@@ -2165,7 +2164,7 @@ mod handoff_tests {
             let c = a.cl(id).unwrap();
             c.conn_state = crate::client::ConnState::ClientConnectFinished;
             c.zoning = true;
-            c.zone_request = crate::client::ZoneRequest::Asked(std::time::Instant::now());
+            c.zone_request = crate::client::ZoneRequest::Asked(eq_clock::real::now());
         }
         // no socket: the stream is gone while world has not answered
         assert!(a.client_process(id).await);
@@ -2293,11 +2292,11 @@ mod departing_tests {
             ClientState::Kicked,
         ] {
             assert!(
-                stays_grouped(ZoneRequest::Granted(std::time::Instant::now()), state).await,
+                stays_grouped(ZoneRequest::Granted(eq_clock::real::now()), state).await,
                 "{state:?}"
             );
             // while world has not answered it may still refuse: an end then is what it was
-            let open = ZoneRequest::Asked(std::time::Instant::now());
+            let open = ZoneRequest::Asked(eq_clock::real::now());
             assert!(!stays_grouped(open, state).await, "open, {state:?}");
         }
     }

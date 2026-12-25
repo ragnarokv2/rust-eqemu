@@ -9,7 +9,6 @@
 //! Generated files: `structs.rs`/`structs_zone.rs` (tools/regen_structs.sh, from a layoutdump of
 //! the upstream headers with compile-time size/offset asserts), `ops.rs` (tools/gen_ops.py),
 //! `rule_defaults.rs` (tools/gen_rules.py).
-#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod adventure;
 pub mod bazaar_api;

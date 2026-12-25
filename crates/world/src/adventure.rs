@@ -1761,7 +1761,7 @@ pub(crate) mod tests {
         running(&mut w, 43, &["B"], 3, AdvStatus::WaitingForPrimaryEndTime);
         w.adventures.list[0].ends = Instant::now() - Duration::from_secs(1);
         w.adventures.process_timer = Some(Timer::new(1));
-        std::thread::sleep(Duration::from_millis(5));
+        eq_clock::real::thread_sleep(Duration::from_millis(5));
         w.adventure_process().await;
         let left: Vec<u16> = w.adventures.list.iter().map(|a| a.instance_id).collect();
         assert_eq!(left, vec![43]);
@@ -1783,7 +1783,7 @@ pub(crate) mod tests {
         );
         w.adventures.list[0].ends = Instant::now() - Duration::from_secs(1);
         w.adventures.process_timer = Some(Timer::new(1));
-        std::thread::sleep(Duration::from_millis(5));
+        eq_clock::real::thread_sleep(Duration::from_millis(5));
         w.adventure_process().await;
         let got = drain(&mut rx);
         let fin = got
@@ -1852,7 +1852,7 @@ pub(crate) mod tests {
             t.graveyard_radius = 0.0;
             w.adventures.list[0].ends = Instant::now() - Duration::from_secs(1);
             w.adventures.process_timer = Some(Timer::new(1));
-            std::thread::sleep(Duration::from_millis(5));
+            eq_clock::real::thread_sleep(Duration::from_millis(5));
             w.adventure_process().await;
 
             type Corpse = (u32, u32, u32, f32, f32, f32, u8, u8);

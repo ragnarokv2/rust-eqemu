@@ -124,7 +124,7 @@ mod tests {
                     w.submit(7, move |_| {
                         let r = r.clone();
                         async move {
-                            tokio::time::sleep(Duration::from_millis(30)).await;
+                            eq_clock::real::sleep(Duration::from_millis(30)).await;
                             let on = std::thread::current().name().map(str::to_string);
                             r.lock().unwrap().push((i, on));
                         }
@@ -163,10 +163,12 @@ mod tests {
         let saves = Saves::start(nowhere()).unwrap();
         saves
             .writer
-            .submit(7, |_| async { std::thread::sleep(Duration::from_secs(6)) })
+            .submit(7, |_| async {
+                eq_clock::real::thread_sleep(Duration::from_secs(6))
+            })
             .await;
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let t0 = std::time::Instant::now();
+        eq_clock::real::sleep(Duration::from_millis(100)).await;
+        let t0 = eq_clock::real::now();
         assert!(!saves.stop(Duration::from_millis(100)).await);
         assert!(t0.elapsed() < Duration::from_secs(4), "{:?}", t0.elapsed());
     }

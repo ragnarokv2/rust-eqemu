@@ -1,13 +1,12 @@
 //! End to end: run the real binary on spare ports with an unreachable database, then drive it with a
 //! fake world over TCP and a fake RoF2/SoD (and Titanium) client over UDP. Never binds 5998/5999/6000.
 // a test at the real rate (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const TCP: u16 = 25998;
 const SOD: u16 = 25999;
@@ -134,10 +133,10 @@ impl FakeClient {
 
     /// Wait for an app packet with this opcode; returns its payload.
     fn expect(&self, op: u16, secs: u64) -> Vec<u8> {
-        let end = Instant::now() + Duration::from_secs(secs);
+        let end = eq_clock::real::now() + Duration::from_secs(secs);
         let (mut frag, mut total) = (vec![], 0);
         let mut b = [0u8; 2048];
-        while Instant::now() < end {
+        while eq_clock::real::now() < end {
             let Ok(n) = self.sock.recv(&mut b) else {
                 continue;
             };
@@ -210,8 +209,8 @@ fn start() -> (Server, mpsc::Receiver<String>) {
 }
 
 fn wait_for(rx: &mpsc::Receiver<String>, needle: &str, secs: u64) {
-    let end = Instant::now() + Duration::from_secs(secs);
-    while let Some(left) = end.checked_duration_since(Instant::now()) {
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
+    while let Some(left) = end.checked_duration_since(eq_clock::real::now()) {
         if let Ok(l) = rx.recv_timeout(left)
             && l.contains(needle)
         {

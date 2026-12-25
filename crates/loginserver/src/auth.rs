@@ -610,7 +610,7 @@ mod tests {
                 .await
                 .unwrap();
             let logins = tokio::spawn(at_once((0..8).map(|i| (format!("new{i}"), "pw")).collect()));
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            eq_clock::real::sleep(std::time::Duration::from_secs(5)).await;
             hold.query_drop("UNLOCK TABLES").await.unwrap();
             let new = logins.await.unwrap();
             let mut ids: Vec<u32> = new.iter().map(&id).collect();

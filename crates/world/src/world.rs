@@ -764,7 +764,7 @@ mod ls_backoff_tests {
         });
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let link = tokio::spawn(ls_client(0, "127.0.0.1".into(), port, tx));
-        tokio::time::sleep(Duration::from_millis(1200)).await;
+        eq_clock::real::sleep(Duration::from_millis(1200)).await;
         link.abort();
         acceptor.abort();
         let n = accepts.load(Ordering::SeqCst);

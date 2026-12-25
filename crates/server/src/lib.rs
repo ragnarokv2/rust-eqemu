@@ -8,7 +8,6 @@
 //!   processes, and passes the shutdown signal on: the zones save and stop first, then world.
 //!
 //! `rust-world` and `rust-zone` stay as they are: the same code as separate processes.
-#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod link;
 pub mod saves;

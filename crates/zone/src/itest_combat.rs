@@ -165,7 +165,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
     // the NPC hits for 1 every 2 s: in 30 s that is 15, below the 25 hit points of a level 1 client, so the
     // client cannot die before the NPC whatever the dice say (before, 1-2 every 0.8 s killed it now and then)
-    let start = std::time::Instant::now();
+    let start = eq_clock::real::now();
     let mut swung = false;
     let mut retaliated = false;
     let mut hp_fell = false;

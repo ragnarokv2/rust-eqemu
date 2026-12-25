@@ -11,7 +11,7 @@ use crate::{Opcodes, World, load_chat_channels, serve};
 use mysql_async::prelude::*;
 use mysql_async::{Pool, Row};
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
@@ -103,14 +103,14 @@ async fn setup(pool: &Pool) {
 
 /// Poll a query until it returns `want` rows (the server applies writes on its own schedule).
 async fn rows_eventually(pool: &Pool, sql: &str, want: usize) -> Vec<Row> {
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = eq_clock::real::now() + Duration::from_secs(5);
     loop {
         let r = q(pool, sql).await;
-        if r.len() == want || Instant::now() > end {
+        if r.len() == want || eq_clock::real::now() > end {
             assert_eq!(r.len(), want, "{sql}");
             return r;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        eq_clock::real::sleep(Duration::from_millis(20)).await;
     }
 }
 
@@ -131,12 +131,12 @@ impl Fake {
         sock.connect(server).await.expect("connect");
         let mut f = Fake {
             sock,
-            conn: Connection::new_client(code, Instant::now()),
+            conn: Connection::new_client(code, eq_clock::real::now()),
             got: vec![],
         };
-        let end = Instant::now() + Duration::from_secs(3);
+        let end = eq_clock::real::now() + Duration::from_secs(3);
         while f.conn.status != Status::Connected {
-            assert!(Instant::now() < end, "no session response");
+            assert!(eq_clock::real::now() < end, "no session response");
             f.step().await;
         }
         f
@@ -145,11 +145,11 @@ impl Fake {
     async fn step(&mut self) {
         let mut buf = [0u8; 2048];
         while let Ok(Ok(n)) =
-            tokio::time::timeout(Duration::from_millis(5), self.sock.recv(&mut buf)).await
+            eq_clock::real::timeout(Duration::from_millis(5), self.sock.recv(&mut buf)).await
         {
-            self.conn.process_packet(&buf[..n], Instant::now());
+            self.conn.process_packet(&buf[..n], eq_clock::real::now());
         }
-        self.conn.tick(Instant::now());
+        self.conn.tick(eq_clock::real::now());
         for d in self.conn.outgoing.drain(..) {
             let _ = self.sock.send(&d).await;
         }
@@ -163,7 +163,7 @@ impl Fake {
     async fn send(&mut self, op: u8, payload: &[u8]) {
         let mut a = vec![op];
         a.extend_from_slice(payload);
-        self.conn.queue_packet(&a, Instant::now());
+        self.conn.queue_packet(&a, eq_clock::real::now());
         self.step().await;
     }
 
@@ -189,12 +189,12 @@ impl Fake {
 
     /// Wait for and remove the first packet with this opcode whose payload passes `pred`.
     async fn expect(&mut self, op: u8, pred: impl Fn(&[u8]) -> bool) -> Vec<u8> {
-        let end = Instant::now() + Duration::from_secs(3);
+        let end = eq_clock::real::now() + Duration::from_secs(3);
         loop {
             if let Some(i) = self.got.iter().position(|(o, p)| *o == op && pred(p)) {
                 return self.got.remove(i).1;
             }
-            if Instant::now() > end {
+            if eq_clock::real::now() > end {
                 let seen: Vec<_> = self
                     .got
                     .iter()
@@ -212,22 +212,25 @@ impl Fake {
     }
 
     async fn expect_closed(&mut self) {
-        let end = Instant::now() + Duration::from_secs(3);
+        let end = eq_clock::real::now() + Duration::from_secs(3);
         while self.conn.status == Status::Connected {
-            assert!(Instant::now() < end, "server did not close the session");
+            assert!(
+                eq_clock::real::now() < end,
+                "server did not close the session"
+            );
             self.step().await;
         }
     }
 }
 
 async fn expect_handshake(l: &TcpListener) -> TcpStream {
-    let (mut s, _) = tokio::time::timeout(Duration::from_secs(3), l.accept())
+    let (mut s, _) = eq_clock::real::timeout(Duration::from_secs(3), l.accept())
         .await
         .expect("ucs never connected")
         .expect("accept");
     let want = servertalk::handshake("UCS", "testkey");
     let mut got = vec![0u8; want.len()];
-    tokio::time::timeout(Duration::from_secs(3), s.read_exact(&mut got))
+    eq_clock::real::timeout(Duration::from_secs(3), s.read_exact(&mut got))
         .await
         .expect("handshake timeout")
         .expect("read");

@@ -389,7 +389,7 @@ mod tests {
         let f = shutdown(Some(&h));
         tokio::pin!(f);
         assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(20), &mut f)
+            eq_clock::real::timeout(std::time::Duration::from_millis(20), &mut f)
                 .await
                 .is_err()
         );

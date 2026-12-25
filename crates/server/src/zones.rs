@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn failed_starts_wait_longer_each_time_up_to_a_cap() {
         let mut h = Holdoff::default();
-        let t = Instant::now();
+        let t = eq_clock::real::now();
         assert!(!h.holding(t));
         assert_eq!(h.failed(t), Duration::from_millis(250));
         assert!(h.holding(t) && !h.holding(t + Duration::from_millis(250)));
@@ -599,7 +599,7 @@ mod tests {
         for _ in 0..2 {
             sup.start("z".into(), true);
             while !sup.slots.is_empty() {
-                std::thread::sleep(Duration::from_millis(5));
+                eq_clock::real::thread_sleep(Duration::from_millis(5));
                 sup.reap();
             }
         }
@@ -619,7 +619,7 @@ mod tests {
         let main: ZoneMain = Arc::new(move |z: ZoneStart| {
             s2.lock().unwrap().push(z.hosted.status.clone());
             while !d2.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(5));
+                eq_clock::real::thread_sleep(Duration::from_millis(5));
             }
             0
         });
@@ -634,7 +634,7 @@ mod tests {
         sup.pass();
         assert_eq!(sup.zones().len(), MAX_STARTING);
         while seen.lock().unwrap().len() < MAX_STARTING {
-            std::thread::sleep(Duration::from_millis(5));
+            eq_clock::real::thread_sleep(Duration::from_millis(5));
         }
         for st in seen.lock().unwrap().iter() {
             st.set_state(State::Booted);

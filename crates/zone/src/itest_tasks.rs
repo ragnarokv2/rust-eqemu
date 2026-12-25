@@ -251,7 +251,7 @@ end
     // On zone in and ready, event_enter_zone fires and assigns task 9999
     // Wait for OP_TaskDescription
     let mut task_assigned = false;
-    let t0 = std::time::Instant::now();
+    let t0 = eq_clock::real::now();
     while !task_assigned && t0.elapsed() < std::time::Duration::from_secs(10) {
         let (_, (op, _body)) = client
             .wait_for_any(&[
@@ -291,7 +291,7 @@ end
     // Wait for NPC death and task activity complete
     let mut death_seen = false;
     let mut task_complete_seen = false;
-    let t1 = std::time::Instant::now();
+    let t1 = eq_clock::real::now();
     while (!death_seen || !task_complete_seen) && t1.elapsed() < std::time::Duration::from_secs(25)
     {
         let (_, (op, _body)) = client

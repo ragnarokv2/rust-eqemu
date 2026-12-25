@@ -1,7 +1,6 @@
 //! rust-login: EQEmu's loginserver in Rust. See README.md.
 //! lib.rs is the event loop (main.cpp, client_manager.cpp, client.cpp, world_server*.cpp glue); main.rs
 //! runs it as the program `rust-login`, and `rust-server` runs it as one of its threads (`run_hosted`).
-#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 /// LogInfo / LogError through the EQEmu log system (eq-log): console, file and settings as upstream.
 macro_rules! log {
@@ -1167,7 +1166,8 @@ mod tests {
         let addr: SocketAddr = "192.168.1.50:4000".parse().unwrap();
         let key = (0, addr);
         let req = proto::session_request(1, 512);
-        let conn = Connection::new_server(&req, 9, Instant::now(), proto::Opts::default()).unwrap();
+        let conn =
+            Connection::new_server(&req, 9, eq_clock::real::now(), proto::Opts::default()).unwrap();
         s.clients.insert(
             key,
             Client {
@@ -1256,7 +1256,7 @@ mod tests {
             .map(|_| turns.clone().try_acquire_owned().unwrap())
             .collect();
         // every turn of the first address is taken: the other address is checked all the same
-        let e = tokio::time::timeout(Duration::from_secs(20), rx.recv()).await;
+        let e = eq_clock::real::timeout(Duration::from_secs(20), rx.recv()).await;
         s.on_event(e.unwrap().unwrap());
         assert_eq!(
             s.clients[&other].status,
@@ -1266,13 +1266,13 @@ mod tests {
         assert!(rx.try_recv().is_err(), "the first address waits");
         drop(_held);
         for _ in 0..10 {
-            let e = tokio::time::timeout(Duration::from_secs(60), rx.recv()).await;
+            let e = eq_clock::real::timeout(Duration::from_secs(60), rx.recv()).await;
             s.on_event(e.unwrap().unwrap());
         }
         for k in &keys[90..] {
             assert_eq!(s.clients[k].status, CStatus::FailedToLogin);
         }
-        let more = tokio::time::timeout(Duration::from_millis(200), rx.recv()).await;
+        let more = eq_clock::real::timeout(Duration::from_millis(200), rx.recv()).await;
         assert!(more.is_err(), "a session that is gone was checked");
     }
 
@@ -1310,7 +1310,8 @@ mod tests {
         ));
         let mut buf = [0u8; 2048];
         loop {
-            match tokio::time::timeout(Duration::from_millis(16), sock.recv_from(&mut buf)).await {
+            match eq_clock::real::timeout(Duration::from_millis(16), sock.recv_from(&mut buf)).await
+            {
                 Ok(Ok((n, a))) => s.on_udp(0, a, &buf[..n]),
                 _ if probe.is_finished() => break,
                 _ => {}
@@ -1380,7 +1381,7 @@ mod tests {
         );
         // the play response is queued on the client's stream (opcode 0x0022, 20 byte payload)
         let c = s.clients.get_mut(&key).unwrap();
-        c.conn.tick(Instant::now());
+        c.conn.tick(eq_clock::real::now());
         let d = c.conn.outgoing.pop().unwrap();
         assert_eq!(&d[..4], &[0, 9, 0, 0]);
         assert_eq!(&d[4..6], &0x22u16.to_le_bytes());
@@ -1393,10 +1394,10 @@ mod tests {
         rx: &mut mpsc::UnboundedReceiver<Ev>,
         done: impl Fn(&Server) -> bool,
     ) {
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = eq_clock::real::now() + Duration::from_secs(5);
         while !done(s) {
-            let left = end.saturating_duration_since(Instant::now());
-            match tokio::time::timeout(left, rx.recv()).await {
+            let left = end.saturating_duration_since(eq_clock::real::now());
+            match eq_clock::real::timeout(left, rx.recv()).await {
                 Ok(Some(e)) => s.on_event(e),
                 _ => panic!("timed out"),
             }
@@ -1431,7 +1432,7 @@ mod tests {
         play(s, key);
         // frame header (5) + message header (6) + UsertoWorldRequest (144)
         let mut b = [0u8; 155];
-        tokio::time::timeout(Duration::from_secs(5), w.read_exact(&mut b))
+        eq_clock::real::timeout(Duration::from_secs(5), w.read_exact(&mut b))
             .await
             .unwrap()
             .unwrap();
@@ -1448,7 +1449,7 @@ mod tests {
         assert_eq!(s.api_server_list(), Value::Array(vec![]));
         play(s, key);
         let c = s.clients.get_mut(&key).unwrap();
-        c.conn.tick(Instant::now());
+        c.conn.tick(eq_clock::real::now());
         assert!(c.conn.outgoing.is_empty());
     }
 
@@ -1495,7 +1496,7 @@ mod tests {
             .unwrap();
         pump(&mut s, &mut rx, |s| s.worlds.is_empty()).await;
         let mut b = [0u8; 1];
-        let n = tokio::time::timeout(Duration::from_secs(5), w.read(&mut b))
+        let n = eq_clock::real::timeout(Duration::from_secs(5), w.read(&mut b))
             .await
             .unwrap();
         assert!(matches!(n, Ok(0) | Err(_)));
@@ -1523,10 +1524,10 @@ mod tests {
         for i in 0..10u8 {
             peer.send_to(&[0, i], to).await.unwrap();
         }
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(200)).await;
         assert_eq!(waiting(&mut rx), [vec![0, 0], vec![0, 1]]);
         peer.send_to(&[0, 99], to).await.unwrap();
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(200)).await;
         assert_eq!(waiting(&mut rx), [vec![0, 99]]);
     }
 }

@@ -350,7 +350,7 @@ async fn hire_and_dismiss_a_mercenary() {
                 crate::pod::strn0cpy(&mut z.name, b"Zztestalpha");
                 z.response = 1;
                 s.cl(owner).unwrap().zone_request =
-                    crate::client::ZoneRequest::Asked(std::time::Instant::now());
+                    crate::client::ZoneRequest::Asked(eq_clock::real::now());
                 s.zone_to_zone_reply(&z).await;
             }
             assert!(s.get_merc(owner).is_none(), "{exit}: the merc is gone");

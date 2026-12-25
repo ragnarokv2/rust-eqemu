@@ -3,7 +3,7 @@
 //! with the rows the zone writes checked in scratch copies (itest::PREFIX). The packet order is the
 //! C++'s (Handle_Connect_OP_ZoneEntry, ReqClientSpawn, WorldObjectsSent, CompleteConnect).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::{EmuOp, ops};
 use eq_stream::Connection;
@@ -27,13 +27,13 @@ impl FakeClient {
     pub async fn connect(port: u16) -> FakeClient {
         let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         sock.connect(("127.0.0.1", port)).await.unwrap();
-        let conn = Connection::new_client(rand::random(), Instant::now());
+        let conn = Connection::new_client(rand::random(), eq_clock::real::now());
         let mut c = FakeClient {
             sock,
             conn,
             got: vec![],
         };
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         while c.conn.status != eq_stream::Status::Connected {
             assert!(
                 t0.elapsed() < Duration::from_secs(30),
@@ -46,20 +46,20 @@ impl FakeClient {
 
     /// Send what is queued, read datagrams for up to `ms`, collect app packets.
     pub async fn pump(&mut self, ms: u64) {
-        let end = Instant::now() + Duration::from_millis(ms);
+        let end = eq_clock::real::now() + Duration::from_millis(ms);
         let mut buf = vec![0u8; 4096];
         loop {
-            self.conn.tick(Instant::now());
+            self.conn.tick(eq_clock::real::now());
             for d in self.conn.outgoing.drain(..) {
                 let _ = self.sock.send(&d).await;
             }
-            let left = end.saturating_duration_since(Instant::now());
+            let left = end.saturating_duration_since(eq_clock::real::now());
             if left.is_zero() {
                 break;
             }
             let wait = left.min(Duration::from_millis(20));
-            if let Ok(Ok(n)) = tokio::time::timeout(wait, self.sock.recv(&mut buf)).await {
-                self.conn.process_packet(&buf[..n], Instant::now());
+            if let Ok(Ok(n)) = eq_clock::real::timeout(wait, self.sock.recv(&mut buf)).await {
+                self.conn.process_packet(&buf[..n], eq_clock::real::now());
             }
             while let Some(app) = self.conn.incoming.pop_front() {
                 let wire = u16::from_le_bytes([app[0], app[1]]);
@@ -72,12 +72,12 @@ impl FakeClient {
     pub fn send(&mut self, op: EmuOp, body: &[u8]) {
         let mut app = eq_rof2::opcodes().emu_to_eq(op).to_le_bytes().to_vec();
         app.extend_from_slice(body);
-        self.conn.queue_packet(&app, Instant::now());
+        self.conn.queue_packet(&app, eq_clock::real::now());
     }
 
     /// Wait until `op` arrives; returns what came before it (in order) and its body.
     pub async fn wait_for(&mut self, op: EmuOp) -> (Vec<EmuOp>, Vec<u8>) {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         loop {
             if let Some(i) = self.got.iter().position(|(o, _)| *o == op) {
                 let before: Vec<EmuOp> = self.got.drain(..i).map(|(o, _)| o).collect();
@@ -144,7 +144,7 @@ impl FakeClient {
 
     /// Wait until one of `ops` arrives; returns what came before it and the packet.
     pub async fn wait_for_any(&mut self, ops: &[EmuOp]) -> (Vec<EmuOp>, (EmuOp, Vec<u8>)) {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         loop {
             if let Some(i) = self.got.iter().position(|(o, _)| ops.contains(o)) {
                 let before: Vec<EmuOp> = self.got.drain(..i).map(|(o, _)| o).collect();
@@ -348,7 +348,7 @@ async fn run_zone_in(
             break;
         }
     }
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
 
     // ---- client A zones in (Handle_Connect_OP_ZoneEntry .. CompleteConnect)
     let mut a = FakeClient::connect(port).await;
@@ -475,7 +475,7 @@ async fn run_zone_in(
         seen.push(String::from_utf8_lossy(&ns[..ns.len().min(24)]).into_owned());
         assert!(seen.len() < 8, "A gets B's spawn (got {seen:?})");
     }
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    eq_clock::real::sleep(Duration::from_millis(100)).await;
 
     // ---- movement: A moves; B (within Range:ClientPositionUpdates) gets the update
     a.send(
@@ -561,7 +561,7 @@ async fn run_zone_in(
     );
     let (_, del) = b.wait_for(ops::OP_DeleteSpawn).await;
     assert_eq!(&del[..2], &my_id.to_le_bytes(), "B sees A despawn");
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
     let row: Option<(f32, f32, f32, f32, u32, u8)> = c
         .query_first(format!(
             "SELECT x, y, z, heading, zone_id, ingame FROM {PREFIX}character_data WHERE id = {}",
@@ -579,5 +579,5 @@ async fn run_zone_in(
     b.wait_for(zero).await;
     b.wait_for(zero).await;
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
-    let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
+    let _ = eq_clock::real::timeout(Duration::from_secs(10), task).await;
 }

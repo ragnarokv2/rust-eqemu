@@ -3081,9 +3081,9 @@ mod tests {
                 })
                 .await;
             let _ = s.writer.hold_at(9, "test").await;
-            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            eq_clock::real::timeout(std::time::Duration::from_secs(10), async {
                 while s.writer.outage().is_none() {
-                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    eq_clock::real::sleep(std::time::Duration::from_millis(10)).await;
                 }
             })
             .await
@@ -3176,9 +3176,9 @@ mod tests {
                 })
                 .await;
             let _ = s.writer.hold_at(9, "test").await;
-            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            eq_clock::real::timeout(std::time::Duration::from_secs(10), async {
                 while s.writer.outage().is_none() {
-                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    eq_clock::real::sleep(std::time::Duration::from_millis(10)).await;
                 }
             })
             .await

@@ -355,7 +355,7 @@ async fn a_player_corpse_with_the_coin_survives_a_shutdown_right_after_the_death
         let client = die(&mut world, port, id, &name, account).await;
         drop(client);
         world.send(OP_SHUTDOWN_ALL, &[]).await;
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(30), task).await;
+        let _ = eq_clock::real::timeout(std::time::Duration::from_secs(30), task).await;
         let mut conn = db.conn().await.unwrap();
         let corpses: Vec<(u32, u32, u32, u32)> = conn
             .query(format!(
@@ -640,7 +640,7 @@ async fn a_stored_corpse_whose_items_cannot_be_read_is_left_alone() {
             "the corpse was made without its items"
         );
         // longer than the 2 s decay of a corpse made without its age
-        tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(2500)).await;
         let mut conn = db.conn().await.unwrap();
         let stored: Vec<(i8, i64)> = conn
             .query(format!(
@@ -1064,7 +1064,7 @@ async fn the_corpse_save_waits_for_the_owners_queued_saves() {
         .submit(1, move |_| {
             let d = d.clone();
             async move {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                eq_clock::real::sleep(std::time::Duration::from_millis(50)).await;
                 d.store(true, Ordering::SeqCst);
             }
         })
@@ -1275,7 +1275,9 @@ async fn a_death_still_queued_when_the_zone_stops_loses_no_coin() {
         .await;
         // the death's write waits behind a save that is slower than the zone loop waits
         s.writer
-            .submit(9, |_| tokio::time::sleep(std::time::Duration::from_secs(3)))
+            .submit(9, |_| {
+                eq_clock::real::sleep(std::time::Duration::from_secs(3))
+            })
             .await;
 
         let hit = eq_formulas::combat::DamageHitInfo {

@@ -231,7 +231,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "SELECT spell_id,ticsremaining FROM {} WHERE character_id={id} AND spell_id={HOT}",
         db.t("character_buffs")
     );
-    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+    eq_clock::real::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let row: Option<(u16, i32)> = conn.query_first(&saved).await.unwrap();
             if row.is_some_and(|(spell, ticks)| spell == HOT && ticks >= 0) {
@@ -252,7 +252,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     needle.push(2);
     assert!(profile.windows(needle.len()).any(|b| b == needle));
     client.wait_for(ops::OP_HPUpdate).await;
-    let start = std::time::Instant::now();
+    let start = eq_clock::real::now();
     loop {
         assert!(
             start.elapsed() < std::time::Duration::from_secs(20),

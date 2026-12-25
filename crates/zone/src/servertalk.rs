@@ -282,7 +282,7 @@ mod backoff_tests {
             String::new(),
             tx,
         ));
-        tokio::time::sleep(Duration::from_millis(1200)).await;
+        eq_clock::real::sleep(Duration::from_millis(1200)).await;
         link.abort();
         acceptor.abort();
         let n = accepts.load(Ordering::SeqCst);

@@ -1,6 +1,5 @@
 //! rust-ucs: a port of EQEmu's ucs.exe (ucs/ucs.cpp main loop + Clientlist::Process). main.rs runs it as
 //! the program `rust-ucs`, and `rust-server` runs it as one of its threads (`run_hosted`).
-#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 mod db;
 pub mod discord;
@@ -582,7 +581,7 @@ mod tests {
         for i in 0..10u8 {
             peer.send_to(&[0, i], to).await.unwrap();
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_clock::real::sleep(Duration::from_millis(200)).await;
         let mut got = vec![];
         while let Ok((_, d)) = rx.try_recv() {
             got.push(d);
@@ -625,7 +624,7 @@ mod tests {
         net.on_udp(&mut ucs, addr(4002), &request);
         assert_eq!((net.peers.len(), ucs.clients.len()), (2, 2));
         // the first has been open for longer than the wait
-        let long_ago = Instant::now().checked_sub(LOGIN_WAIT).unwrap();
+        let long_ago = eq_clock::real::now().checked_sub(LOGIN_WAIT).unwrap();
         net.peers.get_mut(&addr(4001)).unwrap().born = long_ago;
         process_clients(&mut ucs, &mut net).await;
         assert_eq!(

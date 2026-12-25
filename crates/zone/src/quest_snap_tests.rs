@@ -4,7 +4,6 @@
 //! `cargo test --release -p rust-zone quest_bench -- --ignored --nocapture`
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
 
 use eq_quest_lua::{EntRef, Event};
 
@@ -107,7 +106,7 @@ fn said(s: &mut Server, id: u16) -> String {
 }
 
 fn per_call(label: &str, n: u32, mut f: impl FnMut()) {
-    let t = Instant::now();
+    let t = eq_clock::real::now();
     for _ in 0..n {
         f();
     }
@@ -154,7 +153,7 @@ function event_timer(e) end"#,
     s.quest_event_npc(Event::Say, nid, init, "timer", 0, &[]);
     s.quest_flush().await;
     assert!(s.quests.as_ref().unwrap().has_timers());
-    let t = Instant::now();
+    let t = eq_clock::real::now();
     for _ in 0..2000 {
         s.quest_process().await;
     }
@@ -464,7 +463,7 @@ end"#,
     assert!(!s.quests.as_ref().unwrap().timer_due());
     s.quest_process().await;
     assert_eq!(said(&mut s, cid), "");
-    std::thread::sleep(std::time::Duration::from_millis(80));
+    eq_clock::real::thread_sleep(std::time::Duration::from_millis(80));
     assert!(s.quests.as_ref().unwrap().timer_due());
     s.quest_process().await;
     let text = said(&mut s, cid);
@@ -490,7 +489,7 @@ async fn tick_bench_idle_zone() {
         n.spawned = true;
     }
     let ticks = 3000;
-    let t = Instant::now();
+    let t = eq_clock::real::now();
     for _ in 0..ticks {
         s.process().await;
     }
@@ -910,7 +909,7 @@ async fn tick_bench_fighting_zone() {
         n.spawned = true;
     }
     let ticks = 3000;
-    let t = Instant::now();
+    let t = eq_clock::real::now();
     for tick in 0..ticks {
         // nobody acknowledges what is sent: a fresh stream now and then, or the unacknowledged
         // packets pile up and the timing is of the allocator
@@ -919,7 +918,8 @@ async fn tick_bench_fighting_zone() {
             let opts = net.opts;
             for p in net.peers.values_mut() {
                 p.conn =
-                    eq_stream::Connection::new_server(&request, 0, Instant::now(), opts).unwrap();
+                    eq_stream::Connection::new_server(&request, 0, eq_clock::real::now(), opts)
+                        .unwrap();
             }
         }
         // the test clock: the attack timers come due as they would over 3000 x 33 ms
@@ -1006,7 +1006,7 @@ async fn tick_bench_busy_zone() {
     // NPCs move by the tick, not by how long the last pass took
     s.zone.as_mut().unwrap().spawns.fixed_frame_time = Some(0.033);
     let ticks = 3000;
-    let t = Instant::now();
+    let t = eq_clock::real::now();
     for tick in 0..ticks {
         // nobody acknowledges what is sent: a fresh stream now and then, or the unacknowledged
         // packets pile up and the timing is of the allocator
@@ -1015,7 +1015,8 @@ async fn tick_bench_busy_zone() {
             let opts = net.opts;
             for p in net.peers.values_mut() {
                 p.conn =
-                    eq_stream::Connection::new_server(&request, 0, Instant::now(), opts).unwrap();
+                    eq_stream::Connection::new_server(&request, 0, eq_clock::real::now(), opts)
+                        .unwrap();
             }
         }
         // the test clock: the attack timers come due as they would over 3000 x 33 ms

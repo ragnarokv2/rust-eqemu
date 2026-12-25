@@ -153,7 +153,7 @@ mod tests {
     use std::time::Duration;
 
     async fn next<T>(rx: &mut tokio::sync::mpsc::UnboundedReceiver<T>) -> T {
-        tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        eq_clock::real::timeout(Duration::from_secs(5), rx.recv())
             .await
             .expect("an event in time")
             .expect("the channel is open")

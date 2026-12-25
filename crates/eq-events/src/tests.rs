@@ -157,7 +157,7 @@ async fn get(
 async fn read_until(s: &mut tokio::net::TcpStream, mut text: String, until: &str) -> String {
     let mut buf = [0u8; 4096];
     while !text.contains(until) {
-        let n = tokio::time::timeout(std::time::Duration::from_secs(5), s.read(&mut buf))
+        let n = eq_clock::real::timeout(std::time::Duration::from_secs(5), s.read(&mut buf))
             .await
             .unwrap_or_else(|_| panic!("no {until:?} within 5 s in {text:?}"))
             .unwrap();

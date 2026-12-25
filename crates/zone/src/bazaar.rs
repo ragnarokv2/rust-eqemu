@@ -671,7 +671,7 @@ mod tests {
                 lock.query_drop(format!("LOCK TABLES {} WRITE", db.t("trader")))
                     .await
                     .unwrap();
-                tokio::time::timeout(
+                eq_clock::real::timeout(
                     std::time::Duration::from_secs(2),
                     s.do_bazaar_search(id, &search),
                 )

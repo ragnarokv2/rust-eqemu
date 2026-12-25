@@ -4,7 +4,7 @@
 //! (OP_NewSpawn) and NPC movement updates (OP_ClientUpdate) from a roambox and a grid.
 //! Three scratch rows are changed to make that happen within seconds (see `run`).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use tokio::net::TcpListener;
@@ -133,7 +133,7 @@ async fn run(db: Db, ch: (u32, String, u32)) {
     let (mut s, rx) = server(wport, db.clone(), vec![]);
     s.cfg.dir = std::path::PathBuf::from(std::env::var("EQEMU_SERVER_DIR").unwrap());
     s.cfg.map_dir = "maps".into();
-    let startup_began = Instant::now();
+    let startup_began = eq_clock::real::now();
     assert!(s.startup().await);
     let task = tokio::spawn(serve(s, rx, ".".into(), 0));
     let mut w = FakeWorld::accept(&l).await;
@@ -161,8 +161,8 @@ async fn run(db: Db, ch: (u32, String, u32)) {
             break;
         }
     }
-    let booted = Instant::now();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    let booted = eq_clock::real::now();
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
 
     // ---- zone-in: our spawn, then the NPCs within 600 units in OP_ZoneSpawns, before NewZone
     let mut a = FakeClient::connect(port).await;
@@ -191,7 +191,7 @@ async fn run(db: Db, ch: (u32, String, u32)) {
     // snapshot, as a new spawn (OP_ZoneEntry). Wait for the three NPCs the test follows instead of assuming that
     // the snapshot, taken 200 ms after SetZone, has them.
     let names: [&[u8]; 3] = [b"Merchant_Tyslin", b"Srell_Tumblebrook", b"Guard_Tistan"];
-    let waited = Instant::now();
+    let waited = eq_clock::real::now();
     while names.iter().any(|n| id_of(&nz_before, n).is_none()) {
         assert!(
             waited.elapsed() < Duration::from_secs(20),
@@ -231,7 +231,7 @@ async fn run(db: Db, ch: (u32, String, u32)) {
     let mut respawned: Option<(Vec<u8>, u32)> = None;
     let mut seen_row = false;
     let mut tistan_walk_at = None;
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while t0.elapsed() < Duration::from_secs(25)
         && !(deleted.is_some()
             && respawned.is_some()
@@ -248,7 +248,7 @@ async fn run(db: Db, ch: (u32, String, u32)) {
                 }
                 if u.spawn_id == tistan {
                     if u.animation() != 0 && tistan_walk_at.is_none() {
-                        tistan_walk_at = Some(Instant::now());
+                        tistan_walk_at = Some(eq_clock::real::now());
                     }
                     tistan_moves.push((u.x_pos(), u.y_pos(), u.animation()));
                 }
@@ -315,5 +315,5 @@ async fn run(db: Db, ch: (u32, String, u32)) {
     assert_eq!(tistan_moves[0].0, (-891.88f32 * 8.0) as i32);
     drop(c);
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
-    let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
+    let _ = eq_clock::real::timeout(Duration::from_secs(10), task).await;
 }

@@ -177,7 +177,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
 
     // Wait for Client B's spawn on Client A
     client_a.wait_for(ops::OP_ZoneEntry).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    eq_clock::real::sleep(Duration::from_millis(100)).await;
 
     // Both clients receive initial OP_GuildMOTD at zone-in
     client_a.wait_for(ops::OP_GuildMOTD).await;

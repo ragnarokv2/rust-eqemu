@@ -885,7 +885,7 @@ fn log_lines_of_scoped_threads() {
     sys.mark_file_logs_enabled();
     const LINES: usize = 20_000;
     let run = |threads: usize| {
-        let t0 = std::time::Instant::now();
+        let t0 = eq_clock::real::now();
         let hs: Vec<_> = (0..threads)
             .map(|i| {
                 let sys = sys.clone();

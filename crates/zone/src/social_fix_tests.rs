@@ -291,7 +291,7 @@ async fn the_accept_is_acknowledged_after_the_row_is_written() {
         lock.query_drop(format!("LOCK TABLES {} WRITE", db.t("group_id")))
             .await
             .unwrap();
-        let waited = tokio::time::timeout(
+        let waited = eq_clock::real::timeout(
             std::time::Duration::from_millis(500),
             s.world_handle_group_message(crate::servertalk::OP_SERVER_GROUP_FOLLOW, &accept("New")),
         )

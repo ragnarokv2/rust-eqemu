@@ -7,6 +7,7 @@ description = "Servertalk (non-legacy) TCP framing and handshake, shared by logi
 publish = false
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 tokio = { version = "1", features = ["net", "io-util", "sync", "rt", "signal"] }
 
 [target.'cfg(unix)'.dev-dependencies]

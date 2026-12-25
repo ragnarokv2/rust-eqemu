@@ -916,7 +916,7 @@ end
         let (link, mut to_world) = crate::servertalk::test_link();
         s.world = link;
         signal(&mut s, "4");
-        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(1100)).await;
         let seq = s.connect_seq.load(std::sync::atomic::Ordering::Relaxed);
         s.quest_flush().await;
         assert!(s.connect_seq.load(std::sync::atomic::Ordering::Relaxed) > seq);
@@ -1015,7 +1015,7 @@ end
         tokio::join!(
             db.dz_add_character_lockout_duration(&ids, &mine, 100),
             async {
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                eq_clock::real::sleep(std::time::Duration::from_millis(500)).await;
                 c.query_drop("COMMIT").await.unwrap();
             }
         );

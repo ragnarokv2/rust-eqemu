@@ -174,7 +174,7 @@ fn quest_scripts_calling_every_binding_with_hostile_arguments_never_panic() {
             let mut last = u64::MAX;
             let mut stuck = 0;
             loop {
-                std::thread::sleep(std::time::Duration::from_secs(5));
+                eq_clock::real::thread_sleep(std::time::Duration::from_secs(5));
                 let now = beat.load(Ordering::Relaxed);
                 stuck = if now == last { stuck + 1 } else { 0 };
                 last = now;

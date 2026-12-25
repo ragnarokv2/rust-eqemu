@@ -1258,7 +1258,7 @@ mod tests {
         let pending = Pending::default();
         for job in [job, inventory] {
             let run = run_with_retry(&db, 7, &job, None, &pending);
-            let done = tokio::time::timeout(std::time::Duration::from_secs(10), run).await;
+            let done = eq_clock::real::timeout(std::time::Duration::from_secs(10), run).await;
             assert_eq!(done, Ok(false));
         }
     }
@@ -1336,10 +1336,10 @@ mod tests {
         // waiting before the limit is set, as a handler may be when the signal comes
         let (flushing, closing) = (w.clone(), w.clone());
         tokio::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(100)).await;
             closing.close(std::time::Duration::from_millis(100));
         });
-        tokio::time::timeout(
+        eq_clock::real::timeout(
             std::time::Duration::from_secs(5),
             flushing.hold_at(7, "test"),
         )
@@ -1368,9 +1368,9 @@ mod tests {
             handoffs: None,
         });
         let zone = tokio::spawn(crate::serve(s, rx, ".".into(), 0));
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(200)).await;
         stop.send(true).unwrap();
-        let code = tokio::time::timeout(std::time::Duration::from_secs(10), zone).await;
+        let code = eq_clock::real::timeout(std::time::Duration::from_secs(10), zone).await;
         assert_eq!(code.expect("the zone ends").unwrap(), 0);
     }
 
@@ -1482,7 +1482,7 @@ mod tests {
             let w = DbWriter::new(db.clone());
             let (state, delete) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
             w.submit(7, |_| {
-                tokio::time::sleep(std::time::Duration::from_secs(LATE_SECS as u64 + 2))
+                eq_clock::real::sleep(std::time::Duration::from_secs(LATE_SECS as u64 + 2))
             })
             .await;
             let job = |n: Arc<AtomicU32>| {
@@ -1533,9 +1533,9 @@ mod tests {
     }
 
     async fn gone_away(w: &DbWriter) {
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        eq_clock::real::timeout(std::time::Duration::from_secs(5), async {
             while w.outage().is_none() {
-                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                eq_clock::real::sleep(std::time::Duration::from_millis(5)).await;
             }
         })
         .await
@@ -1551,13 +1551,13 @@ mod tests {
             w.submit(7, held(away.clone(), done.clone(), i)).await;
         }
         gone_away(&w).await;
-        let t = std::time::Instant::now();
+        let t = eq_clock::real::now();
         assert_eq!(w.flush(7).await, Err(NotWritten));
         assert_eq!(w.flush_all().await, Err(NotWritten));
         assert!(t.elapsed() < std::time::Duration::from_millis(500));
         let held = w.clone();
         let holding = tokio::spawn(async move { held.hold_at(7, "test").await });
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(500)).await;
         assert!(!holding.is_finished(), "the login waits");
         assert_eq!(w.outage(), Some(1));
         away.store(false, Ordering::SeqCst);
@@ -1577,7 +1577,7 @@ mod tests {
         w.submit(1, held(away.clone(), done.clone(), 1)).await;
         w.order(1, 2).await;
         w.submit(2, held(open, done.clone(), 2)).await;
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(400)).await;
         assert_eq!(*done.lock().unwrap(), Vec::<u32>::new());
         away.store(false, Ordering::SeqCst);
         w.hold_all().await.unwrap();
@@ -1591,7 +1591,7 @@ mod tests {
             let w = DbWriter::new(db.clone());
             let runs = Arc::new(AtomicU32::new(0));
             let r = runs.clone();
-            let t = std::time::Instant::now();
+            let t = eq_clock::real::now();
             w.submit(7, move |db| {
                 let r = r.clone();
                 async move {
@@ -1650,9 +1650,9 @@ mod tests {
                 db.raw("SELECT 1").await;
             })
             .await;
-            tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            eq_clock::real::timeout(std::time::Duration::from_secs(15), async {
                 while w.outage().is_none() {
-                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    eq_clock::real::sleep(std::time::Duration::from_millis(50)).await;
                 }
             })
             .await
@@ -1730,7 +1730,7 @@ mod tests {
         let w = DbWriter::shared(Db::none(), handle);
         const JOBS: u32 = 20_000;
         let run = |zones: u32| {
-            let t0 = std::time::Instant::now();
+            let t0 = eq_clock::real::now();
             let hs: Vec<_> = (0..zones)
                 .map(|z| {
                     let w = w.clone();
@@ -1774,11 +1774,11 @@ mod tests {
             }
         })
         .await;
-        tokio::time::timeout(std::time::Duration::from_secs(5), w.flush(3))
+        eq_clock::real::timeout(std::time::Duration::from_secs(5), w.flush(3))
             .await
             .expect("flush of the panicking character returns")
             .expect_err("its save is lost");
-        tokio::time::timeout(std::time::Duration::from_secs(5), w.flush_all())
+        eq_clock::real::timeout(std::time::Duration::from_secs(5), w.flush_all())
             .await
             .expect("flush_all returns")
             .unwrap();
@@ -1901,13 +1901,13 @@ mod tests {
             .unwrap();
         zone_b.block_on(async {
             let w = shared.clone();
-            let waited = tokio::time::timeout(std::time::Duration::from_millis(50), w.flush(7));
+            let waited = eq_clock::real::timeout(std::time::Duration::from_millis(50), w.flush(7));
             assert!(
                 waited.await.is_err(),
                 "the saves of zone A are not written yet"
             );
             go.send(true).unwrap();
-            tokio::time::timeout(std::time::Duration::from_secs(5), w.flush(7))
+            eq_clock::real::timeout(std::time::Duration::from_secs(5), w.flush(7))
                 .await
                 .expect("the saves of zone A are written")
                 .unwrap();
@@ -2098,9 +2098,9 @@ mod tests {
                 }
             })
             .await;
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(500)).await;
             faults.silent.store(false, Ordering::SeqCst);
-            let held = tokio::time::timeout(ATTEMPT_LIMIT * 3, w.hold_at(7, "test")).await;
+            let held = eq_clock::real::timeout(ATTEMPT_LIMIT * 3, w.hold_at(7, "test")).await;
             assert_eq!(held, Ok(Ok(())));
             assert_eq!(done.load(Ordering::SeqCst), 1);
         })
@@ -2111,22 +2111,22 @@ mod tests {
     /// database that takes none of them; and it says when something is not written.
     #[tokio::test]
     async fn the_hand_over_gives_up_on_a_failing_database_and_not_on_a_slow_one() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         let w = DbWriter::shared(Db::none(), tokio::runtime::Handle::current());
         let patience = Duration::from_millis(100);
         let lost = w.lost(3);
         for _ in 0..3 {
             w.submit(3, |_| async { crate::db::note_fail() }).await;
         }
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         assert!(!w.flush_handover(3, lost, patience).await);
         // one job's tries (3 s), not the three jobs' (9 s)
         assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
 
         let slow = Duration::from_millis(600);
         let lost = w.lost(4);
-        w.submit(4, move |_| tokio::time::sleep(slow)).await;
-        let t0 = Instant::now();
+        w.submit(4, move |_| eq_clock::real::sleep(slow)).await;
+        let t0 = eq_clock::real::now();
         assert!(w.flush_handover(4, lost, patience).await);
         assert!(t0.elapsed() >= slow, "waited for: {:?}", t0.elapsed());
     }
@@ -2149,7 +2149,7 @@ mod tests {
         .await;
         let flush = w.flush_handover(3, lost, Duration::from_millis(100));
         tokio::pin!(flush);
-        let early = tokio::time::timeout(Duration::from_secs(4), &mut flush).await;
+        let early = eq_clock::real::timeout(Duration::from_secs(4), &mut flush).await;
         assert!(early.is_err(), "a job is still pending");
         go.send(true).unwrap();
         assert!(!flush.await);
@@ -2259,7 +2259,7 @@ mod tests {
         .await;
         // waits behind the first job of its character
         b.submit(1, failing).await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        eq_clock::real::sleep(Duration::from_millis(20)).await;
         let all = a.all_tally().clone();
         assert_eq!((a.zone_tally().waiting(), b.zone_tally().waiting()), (1, 1));
         assert_eq!(all.waiting(), 2);
@@ -2320,7 +2320,7 @@ mod tests {
         let waits = |age: Duration| {
             let mut w = p.all.waiting_map();
             w.clear();
-            w.insert(0, Instant::now().checked_sub(age).unwrap());
+            w.insert(0, eq_clock::real::now().checked_sub(age).unwrap());
         };
         assert_eq!(p.late_line(), None);
         waits(SAVE_LATE * 3 / 4);
@@ -2355,7 +2355,7 @@ mod tests {
         for _ in 0..3 {
             let (sink, before) = capture();
             w.pending.late.store(false, Relaxed);
-            tokio::time::sleep(SAVE_LATE * 3 / 2).await;
+            eq_clock::real::sleep(SAVE_LATE * 3 / 2).await;
             eq_log::instance().capture_console(before);
             let lines = sink.lock().unwrap();
             seen = lines.iter().any(|l| l.contains("Saves are falling behind"));
@@ -2432,7 +2432,7 @@ mod tests {
         assert!(w.pending.counts.lock().unwrap().contains_key(&1));
         let flush = w.flush_at(1, "test");
         tokio::pin!(flush);
-        let early = tokio::time::timeout(std::time::Duration::from_millis(50), &mut flush).await;
+        let early = eq_clock::real::timeout(std::time::Duration::from_millis(50), &mut flush).await;
         assert!(early.is_err(), "the flush did not wait for the save");
         go.notify_one();
         flush.await.unwrap();
@@ -2451,7 +2451,7 @@ mod tests {
         s.enable_metrics_if_configured();
         let m = s.metrics.clone().unwrap();
         for run in 0..3 {
-            let t0 = std::time::Instant::now();
+            let t0 = eq_clock::real::now();
             for i in 0..N {
                 // 200 players, and never more than a few hundred waiting
                 s.writer.submit(i % 200 + 1, |_| async {}).await;
@@ -2460,7 +2460,7 @@ mod tests {
                 }
             }
             println!("run {run}: {:?} a job", t0.elapsed() / N);
-            let t0 = std::time::Instant::now();
+            let t0 = eq_clock::real::now();
             for _ in 0..N {
                 m.update(&s);
             }

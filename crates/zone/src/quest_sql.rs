@@ -636,7 +636,7 @@ mod tests {
             let live = format!(
                 "SELECT COUNT(*) + 0.0e0 FROM information_schema.processlist WHERE id = {id} AND command <> 'Killed'"
             );
-            std::thread::sleep(Duration::from_millis(200));
+            eq_clock::real::thread_sleep(Duration::from_millis(200));
             assert_eq!(one(&other, &live), SqlVal::Num(0.0));
             assert!(s.execute("SELECT 1", vec![]).is_err());
         }
@@ -660,7 +660,7 @@ mod tests {
             panic!()
         };
         ran(&other, &format!("KILL {id}"));
-        std::thread::sleep(PING_AFTER + Duration::from_millis(100));
+        eq_clock::real::thread_sleep(PING_AFTER + Duration::from_millis(100));
         assert_eq!(one(&shared, &count), SqlVal::Num(1.0));
         ran(&other, &format!("DROP TABLE {table}"));
 
@@ -796,7 +796,7 @@ mod tests {
             let SqlVal::Num(n) = id(&s) else { panic!() };
             s.prepare("SELECT 10").unwrap();
             ran(&other, &format!("KILL {n}"));
-            std::thread::sleep(PING_AFTER + Duration::from_millis(100));
+            eq_clock::real::thread_sleep(PING_AFTER + Duration::from_millis(100));
             ran(&s, "SELECT 1");
             s.close();
         }

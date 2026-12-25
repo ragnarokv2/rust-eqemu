@@ -304,7 +304,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "SELECT spell_id, petname FROM {} WHERE char_id={id} AND pet=0",
         db.t("character_pet_info")
     );
-    let row = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+    let row = eq_clock::real::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let row: Option<(i32, String)> = conn.query_first(&saved).await.unwrap();
             if let Some(r) = row {
@@ -354,7 +354,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "SELECT COUNT(*) FROM {} WHERE char_id={id} AND pet=0",
         db.t("character_pet_info")
     );
-    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+    eq_clock::real::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let n: Option<i64> = conn.query_first(&count).await.unwrap();
             if n == Some(0) {

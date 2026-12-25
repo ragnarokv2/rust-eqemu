@@ -2,7 +2,6 @@
 //! client (fake loginserver), all on localhost ephemeral ports. Needs no database (Db::offline:
 //! every query fails and is treated as "no rows", as in the C++).
 // a test at the real rate (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 mod common;
 
@@ -251,7 +250,7 @@ async fn hub() {
     };
     za.send(ops::ShutdownAll, &to_vec(&sd)).await;
     zb.expect(ops::ShutdownAll).await;
-    let w = tokio::time::timeout(std::time::Duration::from_secs(5), world)
+    let w = eq_clock::real::timeout(std::time::Duration::from_secs(5), world)
         .await
         .expect("world stops")
         .unwrap();

@@ -565,7 +565,7 @@ mod unreachable_tests {
                 .silent
                 .store(true, std::sync::atomic::Ordering::SeqCst);
             let gone =
-                tokio::time::timeout(std::time::Duration::from_secs(10), through.unreachable())
+                eq_clock::real::timeout(std::time::Duration::from_secs(10), through.unreachable())
                     .await;
             assert_eq!(gone, Ok(true));
         })

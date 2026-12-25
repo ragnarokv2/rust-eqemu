@@ -1529,7 +1529,7 @@ end"#,
         let q = s.quests.as_ref().unwrap();
         q.reload(false);
         // the thread is still unwinding when the reply channel closes: let it finish
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        eq_clock::real::thread_sleep(std::time::Duration::from_millis(100));
         s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
         hand_platinum(&mut s, cid, nid, 3).await;
         let c = &s.entity.clients[&cid];
@@ -2059,7 +2059,7 @@ end"#,
         );
         hand_item(&mut s, cid, nid, class_bag(900)).await;
         assert_eq!(count(&s, cid, 900), 0);
-        std::thread::sleep(std::time::Duration::from_millis(80));
+        eq_clock::real::thread_sleep(std::time::Duration::from_millis(80));
         s.quest_process().await;
         assert_eq!(count(&s, cid, 900), 1);
     }

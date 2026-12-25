@@ -3,7 +3,7 @@
 //! invite, accept, /gsay heard by both, kill an NPC and both get split XP, disband.
 //! Tests write only to zz_<pid>_ scratch tables; loopback binds only.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_formulas::mob::skill;
 use eq_rof2::ops;
@@ -203,7 +203,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
 
     // Wait for Client B's spawn on Client A
     client_a.wait_for(ops::OP_ZoneEntry).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    eq_clock::real::sleep(Duration::from_millis(100)).await;
 
     // 1. Group Invite: Client A invites Client B
     let mut gi: GroupInvite_Struct = eq_rof2::pod::zeroed();
@@ -278,7 +278,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     client_a.send(ops::OP_TargetMouse, &target_npc.to_le_bytes());
     client_a.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
 
-    let start = Instant::now();
+    let start = eq_clock::real::now();
     loop {
         assert!(start.elapsed() < Duration::from_secs(50), "NPC did not die");
         let (_, (op, _)) = client_a

@@ -783,12 +783,12 @@ mod tests {
             })
             .await;
         s.start_zone_entry_reads(id, job, true).await;
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(500)).await;
         assert!(s.zone_entry_mailbox.lock().unwrap().is_empty(), "held");
         back.store(true, Ordering::SeqCst);
-        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        eq_clock::real::timeout(std::time::Duration::from_secs(15), async {
             while s.zone_entry_mailbox.lock().unwrap().is_empty() {
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                eq_clock::real::sleep(std::time::Duration::from_millis(10)).await;
             }
         })
         .await
@@ -1117,7 +1117,7 @@ mod tests {
         s.zone_in_connect.insert(id, nothing_read(&s));
         // another group changed: still no wait
         s.group_log.note(99, 5, "Somebody");
-        tokio::time::timeout(
+        eq_clock::real::timeout(
             std::time::Duration::from_secs(2),
             s.client_connect_group(id),
         )
@@ -1125,7 +1125,7 @@ mod tests {
         .expect("a change of another group does not make it stale");
         // this character joined a group elsewhere: read again, which waits for the queue
         s.group_log.note(7, 0, "late");
-        let waits = tokio::time::timeout(
+        let waits = eq_clock::real::timeout(
             std::time::Duration::from_millis(300),
             s.client_connect_group(id),
         )
@@ -1151,7 +1151,7 @@ mod tests {
             })
             .await;
         // without the prefetched reads the connect flushes that shard: it waits (the old behaviour)
-        let waits = tokio::time::timeout(
+        let waits = eq_clock::real::timeout(
             std::time::Duration::from_millis(300),
             s.client_connect_group(id),
         )
@@ -1159,7 +1159,7 @@ mod tests {
         assert!(waits.is_err(), "the live read waits for the group writes");
         // with them (the character is in no group) it goes on at once
         s.zone_in_connect.insert(id, nothing_read(&s));
-        tokio::time::timeout(
+        eq_clock::real::timeout(
             std::time::Duration::from_secs(2),
             s.client_connect_group(id),
         )

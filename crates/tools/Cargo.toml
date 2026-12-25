@@ -15,6 +15,7 @@ name = "shared_memory"
 path = "src/bin/shared_memory.rs"
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 eq-servertalk = { path = "../eq-servertalk" }
 eq-log = { path = "../eq-log" }
 eq-db-repos = { path = "../eq-db-repos" }

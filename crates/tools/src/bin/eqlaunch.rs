@@ -2,7 +2,6 @@
 //! zone processes on request. Port of eqlaunch/{eqlaunch,worldserver,zone_launch}.cpp
 //! and the Windows half of common/proc_launcher.cpp.
 // a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 use eqemu_tools::config::Config;
 use eqemu_tools::servertalk::{self, Event};
 use eqemu_tools::strings::strn0cpy;
@@ -11,7 +10,7 @@ use std::collections::BTreeMap;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitCode, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -496,9 +495,9 @@ async fn main() -> ExitCode {
     let addr = (cfg.world_ip.clone(), cfg.world_tcp_port);
     let mut l = Launcher::new(cfg, args[1].clone());
 
-    let clock = Instant::now();
-    let mut tick = tokio::time::interval(Duration::from_millis(32));
-    let mut reconnect = tokio::time::interval(Duration::from_millis(100));
+    let clock = eq_clock::real::now();
+    let mut tick = eq_clock::real::interval(Duration::from_millis(32));
+    let mut reconnect = eq_clock::real::interval(Duration::from_millis(100));
     let mut conn: Option<TcpStream> = None;
     let mut connecting: Option<tokio::task::JoinHandle<std::io::Result<TcpStream>>> = None;
     let mut rbuf = servertalk::FrameReader::default();

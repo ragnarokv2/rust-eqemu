@@ -2,7 +2,6 @@
 //! `rust-server` runs it as one of its threads (`run_hosted`).
 //! It accepts zone servers (servertalk server, identifier "Zone") and connects to world as "QueryServ",
 //! then writes player event logs, LFGuild rows and relayed queries to the QS database.
-#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod config;
 pub mod db;

@@ -112,7 +112,7 @@ async fn a_slow_item_search_does_not_hold_the_zone() {
                 .await
                 .unwrap();
             s.entity.clients.get_mut(&id).unwrap().buyer.active = true;
-            tokio::time::timeout(
+            eq_clock::real::timeout(
                 std::time::Duration::from_secs(2),
                 s.buyer_item_search(id, &search),
             )

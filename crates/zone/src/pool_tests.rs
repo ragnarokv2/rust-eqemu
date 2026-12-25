@@ -18,7 +18,7 @@ use crate::itest::{pool_of_one, server, with_scratch};
 
 /// Longer than any of these takes; without the second connection they never end.
 async fn in_time<T>(f: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(20), f)
+    eq_clock::real::timeout(Duration::from_secs(20), f)
         .await
         .expect("waited for a second connection while holding one")
 }
@@ -146,7 +146,7 @@ async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
         faults.down.store(true, Ordering::SeqCst);
         let mark = s.writer.mark(7);
         in_time(s.delete_claimed_parcel(claim, 7, &p, true, mark)).await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_clock::real::sleep(Duration::from_millis(500)).await;
         faults.down.store(false, Ordering::SeqCst);
         in_time(s.writer.hold_at(7, "test")).await.unwrap();
         let mut admin = db.conn().await.unwrap();
@@ -180,7 +180,7 @@ async fn a_held_save(s: &mut crate::Server, cid: u32) {
         .await;
     in_time(async {
         while s.writer.outage().is_none() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            eq_clock::real::sleep(Duration::from_millis(5)).await;
         }
     })
     .await;
@@ -269,7 +269,7 @@ async fn a_failed_bot_buff_save_deletes_again_on_one_connection() {
 const LATE: Duration = Duration::from_secs(7);
 
 async fn holding(s: &crate::Server, key: u32) {
-    s.writer.submit(key, |_| tokio::time::sleep(LATE)).await;
+    s.writer.submit(key, |_| eq_clock::real::sleep(LATE)).await;
 }
 
 async fn one_u32(db: &Db, sql: String) -> u32 {
@@ -556,7 +556,7 @@ async fn a_sale_and_the_save_behind_it_land_in_order_after_an_outage() {
         s.cl(id).unwrap().pp.platinum = 9;
         s.client_save(id, 0).await;
         // longer than all the tries of a job: an outage uses none of them
-        tokio::time::sleep(Duration::from_secs(9)).await;
+        eq_clock::real::sleep(Duration::from_secs(9)).await;
         let item = format!(
             "SELECT COUNT(*) FROM {} WHERE character_id = 7",
             db.t("inventory")
@@ -580,7 +580,7 @@ async fn a_held_respawn_time_starts_when_it_was_queued() {
         s.writer.set_sync(false);
         s.writer
             .submit(0x2000_0000 | 5, |_| {
-                tokio::time::sleep(Duration::from_secs(3))
+                eq_clock::real::sleep(Duration::from_secs(3))
             })
             .await;
         let queued = eq_db_repos::now() as u32;
@@ -742,7 +742,7 @@ async fn a_refused_save_at_the_yes_does_not_hold_the_client() {
         c.data_loaded = true;
         c.account_id = 1;
         c.name = b"Tester".to_vec();
-        c.zone_request = crate::client::ZoneRequest::Asked(std::time::Instant::now());
+        c.zone_request = crate::client::ZoneRequest::Asked(eq_clock::real::now());
         let mut yes: crate::structs::emu::ZoneToZone_Struct = crate::pod::zeroed();
         crate::pod::strn0cpy(&mut yes.name, b"Tester");
         yes.requested_zone_id = 2;

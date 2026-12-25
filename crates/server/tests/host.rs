@@ -3,7 +3,6 @@
 //! started), linked in memory. The zones have a dead database and one zone row, as in rust-zone's
 //! fake-world tests; what is under test is the host: the threads, the links and the restarts.
 // a test at the real rate (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -127,7 +126,7 @@ impl Host {
     /// World handles what arrived, the supervisor takes a pass.
     async fn turn(&mut self) {
         while let Ok(Some(ev)) =
-            tokio::time::timeout(Duration::from_millis(10), self.events.recv()).await
+            eq_clock::real::timeout(Duration::from_millis(10), self.events.recv()).await
         {
             self.world.on_event(ev).await;
         }
@@ -136,7 +135,7 @@ impl Host {
 
     /// Turns until `done` (20 s at most).
     async fn until(&mut self, what: &str, done: impl Fn(&World, &[ZoneInfo]) -> bool) {
-        let end = std::time::Instant::now() + Duration::from_secs(20);
+        let end = eq_clock::real::now() + Duration::from_secs(20);
         loop {
             self.turn().await;
             let zones = self.zones.zones();
@@ -144,7 +143,7 @@ impl Host {
                 return;
             }
             assert!(
-                std::time::Instant::now() < end,
+                eq_clock::real::now() < end,
                 "timed out waiting for: {what}\nzones: {zones:#?}\nworld knows {} zone servers",
                 self.world.zs.len()
             );
@@ -334,10 +333,10 @@ async fn the_ceiling_and_the_holdoff() {
         main,
         None,
     );
-    let end = std::time::Instant::now() + Duration::from_secs(2);
-    while std::time::Instant::now() < end {
+    let end = eq_clock::real::now() + Duration::from_secs(2);
+    while eq_clock::real::now() < end {
         zones.pass();
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        eq_clock::real::sleep(Duration::from_millis(5)).await;
     }
     let n = starts.load(Ordering::Relaxed);
     assert!(failed.load(Ordering::Relaxed));

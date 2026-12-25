@@ -223,7 +223,7 @@ mod tests {
     fn rules_clone_cost() {
         let r = Rules::default();
         let n = 20_000;
-        let t = std::time::Instant::now();
+        let t = eq_clock::real::now();
         let mut k = 0;
         for _ in 0..n {
             k += std::hint::black_box(r.clone()).active_ruleset;

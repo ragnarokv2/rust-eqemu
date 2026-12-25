@@ -4,13 +4,12 @@
 //! (CREATE TABLE ... LIKE, content rows copied), dropped afterwards even when the test fails.
 //! Skips without EQEMU_SERVER_DIR or a reachable database.
 // a test at the real rate (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 mod common;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::*;
 use eq_rof2::{EmuOp, ops as op};
@@ -143,7 +142,7 @@ impl FakeClient {
         let mut c = FakeClient {
             sock,
             server,
-            conn: Connection::new_client(0x1234_5678, Instant::now()),
+            conn: Connection::new_client(0x1234_5678, eq_clock::real::now()),
         };
         c.pump(Duration::from_millis(300)).await;
         assert_eq!(c.conn.status, eq_stream::Status::Connected);
@@ -151,30 +150,31 @@ impl FakeClient {
     }
 
     async fn pump(&mut self, d: Duration) {
-        let end = Instant::now() + d;
+        let end = eq_clock::real::now() + d;
         let mut buf = [0u8; 2048];
         loop {
             for p in self.conn.outgoing.drain(..) {
                 self.sock.send_to(&p, self.server).await.unwrap();
             }
-            let now = Instant::now();
+            let now = eq_clock::real::now();
             if now >= end || !self.conn.incoming.is_empty() {
                 return;
             }
             if let Ok(Ok((n, _))) =
-                tokio::time::timeout(Duration::from_millis(10), self.sock.recv_from(&mut buf)).await
+                eq_clock::real::timeout(Duration::from_millis(10), self.sock.recv_from(&mut buf))
+                    .await
             {
-                self.conn.process_packet(&buf[..n], Instant::now());
+                self.conn.process_packet(&buf[..n], eq_clock::real::now());
             }
-            self.conn.tick(Instant::now());
+            self.conn.tick(eq_clock::real::now());
         }
     }
 
     async fn send(&mut self, o: EmuOp, data: &[u8]) {
         let mut app = eq_rof2::opcodes().emu_to_eq(o).to_le_bytes().to_vec();
         app.extend_from_slice(data);
-        self.conn.queue_packet(&app, Instant::now());
-        self.conn.tick(Instant::now());
+        self.conn.queue_packet(&app, eq_clock::real::now());
+        self.conn.tick(eq_clock::real::now());
         self.pump(Duration::from_millis(1)).await;
     }
 
@@ -262,7 +262,7 @@ async fn flow(pool: mysql_async::Pool) {
     set_cstr(&mut ca.key, b"TESTKEY123");
     ca.is_client_from_local_network = 1;
     lsp.send(ops::LSClientAuth, &to_vec(&ca)).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
 
     // ---- the client logs in ----
     let mut cl = FakeClient::connect(udp_addr).await;

@@ -120,7 +120,6 @@ pub async fn check_external(address: &str, user: &str, pass: &[u8]) -> u32 {
 pub(crate) mod tests {
     use super::*;
     use crate::proto;
-    use std::time::Instant;
 
     /// a fake external loginserver: answers every login with `error` and `dbid`
     pub(crate) async fn fake_external(error: u16, dbid: u32) -> std::net::SocketAddr {
@@ -132,9 +131,10 @@ pub(crate) mod tests {
             let mut buf = [0u8; 2048];
             loop {
                 if let Ok(Ok((n, from))) =
-                    tokio::time::timeout(Duration::from_millis(16), sock.recv_from(&mut buf)).await
+                    eq_clock::real::timeout(Duration::from_millis(16), sock.recv_from(&mut buf))
+                        .await
                 {
-                    let now = Instant::now();
+                    let now = eq_clock::real::now();
                     if !conns.contains_key(&from)
                         && let Some(c) =
                             Connection::new_server(&buf[..n], 9, now, proto::Opts::default())
@@ -145,7 +145,7 @@ pub(crate) mod tests {
                         c.process_packet(&buf[..n], now);
                     }
                 }
-                let now = Instant::now();
+                let now = eq_clock::real::now();
                 for (to, (c, asked)) in conns.iter_mut() {
                     while let Some(p) = c.incoming.pop_front() {
                         match p.get(..2) {

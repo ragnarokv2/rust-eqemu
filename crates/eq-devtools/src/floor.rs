@@ -153,7 +153,7 @@ pub async fn read_items_file(conn: &mut Conn, file_name: &str, text: &[u8], out:
     let insert = format!("REPLACE INTO `items_floor` ({}) VALUES ", fields.join(","));
     // `scalar(grep $_, @lines) - 1`: a line counts unless it is "0" without a line break
     let in_file = lines.iter().filter(|l| **l != b"0").count() as i64 - 1;
-    let start = std::time::Instant::now();
+    let start = eq_clock::real::now();
     let (mut batch, mut in_batch, mut total, mut print_cycle) = (Vec::new(), 0, 0u64, 0);
     let progress = |out: &mut dyn Write, total: u64| {
         let _ = write!(

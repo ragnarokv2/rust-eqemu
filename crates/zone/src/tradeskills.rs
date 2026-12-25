@@ -2175,7 +2175,7 @@ mod slow_search {
                 lock.query_drop(format!("LOCK TABLES {recipes} WRITE"))
                     .await
                     .unwrap();
-                tokio::time::timeout(
+                eq_clock::real::timeout(
                     std::time::Duration::from_secs(2),
                     s.handle_recipes_search(id, &search),
                 )

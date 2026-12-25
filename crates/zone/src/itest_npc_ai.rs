@@ -460,7 +460,7 @@ async fn start(db: Db, id: u32, name: String, account: u32, s: &Setup) -> Sessio
     let me = rof2_spawn(&self_spawn).unwrap().1;
     let mut ids = HashMap::new();
     // the NPCs near the client come with the zone spawns, the rest as new spawns
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while ids.len() < s.npcs.len() {
         assert!(
             t0.elapsed() < Duration::from_secs(15),
@@ -528,7 +528,7 @@ async fn kos_npc_aggros_a_client_and_paths_around_an_obstacle() {
     scenario(setup, move |mut s| async move {
         let npc = s.ids["AI_Kos"];
         // aggro: the NPC leaves its spawn point towards the client
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         loop {
             assert!(
                 t0.elapsed() < Duration::from_secs(90),
@@ -545,7 +545,7 @@ async fn kos_npc_aggros_a_client_and_paths_around_an_obstacle() {
         // the client steps behind the obstacle and the NPC walks the route
         let mut max_bend = 0.0f32;
         let mut arrived = false;
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         while t0.elapsed() < Duration::from_secs(45) && !arrived {
             s.client
                 .send(ops::OP_ClientUpdate, &client_update(s.me, lift(c)));
@@ -597,7 +597,7 @@ async fn same_faction_friend_assists_and_a_stranger_does_not() {
         attack(&mut s, victim);
         let (mut friend_hits, mut stranger_hits) = (0, 0);
         let mut first = None;
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         while t0.elapsed() < Duration::from_secs(40)
             && first.is_none_or(|t: Instant| t.elapsed() < Duration::from_secs(8))
         {
@@ -605,7 +605,7 @@ async fn same_faction_friend_assists_and_a_stranger_does_not() {
             friend_hits += s.hits_on_client(&rest, friend);
             stranger_hits += s.hits_on_client(&rest, stranger);
             if friend_hits > 0 && first.is_none() {
-                first = Some(Instant::now());
+                first = Some(eq_clock::real::now());
             }
         }
         assert!(friend_hits > 0, "the friend never assisted");
@@ -635,7 +635,7 @@ async fn damaged_npc_flees_from_its_attacker() {
         let npc = s.ids["AI_Coward"];
         attack(&mut s, npc);
         let mut farthest = 0.0f32;
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         while t0.elapsed() < Duration::from_secs(30) && farthest < 30.0 {
             let (moves, _) = s.listen(100).await;
             for (id, pos) in moves {
@@ -681,7 +681,7 @@ async fn leashed_npc_snaps_back_to_its_spawn_point() {
     let spawn = p[0];
     scenario(setup, move |mut s| async move {
         let npc = s.ids["AI_Leashed"];
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut left = false;
         let mut maxd = 0.0f32;
         let mut cur = s.home;
@@ -763,7 +763,7 @@ async fn kill_changes_faction_and_consider_reflects_it() {
         attack(&mut s, victim);
         let mut worse = false;
         let mut dead = false;
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         while t0.elapsed() < Duration::from_secs(90) && !(worse && dead) {
             let (_, rest) = s.listen(100).await;
             for (op, b) in rest {

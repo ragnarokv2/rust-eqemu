@@ -4,7 +4,7 @@
 //! bank (with a banker near), destroy the cursor item, camp, zone in again and compare the rows
 //! and the inventory packet with what zone.exe writes and sends.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use eq_rof2::slots::server_to_rof2_slot;
@@ -84,7 +84,7 @@ async fn rows(db: &Db, cid: u32) -> Vec<(i32, u32, i32)> {
 
 /// Polls the inventory rows until they are `want` (the zone saves as it handles the packets).
 async fn wait_rows(db: &Db, cid: u32, c: &mut FakeClient, want: &[(i32, u32, i32)], what: &str) {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     loop {
         let got = rows(db, cid).await;
         if got == want {
@@ -235,7 +235,7 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
             break;
         }
     }
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
 
     // ---- zone-in: the no-rent item is gone, five possessions go out in OP_CharInventory and
     // the second cursor item as a limbo OP_ItemPacket
@@ -379,7 +379,7 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
             break;
         }
     }
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
     assert_eq!(
         rows(&db, cid).await,
         now,
@@ -388,7 +388,7 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
 
     // ---- zone in again: the saved inventory comes back
     w.send(OP_ZONE_INC_CLIENT, &incoming(1)).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
     let mut b = FakeClient::connect(port).await;
     b.zone_entry(name.as_bytes());
     let (_, inv) = b.wait_for(ops::OP_CharInventory).await;
@@ -404,7 +404,7 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
     assert_eq!(rows(&db, cid).await, now);
     drop(b);
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
-    let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
+    let _ = eq_clock::real::timeout(Duration::from_secs(10), task).await;
 }
 
 /// Client::SummonItem onto the cursor and into a slot, saved as SaveCursor / SaveInventory do:

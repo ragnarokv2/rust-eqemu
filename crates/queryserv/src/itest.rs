@@ -77,7 +77,7 @@ async fn read_frame(
         if !pending.is_empty() {
             return Some(pending.remove(0));
         }
-        let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut buf))
+        let n = eq_clock::real::timeout(Duration::from_secs(5), s.read(&mut buf))
             .await
             .ok()?
             .ok()?;
@@ -145,7 +145,7 @@ async fn fake_world_and_zone_write_scratch_tables() {
         let server = tokio::spawn(serve(cfg, Tables::SCRATCH, rules, qs_l));
 
         // world: QueryServ connects as a client and sends the plaintext handshake
-        let (ws, _) = tokio::time::timeout(Duration::from_secs(10), world_l.accept()).await.unwrap().unwrap();
+        let (ws, _) = eq_clock::real::timeout(Duration::from_secs(10), world_l.accept()).await.unwrap().unwrap();
         let mut world = Peer::new(ws);
         assert_eq!(world.frame().await, Some((CLIENT_DOWNGRADE_HANDSHAKE, b"QueryServ\0testkey\0".to_vec())));
         assert_eq!(count(&db, &zz("SELECT COUNT(*) FROM zz_rustqs_player_event_log_settings")).await, 49);
@@ -191,7 +191,7 @@ async fn fake_world_and_zone_write_scratch_tables() {
             if n >= 2 && count(&db, &zz("SELECT COUNT(*) FROM zz_rustqs_player_event_trade_entries")).await >= 1 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_clock::real::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(n, 2);
         let row: (i32, String, f32, i64, i64) = c

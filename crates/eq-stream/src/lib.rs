@@ -6,7 +6,6 @@
 //! `Opts::default()` is the loginserver's behaviour (C++ manager defaults, 1 MiB fragment cap);
 //! ucs passes its rule-driven resend/stale values and a 64 KiB fragment cap.
 // a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 mod quick;
 
@@ -553,7 +552,7 @@ impl Connection {
                 self.stats.sync_remote_recv_packets = be64(p, 32);
                 self.stats.sync_sent_packets = self.sent_packets;
                 self.stats.sync_recv_packets = self.recv_packets;
-                let ms = std::time::SystemTime::now()
+                let ms = eq_clock::real::system_now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis() as u32)
                     .unwrap_or(0);
@@ -1201,7 +1200,7 @@ mod tests {
     #[test]
     fn datagrams_are_those_of_zlib() {
         let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(2);
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.encode_passes = [ENCODE_COMPRESSION, ENCODE_XOR];
         c.outgoing.clear();
@@ -1287,7 +1286,7 @@ mod tests {
 
     #[test]
     fn session_request_response() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         assert_eq!(c.outgoing.len(), 1);
         let r = &c.outgoing[0];
@@ -1308,7 +1307,7 @@ mod tests {
     }
     #[test]
     fn stats_count_bytes_packets_and_pings() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         let before = c.stats();
@@ -1324,7 +1323,7 @@ mod tests {
 
     #[test]
     fn packet_in_order_acks_and_delivers() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         c.process_packet(&pkt(0, &[0x01, 0x00, 9, 9]), now);
@@ -1346,7 +1345,7 @@ mod tests {
 
     #[test]
     fn out_of_order_is_queued_then_delivered() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         c.process_packet(&pkt(1, &[2, 0]), now);
@@ -1369,7 +1368,7 @@ mod tests {
     /// is sent again), and the held packets are delivered once the gap is filled.
     #[test]
     fn the_out_of_order_queue_is_bounded() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         // too long to hold
@@ -1414,7 +1413,7 @@ mod tests {
 
     #[test]
     fn stat_request_and_response_record_the_peer_counts() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         for (op, at, sent, recv) in [
             (OP_SESSION_STAT_REQUEST, 24, 1u64 << 40 | 5, 6),
@@ -1433,7 +1432,7 @@ mod tests {
 
     #[test]
     fn backlog_counts_sent_held_and_unread() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.tick(now);
         assert_eq!(c.backlog(), 0);
@@ -1448,7 +1447,7 @@ mod tests {
 
     #[test]
     fn only_a_session_request_opens_a_session() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         for i in [0, 1] {
             let mut r = session_request(1, 512);
             r[i] = 9;
@@ -1458,7 +1457,7 @@ mod tests {
 
     #[test]
     fn short_and_look_alike_packets() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         // app data whose second byte is the keepalive opcode is still app data
         c.process_packet(&with_crc(vec![1, OP_KEEPALIVE], 0xdeadbeef), now);
@@ -1478,7 +1477,7 @@ mod tests {
 
     #[test]
     fn crc_sizes() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.crc_bytes = 0;
         c.process_packet(&[1, 2], now);
@@ -1494,7 +1493,7 @@ mod tests {
 
     #[test]
     fn app_combined_two_byte_length_with_one_ff() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         let mut p = vec![0, OP_APP_COMBINED, 2, 1, 1, 0xFF, 0x00, 0xFF];
         p.extend([1u8; 255]);
@@ -1512,7 +1511,7 @@ mod tests {
 
     #[test]
     fn nesting_limit_holds_inside_a_fragment() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let app = vec![0, OP_APP_COMBINED, 2, 1, 1];
         // as a datagram: the third level is taken
         let mut c = server(now);
@@ -1534,7 +1533,7 @@ mod tests {
 
     #[test]
     fn limits_are_inclusive() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         // the longest packet held out of order
         c.process_packet(&pkt(1, &vec![1; MAX_PACKET_SIZE as usize]), now);
@@ -1551,7 +1550,7 @@ mod tests {
     // The timers of the C++ connection loop: every limit is "longer than"
     #[test]
     fn keepalive_and_stale_timers() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let at = |ms| t0 + Duration::from_millis(ms);
         let mut c = server(t0);
         c.outgoing.clear();
@@ -1576,7 +1575,7 @@ mod tests {
 
     #[test]
     fn close_says_goodbye_and_lingers() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut c = server(t0);
         c.outgoing.clear();
         c.close(t0);
@@ -1587,7 +1586,7 @@ mod tests {
 
     #[test]
     fn data_budget_refills_each_tick_up_to_the_rate() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let opts = Opts {
             outgoing_data_rate: 2.0,
             ..Opts::default()
@@ -1615,7 +1614,7 @@ mod tests {
     // InternalBufferedSend flushes only when the datagram would be longer than the maximum; a packet alone goes bare
     #[test]
     fn combined_datagram_may_fill_the_maximum() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         for (len, datagrams) in [(249, vec![512]), (250, vec![255, 256])] {
             let mut c = server(t0);
             c.outgoing.clear();
@@ -1636,7 +1635,7 @@ mod tests {
 
     #[test]
     fn send_encodes_compression_in_either_place_and_four_byte_crc() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut c = server(t0);
         c.encode_passes = [ENCODE_XOR, ENCODE_COMPRESSION];
         c.crc_bytes = 4;
@@ -1667,7 +1666,7 @@ mod tests {
     // ProcessResend: the counters, and MAX_CLIENT_RECV_PACKETS / BYTES_PER_WINDOW
     #[test]
     fn resend_counts_by_kind_and_stops_at_the_window() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         // past the first delay: 500 ms rolling ping * 1.25 + 30
         let later = t0 + Duration::from_millis(656);
         let resent = |packets: &[usize]| {
@@ -1690,7 +1689,7 @@ mod tests {
     // Ack(stream): the acknowledgement names the stream it is for
     #[test]
     fn acks_carry_the_stream_number() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut c = server(t0);
         c.outgoing.clear();
         for seq in [0, 5] {
@@ -1705,7 +1704,7 @@ mod tests {
     // OutOfOrderAck: rolling ping = (2 * rolling + round trip) / 3, from 500
     #[test]
     fn out_of_order_ack_moves_the_rolling_ping() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut c = server(t0);
         c.queue_packet(&[1, 0], t0);
         let ack = with_crc(vec![0, OP_OUT_OF_ORDER_ACK, 0, 0], 0xdeadbeef);
@@ -1724,7 +1723,7 @@ mod tests {
 
     #[test]
     fn combined_and_app_combined() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         let a = pkt(0, &[1, 0]);
         let a = &a[..a.len() - 2];
@@ -1759,7 +1758,7 @@ mod tests {
 
     #[test]
     fn nested_reliable_packets_are_bounded() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         // Packet(seq 0) > Packet(seq 1) > app: within the limit
         let mut p = vec![0, OP_PACKET, 0, 0, 0, OP_PACKET, 0, 1];
@@ -1779,7 +1778,7 @@ mod tests {
 
     #[test]
     fn nesting_is_bounded() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         // what clients send: Combined > Packet > AppCombined > app packets
         let a = pkt(0, &app_combined(&[7, 0]));
@@ -1824,7 +1823,7 @@ mod tests {
 
     #[test]
     fn keepalive_ignored_stat_request_answered() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         c.process_packet(&[0, OP_KEEPALIVE], now);
@@ -1843,7 +1842,7 @@ mod tests {
 
     #[test]
     fn disconnect_and_padding() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         c.process_packet(&with_crc(vec![0, OP_PADDING, 7], 0xdeadbeef), now); // app [0, 7] padded
@@ -1860,7 +1859,7 @@ mod tests {
 
     #[test]
     fn fragments_round_trip_both_directions() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut tx = server(now);
         tx.outgoing.clear();
         let big: Vec<u8> = (0..1200u32).map(|i| (i % 251) as u8 + 1).collect();
@@ -1882,7 +1881,7 @@ mod tests {
 
     #[test]
     fn fragment_cap_is_an_option() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let first = |total: u32| {
             let mut f = vec![0, OP_FRAGMENT, 0, 0];
             f.extend(total.to_be_bytes());
@@ -1906,7 +1905,7 @@ mod tests {
 
     #[test]
     fn resend_delays_are_options() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         // ucs's ruletypes.h defaults: base 100, factor 1.5, min 300, max 5000
         let ucs = Opts {
             resend_delay_ms: 100.0,
@@ -1933,7 +1932,7 @@ mod tests {
     #[test]
     fn outgoing_data_rate_budget() {
         // world: Network:ClientDataRate KB/s; 0 (every other caller) never drops
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let opts = Opts {
             outgoing_data_rate: 1.0,
             ..Opts::default()
@@ -1963,7 +1962,7 @@ mod tests {
 
     #[test]
     fn huge_fragment_total_closes() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         let mut f = vec![0, OP_FRAGMENT, 0, 0];
         f.extend(u32::MAX.to_be_bytes());
@@ -1973,7 +1972,7 @@ mod tests {
 
     #[test]
     fn flush_held_sends_what_waits_for_the_tick() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         c.queue_packet(&[1, 0, 2, 3], now);
@@ -1984,7 +1983,7 @@ mod tests {
 
     #[test]
     fn small_packets_are_combined_on_flush() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         c.outgoing.clear();
         c.queue_packet(&[1, 0, 1], now);
@@ -2001,7 +2000,7 @@ mod tests {
 
     #[test]
     fn resend_until_acked_then_timeout() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut c = server(t0);
         c.queue_packet(&[1, 0, 1], t0);
         c.tick(t0);
@@ -2043,7 +2042,7 @@ mod tests {
     /// Sends, ticks, acks and resends at fixed times: (CRC of all that went out and of the
     /// stream's counters, datagrams).
     fn scripted_session(pass: u8) -> (u32, usize) {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let req = session_request(0x01020304, 512);
         let opts = Opts {
             encode_passes: [pass, ENCODE_NONE],
@@ -2127,7 +2126,7 @@ mod tests {
 
     #[test]
     fn ack_covers_all_older() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = server(now);
         for i in 0..5u8 {
             c.queue_packet(&[1, 0, i], now);
@@ -2143,7 +2142,7 @@ mod tests {
 
     #[test]
     fn client_mode_connects() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut cl = Connection::new_client(77, now);
         let req = cl.outgoing.pop().unwrap();
         let mut sv = Connection::new_server(&req, 0x1234, now, Opts::default()).unwrap();
@@ -2161,7 +2160,7 @@ mod tests {
     #[test]
     fn hostile_replies_never_panic_a_client_session() {
         use rand::{Rng, SeedableRng};
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut rng = rand::rngs::StdRng::seed_from_u64(11);
         for _ in 0..5000 {
             let mut c = Connection::new_client(77, now);
@@ -2185,7 +2184,7 @@ mod tests {
     fn malformed_input_never_panics() {
         use rand::{Rng, SeedableRng};
         let mut rng = rand::rngs::StdRng::seed_from_u64(7);
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         for _ in 0..20000 {
             let mut c = server(now);
             let n = rng.random_range(0..40);
@@ -2350,7 +2349,7 @@ mod tests {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(400);
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let (mut worst_in, mut worst_out) = (0usize, 0usize);
         for seed in 0..conns {
             let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
@@ -2508,7 +2507,7 @@ mod tests {
 
     #[test]
     fn compressed_session_round_trip() {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let opts = Opts {
             encode_passes: [ENCODE_COMPRESSION, ENCODE_NONE],
             ..Opts::default()
@@ -2566,7 +2565,7 @@ mod tests {
     fn compress_cost() {
         let body: Vec<u8> = (0..400u32).map(|i| (i % 17) as u8 + b'a').collect();
         let n = 20_000;
-        let t = std::time::Instant::now();
+        let t = eq_clock::real::now();
         let mut total = 0;
         for _ in 0..n {
             let mut p = vec![0u8, 9];
@@ -2575,7 +2574,7 @@ mod tests {
             total += p.len();
         }
         let per = t.elapsed().as_nanos() as f64 / f64::from(n);
-        let t = std::time::Instant::now();
+        let t = eq_clock::real::now();
         for _ in 0..n {
             let mut p = vec![0u8, 9, 0x5a];
             p.extend(deflated(&body, 2048));
@@ -2607,7 +2606,7 @@ mod tests {
                 x ^= x << 17;
                 x % n.max(1)
             };
-            let start = Instant::now();
+            let start = eq_clock::real::now();
             let opts = Opts {
                 max_fragment_total: 4096,
                 encode_passes: [

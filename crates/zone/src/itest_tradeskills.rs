@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use eq_rof2::slots::server_to_rof2_slot;
@@ -92,7 +92,7 @@ async fn rows(db: &Db, cid: u32) -> Vec<(i32, u32)> {
 }
 
 async fn wait_rows(db: &Db, cid: u32, c: &mut FakeClient, want: &[(i32, u32)], what: &str) {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     loop {
         let got = rows(db, cid).await;
         if got == want {
@@ -316,7 +316,7 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
             break;
         }
     }
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eq_clock::real::sleep(Duration::from_millis(200)).await;
 
     let mut a = FakeClient::connect(port).await;
     a.zone_entry(name.as_bytes());
@@ -498,5 +498,5 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
 
     drop(a);
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
-    let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
+    let _ = eq_clock::real::timeout(Duration::from_secs(10), task).await;
 }

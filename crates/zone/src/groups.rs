@@ -2775,7 +2775,8 @@ mod save_tests {
             let (mut s, _rx) = server(0, dead, vec![]);
             s.writer.set_sync(false);
             queue(&mut s, case).await;
-            let done = tokio::time::timeout(Duration::from_millis(300), s.writer.hold_all()).await;
+            let done =
+                eq_clock::real::timeout(Duration::from_millis(300), s.writer.hold_all()).await;
             assert!(done.is_err(), "case {case} was taken as written");
         }
     }

@@ -3,12 +3,11 @@
 //! libtest reads those as name filters, and `dummyzone_child` (matching the launcher
 //! name) records its arguments and sleeps until it is terminated.
 // a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const LAUNCHER: &str = "dummyzone";
 
@@ -19,7 +18,7 @@ fn dummyzone_child() {
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
     std::fs::write(Path::new(&out).join("args.txt"), args.join(" ")).unwrap();
-    std::thread::sleep(Duration::from_secs(30)); // killed long before this
+    eq_clock::real::thread_sleep(Duration::from_secs(30)); // killed long before this
 }
 
 struct Killer(Child);
@@ -92,14 +91,14 @@ fn expect_connect(s: &mut TcpStream) {
 }
 
 fn wait_for(path: &Path) -> String {
-    let t = Instant::now();
+    let t = eq_clock::real::now();
     while t.elapsed() < Duration::from_secs(10) {
         if let Ok(s) = std::fs::read_to_string(path) {
             if !s.is_empty() {
                 return s;
             }
         }
-        std::thread::sleep(Duration::from_millis(20));
+        eq_clock::real::thread_sleep(Duration::from_millis(20));
     }
     panic!("dummy zone never wrote {}", path.display());
 }

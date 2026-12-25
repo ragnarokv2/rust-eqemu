@@ -514,7 +514,7 @@ mod tests {
     #[test]
     fn the_worst_tick_of_the_window_and_the_host_counts_render() {
         let mut q = VecDeque::new();
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let at = |s| t0 + Duration::from_secs(s);
         assert_eq!(worst_tick(&mut q, at(0), 900), 900);
         assert_eq!(worst_tick(&mut q, at(1), 500), 900);
@@ -571,8 +571,8 @@ mod tests {
             ("falling", |i| N - i),
         ] {
             let mut q = VecDeque::new();
-            let t0 = Instant::now();
-            let start = Instant::now();
+            let t0 = eq_clock::real::now();
+            let start = eq_clock::real::now();
             for i in 0..N {
                 let now = t0 + Duration::from_millis(32) * i;
                 std::hint::black_box(worst_tick(&mut q, now, us(i)));
@@ -580,7 +580,7 @@ mod tests {
             println!("worst_tick, {name}: {:?} a tick", start.elapsed() / N);
         }
         let m = ZoneMetrics::new();
-        let start = Instant::now();
+        let start = eq_clock::real::now();
         for _ in 0..N {
             m.update_worst(Some(("qeynos", 0)));
         }

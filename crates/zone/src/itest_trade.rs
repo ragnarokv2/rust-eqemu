@@ -5,7 +5,7 @@
 //! with coin in the window and nothing moves. Tests write only to zz_ scratch tables; loopback
 //! binds only.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use eq_rof2::slots::server_to_rof2_slot;
@@ -174,7 +174,7 @@ async fn tx(c: &mut FakeClient, op: eq_rof2::EmuOp, body: &[u8]) {
 
 /// Pump until `c` has got `op` (a loaded machine is slow), then a little more.
 async fn settle(c: &mut FakeClient, op: eq_rof2::EmuOp) {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !c.got.iter().any(|(o, _)| *o == op) {
         c.pump(50).await;
         assert!(t0.elapsed() < Duration::from_secs(10), "no {op:?}");
@@ -211,10 +211,10 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !f().await {
         assert!(t0.elapsed() < Duration::from_secs(10), "timeout: {what}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        eq_clock::real::sleep(Duration::from_millis(50)).await;
     }
 }
 

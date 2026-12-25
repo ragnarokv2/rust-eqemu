@@ -425,6 +425,7 @@ dependencies = [
 name = "eq-devtools"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "eq-db-repos",
  "eq-map",
  "mysql_async",
@@ -439,6 +440,7 @@ name = "eq-events"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "eq-clock",
  "futures-util",
  "serde",
  "serde_json",
@@ -461,6 +463,7 @@ dependencies = [
 name = "eq-log"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "eq-db-repos",
  "mysql_async",
  "tokio",
@@ -526,6 +529,7 @@ version = "0.1.0"
 name = "eq-servertalk"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "libc",
  "tokio",
 ]
@@ -546,6 +550,7 @@ name = "eq-stream"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "eq-clock",
  "eq-log",
  "flate2",
  "rand 0.9.5",
@@ -564,6 +569,7 @@ dependencies = [
 name = "eqemu-tools"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "eq-db-repos",
  "eq-log",
  "eq-servertalk",

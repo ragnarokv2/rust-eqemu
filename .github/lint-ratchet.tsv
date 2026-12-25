@@ -1,5 +1,6 @@
 lint	crate	count
 allow	eq-bot	105
+allow	eq-clock	1
 allow	eq-db-repos	258
 allow	eq-formulas	9
 allow	eq-log	2

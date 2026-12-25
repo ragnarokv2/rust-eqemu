@@ -2491,7 +2491,7 @@ mod tests {
                 s.writer = crate::writer::DbWriter::new(db.clone());
                 s.writer
                     .submit(9, |db| async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                        eq_clock::real::sleep(std::time::Duration::from_millis(200)).await;
                         let mut pp: crate::structs::emu::PlayerProfile_Struct =
                             crate::pod::zeroed();
                         pp.copper = 5;

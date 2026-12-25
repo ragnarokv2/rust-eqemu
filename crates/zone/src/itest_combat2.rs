@@ -216,7 +216,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         if value == Some(6) {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(100)).await;
     }
     let value: Option<u32> = conn
         .query_first(format!(
@@ -231,7 +231,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     client.send(ops::OP_TargetMouse, &flurry_npc.to_le_bytes());
     client.wait_for(ops::OP_MobHealth).await;
     client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
-    let start = std::time::Instant::now();
+    let start = eq_clock::real::now();
     loop {
         assert!(
             start.elapsed() < std::time::Duration::from_secs(40),

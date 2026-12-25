@@ -1,7 +1,6 @@
 //! `rust-zone` is one zone to a process: the lines its other threads log reach its websocket subscribers. A
 //! test binary of its own, because the first zone of a process that listens takes those lines.
 // a test at the real rate (docs/adr/0005-test-clock.md)
-#![allow(clippy::disallowed_methods)]
 
 use std::time::Duration;
 
@@ -33,7 +32,7 @@ async fn a_line_from_another_thread_reaches_the_process_zone() {
     std::thread::spawn(|| eq_log::error!("a line from a thread of its own"))
         .join()
         .unwrap();
-    let heard = tokio::time::timeout(Duration::from_secs(5), async {
+    let heard = eq_clock::real::timeout(Duration::from_secs(5), async {
         while !lines.recv().await.unwrap().1.contains("thread of its own") {}
     })
     .await;

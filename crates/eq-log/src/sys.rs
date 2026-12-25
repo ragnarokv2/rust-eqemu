@@ -218,7 +218,7 @@ fn local_time() -> (i64, i64, i64, i64, i64, i64) {
 
 #[cfg(not(windows))]
 fn local_time() -> (i64, i64, i64, i64, i64, i64) {
-    let s = std::time::SystemTime::now()
+    let s = eq_clock::real::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
     let (days, rem) = (s.div_euclid(86400), s.rem_euclid(86400));

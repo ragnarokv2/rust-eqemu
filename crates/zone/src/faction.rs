@@ -950,7 +950,7 @@ mod tests {
             lock.query_drop(format!("LOCK TABLES {} WRITE", db.t("faction_values")))
                 .await
                 .unwrap();
-            tokio::time::timeout(
+            eq_clock::real::timeout(
                 std::time::Duration::from_secs(2),
                 s.set_faction_level2(id, 291, 10, 0),
             )

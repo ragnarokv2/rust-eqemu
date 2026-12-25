@@ -136,7 +136,6 @@ impl Service {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
-    use std::time::Instant;
 
     /// A service whose start fails, then one that panics, is started again; a running one is stopped
     /// by the host, with everything it had running.
@@ -172,9 +171,9 @@ mod tests {
             })
         });
         let s = Service::start_with("svc", main, Duration::from_millis(10)).unwrap();
-        let end = Instant::now() + Duration::from_secs(10);
-        while alive.load(Ordering::SeqCst) == 0 && Instant::now() < end {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+        let end = eq_clock::real::now() + Duration::from_secs(10);
+        while alive.load(Ordering::SeqCst) == 0 && eq_clock::real::now() < end {
+            eq_clock::real::sleep(Duration::from_millis(5)).await;
         }
         assert_eq!(runs.load(Ordering::SeqCst), 3, "third start runs");
         assert!(!s.is_finished());
@@ -188,7 +187,7 @@ mod tests {
     async fn a_service_between_two_starts_is_stopped_too() {
         let main: ServiceMain = Arc::new(|| Box::pin(async { 1 }));
         let s = Service::start_with("svc", main, Duration::from_secs(3600)).unwrap();
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        eq_clock::real::sleep(Duration::from_millis(50)).await;
         assert!(s.stop(Duration::from_secs(10)).await);
     }
 }

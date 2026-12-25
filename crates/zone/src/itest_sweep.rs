@@ -13,7 +13,7 @@
 //! The real tables are only read; everything a boot writes goes to `zz_rustsweep_*` copies.
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use mysql_async::prelude::Queryable;
 
@@ -253,7 +253,7 @@ async fn boot_one(
             r.long = z.long_name.clone();
         }
         sink.lock().unwrap().clear();
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let ok = s.zone_bootup(zone_id, 0, false).await;
         r.boot_ms = t0.elapsed().as_millis();
         r.status = if ok { "ok" } else { "boot failed" }.into();
@@ -298,7 +298,7 @@ async fn boot_one(
         s.zone_destroy();
         (s, r)
     });
-    match tokio::time::timeout(Duration::from_secs(180), handle).await {
+    match eq_clock::real::timeout(Duration::from_secs(180), handle).await {
         Ok(Ok((_s, res))) => (res, None),
         Ok(Err(e)) => {
             r.status = "panic".into();
@@ -534,7 +534,7 @@ async fn sweep_all_zones() {
             }
         }
     }
-    let started = Instant::now();
+    let started = eq_clock::real::now();
     let results = Arc::new(Mutex::new(Vec::<ZoneResult>::new()));
     let res2 = results.clone();
     let real2 = real.clone();
@@ -548,7 +548,7 @@ async fn sweep_all_zones() {
             std::thread::spawn(move || {
                 let mut n = 0;
                 loop {
-                    std::thread::sleep(Duration::from_millis(500));
+                    eq_clock::real::thread_sleep(Duration::from_millis(500));
                     if let Ok(v) = s2.try_lock() {
                         if v.len() < n {
                             n = 0;
@@ -581,7 +581,7 @@ async fn sweep_all_zones() {
             .collect();
         eprintln!("sweep: {} zones", zones.len());
         for (i, (id, short)) in zones.iter().enumerate() {
-            let t0 = Instant::now();
+            let t0 = eq_clock::real::now();
             let (mut r, _) = boot_one(db.clone(), cfg2.clone(), *id, sink.clone()).await;
             if r.short.is_empty() {
                 r.short = short.clone();

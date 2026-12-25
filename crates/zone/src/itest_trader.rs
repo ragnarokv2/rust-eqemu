@@ -5,7 +5,7 @@
 //! items move, both sides are saved, and the trader is out of trader mode when nothing is left.
 //! Tests write only to zz_<pid>_ scratch tables; loopback binds only.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_rof2::ops;
 use eq_rof2::pod as epod;
@@ -183,7 +183,7 @@ fn take(c: &mut FakeClient, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {
 /// Pump until `c` has got every op of `expect` (a loaded machine is slow), then a little more
 /// for what follows.
 async fn settle(c: &mut FakeClient, expect: &[eq_rof2::EmuOp]) {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     loop {
         c.pump(50).await;
         if expect.iter().all(|e| c.got.iter().any(|(o, _)| o == e)) {
@@ -209,10 +209,10 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     while !f().await {
         assert!(t0.elapsed() < Duration::from_secs(10), "timeout: {what}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        eq_clock::real::sleep(Duration::from_millis(50)).await;
     }
 }
 

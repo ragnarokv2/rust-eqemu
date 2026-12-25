@@ -7,6 +7,7 @@ description = "EQ reliable-UDP stream (port of common/net/reliable_stream_connec
 publish = false
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 crc32fast = "1"
 eq-log = { path = "../eq-log" }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

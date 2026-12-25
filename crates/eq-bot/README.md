@@ -140,6 +140,15 @@ EQ_CLOCK=10@$(date +%s) cargo test -p eq-bot --features fast --test full_flow --
 
 The date written to the database runs ahead, so use a throwaway database.
 
+A fight scenario on real data wants a release build, 10x or less and one test at a time (`<file>` is the file in
+`tests/`; the database is the one `acceptance-db.sh` sets up). The first release build takes about 9 minutes on 4 cores.
+
+```
+EQEMU_SERVER_DIR=$PWD/target/acceptance/server EQEMU_REQUIRE_SERVER=1 EQ_CLOCK=10@$(date +%s) \
+  cargo test --release -p eq-bot --features fast --target-dir target/fast --test <file> <test name> \
+  -- --nocapture --test-threads=1
+```
+
 ## Soak harness
 
 `src/soak.rs` and `tests/soak.rs` run N bots at once through a loop: zone in, walk, say, target, fight and

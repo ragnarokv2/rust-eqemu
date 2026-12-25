@@ -19,8 +19,17 @@ fight; wall time includes the boot). Two runs where two figures are given.
 | NPC nukes: cast in 2160 s, landed | 237, 90% | 238, 89% | 246, 90% |
 
 At 10x hit rates and mean damage are within noise of 1x. The lower swing rates (warrior 60 most) are probably the
-tick jitter below: a timer restarts from the tick that saw it expire. Not measured: regeneration and player casting
-(their statistics need the C++ server).
+tick jitter below: a timer restarts from the tick that saw it expire.
+
+Regeneration and one player's casting, release build, the Rust server at 1x against 10x (not against C++):
+
+| | 1x | 10x |
+|---|---|---|
+| hp per tick over 10 game minutes: standing warrior, the same buffed, sitting cleric, sitting shaman | 7, 37, 54, 60 | the same |
+| mana per tick: sitting cleric, sitting shaman | 42, 36 | the same |
+| game seconds between ticks, at most | 6.02 | 6.04 |
+| 5 s cast, from the cast bar to its end | 5.02-5.03 | 5.00-5.05 |
+| 10 s recast: a cast ending 8.5-8.7 s after the last one / 11.5-11.7 s after | refused / taken | the same |
 
 ## Context
 A bot run waits most of its life: cast times, recasts, regeneration tics, respawns, sleeps in the scenarios. The C++

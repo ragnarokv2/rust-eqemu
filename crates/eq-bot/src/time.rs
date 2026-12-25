@@ -19,7 +19,8 @@ pub async fn sleep(game: Duration) {
 pub fn assert_kept_up() {
     assert!(
         !eq_clock::take_lagged(),
-        "a zone could not keep up with EQ_CLOCK: use a lower speed"
+        "a zone could not keep up with EQ_CLOCK: use a lower speed (one flag per process: with tests in \
+         parallel the slow zone may be another test's)"
     );
 }
 

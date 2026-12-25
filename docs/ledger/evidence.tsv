@@ -1650,7 +1650,7 @@ functions	zone/tradeskills.cpp ZoneDatabase::DisableRecipe	present	crates/zone/s
 functions	zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	present	crates/zone/src/data_bucket.rs	`GetRecipeComponentCount`
 functions	zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	self.traps.traps.push(Trap::from_row(e));
 functions	zone/trap.cpp Trap::~Trap	excluded		a destructor
-functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	present	crates/zone/src/aa.rs	// DeleteCharacterAAs: grant-only abilities stay
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	present	crates/zone/src/aa.rs	// ResetAA's DeleteCharacterAAs: grant-only abilities stay
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterBandolier	present	crates/zone/src/bandolier.rs	"DeleteCharacterBandolier",
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterCorpse	present	crates/zone/src/player_corpse.rs	"DeleteCharacterCorpse")
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	"DeleteCharacterDiscipline",

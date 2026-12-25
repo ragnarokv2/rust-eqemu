@@ -997,7 +997,7 @@ async fn a_long_cursor_queue_loses_nothing() {
         db.save_cursor(&mut c, 990004, &cursor).await.unwrap();
 
         let mut src = crate::item_data::DbItems::default();
-        src.insert((*data(GEM)).clone());
+        src.insert(*data(GEM));
         let rules = crate::rules::Rules::default();
         let mut serials = Serials::default();
         let mut ctx = crate::inventory_db::LoadCtx {

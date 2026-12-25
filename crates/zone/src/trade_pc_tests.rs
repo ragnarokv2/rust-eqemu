@@ -464,6 +464,19 @@ async fn partial_stacks_in_the_window_fill_each_other() {
         .collect();
     got.sort_unstable();
     assert_eq!(got, [(GEM, 2), (GEM, 20), (GEM, 20), (ORE, 5)]);
+
+    // the last stack is poured first, into the earliest: the slot after it gets what is left over
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    for (n, (item, charges)) in (0..).zip([(GEM, 5), (GEM, 5), (SWORD, 0), (GEM, 18)]) {
+        put(&mut s, a, invslot::TRADE_BEGIN + n, inst(item, charges));
+    }
+    begin(&mut s, a, b).await;
+    s.finish_trade(a, b, [0; 4]).await;
+    let got: Vec<_> = (0..3)
+        .map(|n| slot_item(&mut s, b, invslot::GENERAL_BEGIN + n))
+        .collect();
+    assert_eq!(got, [Some((GEM, 20)), Some((GEM, 8)), Some((SWORD, 0))]);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -486,6 +499,8 @@ async fn coin_up_to_the_purse_limit_is_traded_and_an_unloaded_side_gets_nothing(
     s.cl(b).unwrap().items.loaded = false;
     s.handle_trade_accept_click(b, &[0; 8]).await;
     assert_eq!(slot_item(&mut s, b, invslot::GENERAL_BEGIN), None);
+    let kept = slot_item(&mut s, a, invslot::GENERAL_BEGIN);
+    assert_eq!(kept, Some((SWORD, 0)));
 }
 
 #[tokio::test(flavor = "current_thread")]

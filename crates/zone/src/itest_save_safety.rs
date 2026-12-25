@@ -639,7 +639,7 @@ async fn an_augment_or_crystal_action_with_a_refused_write_saves_nothing() {
     for (event, table, when, augment) in refused {
         with_scratch(&tables, move |db| async move {
             let (inv, money) = (db.t("inventory"), db.t("character_currency"));
-            let t = db.t(table);
+            let held = db.t(table);
             for q in [
                 format!(
                     "INSERT INTO {inv} (character_id, slot_id, item_id, charges) \
@@ -647,7 +647,7 @@ async fn an_augment_or_crystal_action_with_a_refused_write_saves_nothing() {
                 ),
                 format!("INSERT INTO {money} (id, ebon_crystals) VALUES (9, 50)"),
                 format!(
-                    "CREATE TRIGGER {t}_full BEFORE {event} ON {t} FOR EACH ROW BEGIN IF {when} \
+                    "CREATE TRIGGER {held}_full BEFORE {event} ON {held} FOR EACH ROW BEGIN IF {when} \
                      THEN SIGNAL SQLSTATE '45000'; END IF; END"
                 ),
             ] {
@@ -683,7 +683,7 @@ async fn an_augment_or_crystal_action_with_a_refused_write_saves_nothing() {
             assert_eq!(
                 rows == before,
                 when != "FALSE",
-                "{event} on {table} when {when}: {rows:?}"
+                "refusing {event} on {table} when {when}: {rows:?}"
             );
         })
         .await;

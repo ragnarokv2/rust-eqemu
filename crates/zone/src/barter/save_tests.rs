@@ -80,7 +80,7 @@ async fn a_sale_whose_coin_is_refused_is_not_made() {
                 .unwrap();
             assert_eq!(rows, [(1, GEM), (2, ORE)]);
             let money: Vec<u32> = c
-                .query(format!("SELECT id FROM {money}"))
+                .query(format!("SELECT id FROM {}", db.t("character_currency")))
                 .await
                 .unwrap();
             assert!(money.is_empty(), "no purse was written");

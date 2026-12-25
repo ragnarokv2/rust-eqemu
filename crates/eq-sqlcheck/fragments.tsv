@@ -12,3 +12,6 @@ bot_data_table	bot_data
 queryserv/src/lfguild.rs:t	lfguild
 zone/src/gmcmd_gearup.rs:table	tool_gearup_armor_sets
 zone/src/itest_save_safety.rs:held	inventory
+zone/src/guild_bank.rs:cursor_filter	`character_id` = 1
+zone/src/itest_save_safety.rs:event	INSERT
+zone/src/itest_save_safety.rs:when	FALSE

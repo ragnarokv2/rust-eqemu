@@ -910,7 +910,7 @@ zone/client.cpp CLIENTPACKET::CLIENTPACKET	excluded	trivial: constructor that on
 zone/client.cpp CLIENTPACKET::~CLIENTPACKET	excluded	trivial: destructor that only frees the held packet; the Rust (opcode, bytes) pairs in Client::pending drop themselves	-	evidence.tsv
 zone/client.cpp Client::AddAAPoints	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::AddAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::AddDynamicZoneID	excluded	trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member	-	evidence.tsv
 zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest/host.rs	-	2 definitions
 zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
@@ -3418,7 +3418,7 @@ zone/groups.cpp Group::AmIPuller	excluded	no caller: grep of AmIPuller over zone
 zone/groups.cpp Group::AnyMemberHasDzLockout	present	crates/eq-quest-lua/src/host.rs	-	
 zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
-zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
+zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/gmcmd.rs	-	
 zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::ClearAllNPCMarks	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/group_roles.rs	-	evidence.tsv entry not needed (the scan says present)

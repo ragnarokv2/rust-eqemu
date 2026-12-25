@@ -28,6 +28,11 @@ pub trait ModHooks: Send + Sync {
         flags: &[(&'static str, bool)],
         hit: Option<&mut DamageHitInfo>,
     ) -> Option<ModCall>;
+
+    /// Whether a mod defines `hook`: for a caller that would have to build the hook's mob first.
+    fn has(&self, _hook: &'static str) -> bool {
+        true
+    }
 }
 
 /// The hooks of [`crate::Rules`] (none by default).
@@ -61,6 +66,18 @@ impl Mods {
         hit: Option<&mut DamageHitInfo>,
     ) -> Option<ModCall> {
         self.ignore_with(hook, mobs, nums, &[], hit)
+    }
+
+    /// [`ModHooks::has`]; false without scripts.
+    pub fn has(&self, hook: &'static str) -> bool {
+        self.0.as_ref().is_some_and(|m| m.has(hook))
+    }
+
+    /// A hook of one mob and one number (ADR 0006): the mod's value in place of `stock`, or `stock`.
+    pub fn number(&self, hook: &'static str, mob: &Mob, field: &'static str, stock: i64) -> i64 {
+        self.ignore(hook, &[("self", mob)], &[(field, stock as f64)], None)
+            .and_then(|c| c.ret)
+            .map_or(stock, |v| v as i64)
     }
 
     /// [`Mods::ignore`] with boolean fields too.

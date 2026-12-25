@@ -5,6 +5,7 @@
 # rust-login, rust-queryserv, rust-ucs (rust-ucs --config /server/eqemu_config.json), eqlaunch, shared_memory.
 # The launcher starts zones from `server.launcher.exe` in eqemu_config.json: set it to /usr/local/bin/rust-zone.
 # Pin the bases by digest for a release build: docker build --build-arg RUST_IMAGE=rust:1-bookworm@sha256:... --build-arg RUNTIME_IMAGE=debian:bookworm-slim@sha256:...
+# the compiler is the one rust-toolchain.toml pins: rustup in the image fetches it
 ARG RUST_IMAGE=rust:1-bookworm
 ARG RUNTIME_IMAGE=debian:bookworm-slim
 FROM ${RUST_IMAGE} AS build

@@ -392,7 +392,8 @@ impl Gen<'_> {
         writeln!(code, "/// `{full}` ({size} bytes)").unwrap();
         writeln!(code, "#[repr(C, packed)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n{fields}}}").unwrap();
         writeln!(code, "const _: () = {{\n    assert!(core::mem::size_of::<{name}>() == {size});\n{asserts}}};").unwrap();
-        writeln!(code, "unsafe impl crate::pod::Pod for {name} {{}}").unwrap();
+        let names: Vec<&str> = fl.iter().filter_map(|f| f.1.trim().strip_prefix("pub ")?.split(':').next()).collect();
+        writeln!(code, "crate::pod::pod!({name} {{ {} }});", names.join(", ")).unwrap();
         if !bit_impls.is_empty() {
             writeln!(code, "impl {name} {{\n{bit_impls}}}").unwrap();
         }

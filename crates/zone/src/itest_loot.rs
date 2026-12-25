@@ -360,6 +360,75 @@ async fn spawned_npcs_carry_the_items_their_real_loot_tables_give() {
     .await;
 }
 
+/// Loot rows flagged in a scratch copy of a real table, read through the database: an entry of a later
+/// expansion drops with CurrentExpansion -1 (all) and from that expansion on, not at 0 (classic), and an
+/// entry behind a content flag only while the flag is on.
+#[tokio::test]
+async fn flagged_loot_rows_follow_the_current_expansion_and_content_flags() {
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use mysql_async::prelude::Queryable;
+    use std::sync::Arc;
+    let drops = "SELECT lootdrop_id FROM loottable_entries WHERE loottable_id = 102747";
+    let entries = format!("lootdrop_id IN ({drops})");
+    let lootdrops = format!("id IN ({drops})");
+    let tables = [
+        ("loottable", "id = 102747"),
+        ("loottable_entries", "loottable_id = 102747"),
+        ("lootdrop", lootdrops.as_str()),
+        ("lootdrop_entries", entries.as_str()),
+        (
+            "items",
+            "id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN \
+             (SELECT lootdrop_id FROM loottable_entries WHERE loottable_id = 102747))",
+        ),
+        ("global_loot", "1 = 0"),
+    ];
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        // three drops of one item each, made certain; one is of expansion 1, one behind a flag
+        let mut c = db.conn().await.unwrap();
+        let e = db.t("lootdrop_entries");
+        for q in [
+            format!("UPDATE {e} SET chance = 100"),
+            format!("UPDATE {e} SET min_expansion = 1 WHERE item_id = 5352"),
+            format!("UPDATE {e} SET content_flags = 'zz_flag' WHERE item_id = 9023"),
+        ] {
+            c.query_drop(q).await.unwrap();
+        }
+        let (mut s, _rx) = server(0, db, vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let flag = eq_db_repos::tables::content_flags::ContentFlags {
+            flag_name: "zz_flag".into(),
+            enabled: 1,
+            ..Default::default()
+        };
+        for (expansion, flags, want) in [
+            (-1, vec![], vec![5352, 8276]),
+            (0, vec![], vec![8276]),
+            (1, vec![], vec![5352, 8276]),
+            (3, vec![], vec![5352, 8276]),
+            (0, vec![flag], vec![8276, 9023]),
+        ] {
+            s.content.current_expansion = expansion;
+            s.content.content_flags = flags;
+            let t = NpcType {
+                npc_id: 2002,
+                level: 20,
+                loottable_id: 102747,
+                ..NpcType::default()
+            };
+            let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+            s.npc_add_loot_table(&mut n).await;
+            let mut got: Vec<u32> = n.loot_items.iter().map(|i| i.item_id).collect();
+            got.sort_unstable();
+            assert_eq!(got, want, "expansion {expansion}");
+        }
+    })
+    .await;
+}
+
 /// The zone's own spawn path with the real qeynos2 and qeytoqrg content: the spawn2 rows, spawn groups,
 /// NPC types, loot tables, global loot and items of those zones are copied to scratch tables, the zone
 /// boots and spawns, and the NPCs that have a loot table carry items (a regression of "none of the

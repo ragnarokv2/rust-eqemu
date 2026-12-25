@@ -3,6 +3,7 @@
 //! `ChangeBotRangedWeapons` (zone/bot.cpp). `BotState::worn` is the bot's `m_inv`: what the C++ reads from
 //! `bot_inventories` (which every change writes first) is read from it.
 
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use super::{WornItem, db};
@@ -35,7 +36,7 @@ impl Server {
     }
 
     /// `Bot::GetBotItemSlots()`: slot to item id.
-    #[allow(dead_code)] // the Lua `Bot` API: no caller here yet
+    #[cfg(test)]
     pub(crate) fn bot_item_slots(&self, bot: u16) -> BTreeMap<u16, u32> {
         self.bot_state_worn(bot)
             .iter()
@@ -49,7 +50,7 @@ impl Server {
     }
 
     /// `Bot::CountBotItem(item_id)`: the equipment slots that hold the item.
-    #[allow(dead_code)] // the Lua `Bot` API: no caller here yet
+    #[cfg(test)]
     pub(crate) fn bot_count_item(&self, bot: u16, item_id: u32) -> u32 {
         self.bot_state_worn(bot)
             .iter()
@@ -226,26 +227,6 @@ impl Server {
         Some(inst)
     }
 
-    /// `Bot::BotTradeAddItem(inst, slot_id, save_to_database)`: saved first when asked (and put in the bot's
-    /// inventory), then put on.
-    #[allow(dead_code)] // EquipBot at load: no caller here yet
-    pub(crate) async fn bot_trade_add_item(
-        &mut self,
-        bot: u16,
-        inst: &ItemInstance,
-        slot: i16,
-        save_to_database: bool,
-    ) {
-        if save_to_database {
-            let bot_id = self.bot_id_of_entity(bot);
-            if !db::save_item_by_slot(&self.db, bot_id, slot as u32, Some(inst)).await {
-                return;
-            }
-            self.bot_put_item(bot, slot, inst);
-        }
-        self.bot_add_equip_item(bot, slot, inst.id());
-    }
-
     /// `database.CreateItem(item_id, charges, augments..., attuned)`: None for an unknown item.
     fn bot_create_item(
         &mut self,
@@ -346,16 +327,6 @@ impl Server {
             })
             .unwrap_or(false);
         self.bot_calc_bot_stats(bot, text);
-    }
-
-    /// `Bot::EquipBot()`: everything the bot wears is put on (`BotTradeAddItem(inst, slot, false)`).
-    #[allow(dead_code)] // EquipBot at load: no caller here yet
-    pub(crate) fn bot_equip(&mut self, bot: u16) {
-        for w in self.bot_items(bot) {
-            if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&w.slot) {
-                self.bot_add_equip_item(bot, w.slot, w.item.ID);
-            }
-        }
     }
 
     /// `Bot::ChangeBotRangedWeapons(is_ranged)`: the melee weapons on, or off for the bow and the ammo.

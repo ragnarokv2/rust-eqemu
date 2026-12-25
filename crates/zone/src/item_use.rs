@@ -773,7 +773,10 @@ impl Server {
     pub(crate) fn garble_message(&mut self, message: &mut [u8], variance: u8) {
         const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         const DELIMITER: u8 = 0x12;
-        if message.first() == Some(&b'#') {
+        if matches!(
+            message.first(),
+            Some(&(b'#' | crate::bot::commands::BOT_COMMAND_CHAR))
+        ) {
             return;
         }
         let Some(z) = self.zone.as_mut() else { return };
@@ -1374,5 +1377,8 @@ mod tests {
         let mut cmd = b"#abc".to_vec();
         s.garble_message(&mut cmd, 100);
         assert_eq!(cmd, b"#abc");
+        let mut cmd = b"^abc".to_vec();
+        s.garble_message(&mut cmd, 100);
+        assert_eq!(cmd, b"^abc");
     }
 }

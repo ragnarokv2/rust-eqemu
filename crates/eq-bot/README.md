@@ -119,7 +119,7 @@ test that would skip fails instead. With it set, a database that does not answer
 a dead local database must not look like a pass). The Acceptance workflow (`.github/workflows/acceptance.yml`) runs
 all `eq-bot` test binaries sharded across four jobs (checked by `.github/check-bot-shards.sh`), two soak
 runs, the crate database tests, the `diff_cpp` differential scenarios (with C++ built with Lua enabled)
-and the `compare_cpp` load comparison against a MariaDB with the PEQ dump on Linux arm64 on every push. On
+and the `compare_cpp` load comparison against a MariaDB with the PEQ dump on Linux arm64 (which of these a push runs: AGENTS.md, Bot scenarios). On
 Linux, `crates/eq-bot/acceptance-db.sh` sets up the same database and server folder on your
 own machine (it needs `mariadb-server` and `unzip`) and prints the command to run:
 

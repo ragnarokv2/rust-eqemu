@@ -9,3 +9,6 @@ publish = false
 [dependencies]
 regex = "1"
 eq-quest-lua = { path = "../eq-quest-lua" }
+
+[lints]
+workspace = true

@@ -8,3 +8,6 @@ publish = false
 
 [dependencies]
 flate2 = "1"
+
+[lints]
+workspace = true

@@ -19,7 +19,15 @@ pub struct EvolveXPWindowSendDetails_Struct {
     pub item1_present: u8,
     pub item2_present: u8,
 }
-unsafe impl crate::pod::Pod for EvolveXPWindowSendDetails_Struct {}
+crate::pod::pod!(EvolveXPWindowSendDetails_Struct {
+    action,
+    item1_unique_id,
+    item2_unique_id,
+    compatibility,
+    max_transfer_level,
+    item1_present,
+    item2_present
+});
 
 // sizeof-only RoF2 wire structs: sizes from the oracle, element layouts are what rof2.cpp writes.
 pub const MERCENARY_STANCE: usize = rs::MercenaryStance_Struct as usize;

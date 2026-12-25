@@ -8,17 +8,8 @@ fi
 
 cd "${CLAUDE_PROJECT_DIR:-.}"
 
-# rust-toolchain.toml names the components; rustup installs whichever is missing
-# rust-toolchain.toml says "stable" and CI builds with the newest one: an older stable in the container
-# cannot build what CI builds, so bring it up to date once a day
-stamp="${RUSTUP_HOME:-$HOME/.rustup}/.session-start-updated"
-if [ "$(cat "$stamp" 2>/dev/null)" != "$(date +%F)" ]; then
-  rustup update stable --no-self-update
-  date +%F > "$stamp"
-fi
-if ! cargo fmt --version >/dev/null 2>&1 || ! cargo clippy --version >/dev/null 2>&1; then
-  rustup component add rustfmt clippy
-fi
+# the compiler and components that rust-toolchain.toml pins, as in CI (nothing to do when already installed)
+rustup toolchain install --no-self-update
 
 # The vendored LuaJIT (mlua) builds with cc and make
 if ! command -v cc >/dev/null || ! command -v make >/dev/null; then

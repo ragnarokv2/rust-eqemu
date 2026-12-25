@@ -13,3 +13,6 @@ eq-log = { path = "../eq-log" }
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 eq-db-repos = { path = "../eq-db-repos" }
+
+[lints]
+workspace = true

@@ -26,3 +26,6 @@ libc = "0.2"
 [dev-dependencies]
 crc32fast = "1"
 tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

@@ -7,3 +7,6 @@ description = "EQEmu zone game formulas (combat, spells, experience, faction, st
 publish = false
 
 [dependencies]
+
+[lints]
+workspace = true

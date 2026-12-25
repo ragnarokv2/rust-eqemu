@@ -621,7 +621,13 @@ impl Server {
         };
         // (a bot has Bot::AI_Process of its own: bot/ai.rs; a merc has Merc::AI_Process, merc_process.rs: the NPC-only
         // hate wipe of NPC::AI_Process never runs for it, or a merc would lose the NPC it fights within a pass)
-        if !n.spawned || n.p_depop || n.pet.is_some() || n.bot.is_some() || n.merc.is_some() {
+        if !n.spawned || n.p_depop || n.bot.is_some() || n.merc.is_some() {
+            return;
+        }
+        if let Some(p) = &n.pet {
+            // (a stopped or regrouping pet is not engaged, mob_ai.cpp:982)
+            let engaged = !n.combat.hate.is_empty() && !p.stop && !p.regroup;
+            self.sync_aggressive_state(id, engaged);
             return;
         }
         let (engaged, asleep) = (!n.combat.hate.is_empty(), n.asleep);
@@ -649,21 +655,7 @@ impl Server {
             // (a blow's fight can be over before this pass ever saw it)
             self.ai_event_no_longer_engaged(id);
         }
-        // PlayerState::Aggressive follows the engagement (Mob::SendAddPlayerState / Mob::SendRemovePlayerState)
-        if let Some(n) = self.entity.npcs.get_mut(&id)
-            && engaged != (n.player_state & AGGRESSIVE != 0)
-        {
-            let op = if engaged {
-                n.player_state |= AGGRESSIVE;
-                eq_rof2::ops::OP_PlayerStateAdd
-            } else {
-                n.player_state &= !AGGRESSIVE;
-                eq_rof2::ops::OP_PlayerStateRemove
-            };
-            let mut b = u32::from(id).to_le_bytes().to_vec();
-            b.extend(AGGRESSIVE.to_le_bytes());
-            self.entity.queue_clients(None, false, op, &b);
-        }
+        self.sync_aggressive_state(id, engaged);
         // Engaging and disengaging come with the hate list (`AddToHateList`), asleep or not; what follows is Process()
         if asleep {
             return;
@@ -693,6 +685,27 @@ impl Server {
         if last >= 0 && hp < last {
             self.check_flee(id);
         }
+    }
+
+    /// `Mob::AI_Process`: `PlayerState::Aggressive` follows the engagement, a pet's too
+    /// (`Mob::SendAddPlayerState` / `Mob::SendRemovePlayerState`)
+    fn sync_aggressive_state(&mut self, id: u16, engaged: bool) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if engaged == (n.player_state & AGGRESSIVE != 0) {
+            return;
+        }
+        let op = if engaged {
+            n.player_state |= AGGRESSIVE;
+            eq_rof2::ops::OP_PlayerStateAdd
+        } else {
+            n.player_state &= !AGGRESSIVE;
+            eq_rof2::ops::OP_PlayerStateRemove
+        };
+        let mut b = u32::from(id).to_le_bytes().to_vec();
+        b.extend(AGGRESSIVE.to_le_bytes());
+        self.entity.queue_clients(None, false, op, &b);
     }
 
     /// `Mob::AI_Event_Engaged(attacker, yell_for_help)`
@@ -1567,6 +1580,44 @@ mod tests {
         s.entity.npcs.get_mut(&id).unwrap().combat.hate.clear();
         s.ai_pass(id);
         assert!(sent(&mut s).contains(&eq_rof2::ops::OP_PlayerStateRemove));
+        assert_eq!(s.entity.npcs[&id].player_state, 0);
+    }
+
+    /// Mob::AI_Process runs for a pet too: a pet's engagement is announced, and an NPC charmed out of
+    /// a fight stops being aggressive. Before, a pet was never aggressive and a charmed NPC stayed so.
+    #[test]
+    fn a_pet_is_aggressive_to_the_clients_while_it_fights() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
+        let id = s.add_npc(crate::npc::Npc::new(t, 0, [0.0; 4], None));
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.pet = Some(crate::pets::PetState::new(
+            999,
+            "Owner".into(),
+            crate::pets::pet_type::CHARMED,
+            0,
+            0,
+        ));
+        n.combat.hate.add(998, 10, 0);
+        s.ai_pass(id);
+        assert_eq!(s.entity.npcs[&id].player_state, AGGRESSIVE);
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .stop = true;
+        s.ai_pass(id);
         assert_eq!(s.entity.npcs[&id].player_state, 0);
     }
 

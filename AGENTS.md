@@ -7,10 +7,14 @@ CI (`.github/workflows/ci.yml`) runs these five commands and fails on any of the
 ```
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
+.github/check-lint-ratchet.py
 cargo test --workspace
 cargo run -p eq-ledger -- check
 .github/check-doc-links.py
 ```
+
+The fifth counts, per crate, `allow` attributes, undocumented unsafe blocks and `let _` on a `#[must_use]` value:
+fix the new code. When a count fell, run it with `write` and commit `.github/lint-ratchet.tsv`.
 
 ## Hook traits (`ZoneHooks`, `NpcHooks`, `WorldHooks`, `ItemHooks`)
 

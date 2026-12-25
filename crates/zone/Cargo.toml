@@ -35,3 +35,6 @@ serde_json = "1"
 axum = { version = "0.8", features = ["ws"] }
 socket2 = "0.6"
 rand = "0.9"
+
+[lints]
+workspace = true

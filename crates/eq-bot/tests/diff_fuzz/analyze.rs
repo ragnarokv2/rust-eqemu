@@ -798,14 +798,23 @@ const TICK_SLACK: i32 = 1;
 const PROFILE_BUFF_TICKS: usize = 9909 + 14;
 const PROFILE_BUFFS: usize = 42;
 
-/// `b` takes `a`'s ticks at `at` when they are no more than `TICK_SLACK` apart.
-fn slack(a: &[u8], b: &mut [u8], at: usize) {
+/// The seconds a task has run, in OP_TaskDescription, follow the wall clock (rof2.cpp `ENCODE(OP_TaskDescription)` sends
+/// `time(nullptr) - StartTime`): how far a session's two runs can be apart there.
+const ELAPSED_SLACK: i32 = 60;
+
+/// Where that time is: after the header (17 bytes), the title's NUL, Duration and dur_code.
+fn task_elapsed(b: &[u8]) -> Option<usize> {
+    Some(17 + b.get(17..)?.iter().position(|&c| c == 0)? + 1 + 8)
+}
+
+/// `b` takes `a`'s seconds or ticks at `at` when they are no more than `most` apart.
+fn slack(a: &[u8], b: &mut [u8], at: usize, most: i32) {
     if a.len() < at + 4 || b.len() < at + 4 {
         return;
     }
     let (ta, tb) = (u32_at(a, at) as i32, u32_at(b, at) as i32);
     // (-1 is a permanent buff, not a time)
-    if ta >= 0 && tb >= 0 && (ta - tb).abs() <= TICK_SLACK {
+    if ta >= 0 && tb >= 0 && (ta - tb).abs() <= most {
         b[at..at + 4].copy_from_slice(&a[at..at + 4]);
     }
 }
@@ -863,9 +872,14 @@ fn settle(a: &[Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
                 eb.body[o..o + 4].copy_from_slice(&ea.body[o..o + 4]);
             }
         }
+        if ea.op == "OP_TaskDescription"
+            && let Some(x) = task_elapsed(&ea.body)
+        {
+            slack(&ea.body, &mut eb.body, x, ELAPSED_SLACK);
+        }
         if ea.op == "OP_PlayerProfile" {
             for x in (0..PROFILE_BUFFS).map(|i| PROFILE_BUFF_TICKS + 80 * i) {
-                slack(&ea.body, &mut eb.body, x);
+                slack(&ea.body, &mut eb.body, x, TICK_SLACK);
             }
         }
         if matches!(ea.op.as_str(), "OP_BuffCreate" | "OP_TargetBuffs") {
@@ -873,7 +887,7 @@ fn settle(a: &[Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
                 if x != y {
                     break;
                 }
-                slack(&ea.body, &mut eb.body, x);
+                slack(&ea.body, &mut eb.body, x, TICK_SLACK);
             }
         }
     }
@@ -2613,5 +2627,24 @@ mod tests {
         let (new, old) = split_known(vec![cl("det sit OP_A @1"), cl("det cast OP_A @1")], &known);
         assert_eq!((new.len(), old.len()), (1, 1));
         assert_eq!(old[0].1, "why");
+    }
+
+    #[test]
+    fn a_task_time_is_excused_by_seconds_only() {
+        let task = |secs: u32| {
+            let mut b = vec![0; 17];
+            b.extend_from_slice(b"Title\0");
+            b.extend_from_slice(&[0; 8]);
+            b.extend_from_slice(&secs.to_le_bytes());
+            entry("OP_TaskDescription", &b)
+        };
+        let differs = |rust: u32| {
+            let (a, mut b) = ([task(91)], [task(rust)]);
+            settle(&a, &mut b, &[], &[]);
+            a[0].body != b[0].body
+        };
+        // a second later is the wall clock; a start time sent instead of the time run is a fault
+        assert!(!differs(92));
+        assert!(differs(1_700_000_000));
     }
 }

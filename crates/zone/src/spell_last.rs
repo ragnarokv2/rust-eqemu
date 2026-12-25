@@ -20,7 +20,7 @@ const SPELL_FAILURE: u32 = 289;
 const SPELLS: u32 = 264;
 const RED: u32 = 13;
 const TARGET_GROUP_MEMBER: u32 = 196;
-const PLAYER_SUMMONED: u32 = 1393;
+pub(crate) const PLAYER_SUMMONED: u32 = 1393;
 const BONE_CHIPS: u32 = 13073;
 
 impl Server {

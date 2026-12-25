@@ -1107,7 +1107,7 @@ functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGMs	present	crates/wor
 functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGuild	present	crates/world/src/zones.rs	pub fn zones_send_with_guild(
 functions	world/zonelist.cpp ZSList::SendTimeSync	present	crates/world/src/zones.rs	pub fn zones_send_time_sync(
 functions	world/zonelist.cpp ZSList::SetLockedZone	present	crates/world/src/zones.rs	pub fn set_locked_zone(
-functions	world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones.rs	&format!("Worldserver Uptime | {t}"),
+functions	world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones/messages.rs	&format!("Worldserver Uptime | {t}"),
 functions	world/zonelist.cpp ZSList::ZSList	present	crates/world/src/world.rs	locked_zones: [0; MAX_LOCKED_ZONES],
 functions	world/zonelist.cpp ZSList::getZoneServerList	present	crates/world/src/world.rs	pub zs: Vec<ZoneServer>,
 functions	world/zonelist.cpp ZSList::~ZSList	excluded		trivial: empty destructor

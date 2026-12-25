@@ -12122,7 +12122,7 @@ world/zonelist.cpp ZSList::SendServerReload	present	crates/world/src/zones.rs	-
 world/zonelist.cpp ZSList::SendTimeSync	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::SendZoneStatus	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::SetLockedZone	present	crates/world/src/zones.rs	-	evidence.tsv
-world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones/messages.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::TriggerBootup	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::UpdateUCSServerAvailable	present	crates/world/src/world.rs	-	
 world/zonelist.cpp ZSList::WorldShutDown	present	crates/world/src/zones.rs	-	

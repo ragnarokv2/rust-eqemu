@@ -280,7 +280,7 @@ World:PVPMinLevel	present	crates/zone/src/vitals.rs	-	int
 World:IsGMPetitionWindowEnabled	present	crates/world/src/client.rs	-	bool
 World:FVNoDropFlag	present	crates/world/src/client.rs	-	int
 World:IPLimitDisconnectAll	present	crates/world/src/client.rs	-	bool
-World:TellQueueSize	present	crates/world/src/zones.rs	-	int
+World:TellQueueSize	present	crates/world/src/zones/messages.rs	-	int
 World:StartZoneSameAsBindOnCreation	present	crates/world/src/charcreate.rs	-	bool
 World:EnforceCharacterLimitAtLogin	present	crates/world/src/login.rs	-	bool
 World:EnableDevTools	present	crates/zone/src/gmcmd_rest26.rs	-	bool

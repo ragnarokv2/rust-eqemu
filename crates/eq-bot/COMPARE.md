@@ -50,7 +50,7 @@ configs for MariaDB, libsodium, libuv, Detour and header-only Boost, and cereal'
 
 ## On GitHub
 
-The Acceptance workflow's job "comparison, C++ and Rust (linux-arm64)" runs on every push, after the job `C++ servers`
+The Acceptance workflow's job "comparison, C++ and Rust (linux-arm64)" runs on main, pull requests into main and dispatched runs, after the job `C++ servers`
 has put upstream at the pinned commit (`CPP_SHA`, the one the port is compared with), built with `build-linux.sh`, into
 `actions/cache` (`.github/actions/cpp-servers`: keyed on the commit and the build files; ccache when it has to build). It
 builds the Rust release servers, and runs `compare_rounds.sh` with 5 bots for 90 s, 3 rounds, servers on CPUs 2-3.

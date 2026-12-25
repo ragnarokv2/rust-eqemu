@@ -90,6 +90,10 @@ scenario copies are listed at the top of `crates/eq-bot/tests/common/mod.rs`, `f
 `soak.rs`: a table the zone newly reads belongs in those lists. A coverage scenario fails when world or a
 zone queries a table it did not copy ("queries on a table the scenario does not copy", with the queries).
 
+A push to a branch other than main runs only the bot shards and the database tests. The C++ jobs below (C++ servers,
+both differentials, comparison) run on main, on a pull request into main and on `workflow_dispatch`. To run them for
+a branch: `gh api -X POST repos/{owner}/{repo}/actions/workflows/acceptance.yml/dispatches -f ref=<branch>`.
+
 The same workflow has these other jobs on Linux arm64:
 - "database tests (linux-arm64)": the tests of `crates/zone`, `crates/world`, `crates/loginserver`,
   `crates/ucs`, `crates/queryserv` and `crates/eq-db-repos` that read a database (they skip without

@@ -1142,6 +1142,28 @@ mod tests {
         assert_eq!(s.alt_currency_value(id, 99).await, 0);
     }
 
+    /// The rows read with the zone-in's tables are older than what the client holds: loaded balances take
+    /// none of them, and before the load a value already there keeps its place.
+    #[tokio::test]
+    async fn balances_read_at_zone_in_never_replace_those_held() {
+        for (loaded, other) in [(true, None), (false, Some(&7))] {
+            let (mut s, id, _npc) = world();
+            let c = s.cl(id).unwrap();
+            c.alt_currency_loaded = loaded;
+            c.alt_currency = [(CURRENCY, 40)].into_iter().collect();
+            let row = |currency_id, amount| CharacterAltCurrency {
+                char_id: 1,
+                currency_id,
+                amount,
+            };
+            s.alt_currency_zone_in(id, Some(vec![row(CURRENCY, 10), row(99, 7)]))
+                .await;
+            let c = s.cl(id).unwrap();
+            assert_eq!(c.alt_currency.get(&CURRENCY), Some(&40), "{loaded}");
+            assert_eq!(c.alt_currency.get(&99), other, "{loaded}");
+        }
+    }
+
     /// Balances that could not be read are not known: nothing is added to or set over them (a change
     /// would start from 0 and be written over the stored balance), and the read is tried again.
     #[tokio::test]

@@ -70,8 +70,8 @@ tokio::task_local! {
 /// How long a connection the server has no room for is asked for again.
 const CONNECT_WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Runs `work` with [`Db::conn`] waiting out a server that takes no more connections (errors 1040 and
-/// 1203). True when a wait gave up: a query of `work` went without. Never for what the zone loop awaits
+/// Runs `work` with [`Db::conn`] waiting out a server that takes no more connections (errors 1040, 1203
+/// and a user's own limit, 1226). True when a wait gave up: a query of `work` went without. Never for what the zone loop awaits
 /// with players in the zone: a wait there stops them all.
 pub async fn waiting<T>(work: impl std::future::Future<Output = T>) -> (T, bool) {
     // boxed: a boot's future is large
@@ -96,8 +96,7 @@ async fn pool_conn(p: &Pool) -> R<Conn> {
     let mut pause = std::time::Duration::from_millis(50);
     loop {
         let c = p.get_conn().await;
-        let full =
-            matches!(&c, Err(mysql_async::Error::Server(s)) if matches!(s.code, 1040 | 1203));
+        let full = matches!(&c, Err(mysql_async::Error::Server(s)) if matches!(s.code, 1040 | 1203 | 1226));
         if !full || CONNECT_WAIT.try_with(std::cell::Cell::get) != Ok(false) {
             return c;
         }
@@ -182,7 +181,9 @@ pub fn kind(e: &mysql_async::Error) -> Kind {
     };
     match s.code {
         // disk or table full, out of memory or connections, shutting down, read only
-        1021 | 1037 | 1038 | 1040 | 1041 | 1053 | 1114 | 1203 | 1290 | 1836 | 1927 => Kind::Away,
+        1021 | 1037 | 1038 | 1040 | 1041 | 1053 | 1114 | 1203 | 1226 | 1290 | 1836 | 1927 => {
+            Kind::Away
+        }
         // record changed, commit error, lock wait, lock table full, deadlock, query interrupted or timed out
         1020 | 1180 | 1205 | 1206 | 1213 | 1317 | 1969 => Kind::Again,
         _ => Kind::Refused,
@@ -688,8 +689,8 @@ mod pool_tests {
         let (db, asked) = crate::itest::full_db(1040, usize::MAX).await;
         assert_eq!(code(db.conn().await), 1040);
         assert_eq!(asked.load(SeqCst), 1);
-        // asked again while full (1040 and 1203), not for any other error
-        for full in [1040, 1203] {
+        // asked again while full (1040, 1203 and 1226), not for any other error
+        for full in [1040, 1203, 1226] {
             let (db, asked) = crate::itest::full_db(full, 2).await;
             let (r, gave_up) = waiting(db.conn()).await;
             assert_eq!((code(r), gave_up, asked.load(SeqCst)), (1045, false, 3));

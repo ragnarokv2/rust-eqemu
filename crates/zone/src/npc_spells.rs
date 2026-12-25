@@ -3607,13 +3607,26 @@ mod tests {
         );
     }
 
+    /// Mob::ApplySpellsBonuses (bonuses.cpp) leaves its loop before the switch for an `npc_spells_effects`
+    /// row, so only SE_FcSpellVulnerability (296) does anything: a quirk kept. Before, every row counted as
+    /// a buff bonus and the NPC took no vulnerability from it.
     #[tokio::test]
-    async fn spell_effects_of_the_npc_list_count_as_buff_bonuses() {
+    async fn of_the_npc_effect_list_only_the_vulnerability_counts() {
         let (mut s, _client, nid) = fixture();
-        s.entity.npcs.get_mut(&nid).unwrap().spell_effects = vec![(1, 40, 0, 0), (4, 25, 0, 0)];
+        s.entity.npcs.get_mut(&nid).unwrap().spell_effects = vec![
+            (1, 40, 0, 0),
+            (4, 25, 0, 0),
+            (99, 1, 0, 0),
+            (296, 30, 2, 0),
+            (296, 10, 255, 0),
+        ];
         s.recalculate_buffs(nid);
-        let b = &s.entity.npcs[&nid].mob.buffs.stats;
-        assert_eq!((b.ac, b.str), (40, 25));
+        let m = &s.entity.npcs[&nid].mob;
+        assert_eq!(
+            (m.buffs.stats.ac, m.buffs.stats.str, m.buffs.rooted),
+            (0, 0, false)
+        );
+        assert_eq!((m.vulnerability_mod[2], m.vulnerability_mod[10]), (30, 10));
     }
 
     /// An NPC's AE duration spell (a rain) is cast from a beacon, not once.

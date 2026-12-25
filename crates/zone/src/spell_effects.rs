@@ -214,32 +214,18 @@ impl Server {
                 }
             }
         }
-        // NPC::ApplyAISpellEffects: the `npc_spells_effects` rows count as buff effects with their base value
-        for &(effect, base, limit, max) in self
-            .entity
-            .npcs
-            .get(&id)
-            .map_or(&[][..], |n| n.spell_effects.as_slice())
-        {
-            match i32::from(effect) {
-                ROOT => rooted = true,
-                3 => speed = speed.wrapping_add(base),
-                15 | 417 => mana_regen = mana_regen.saturating_add(i64::from(base)),
-                e if crate::spell_bonuses::handles(e) => crate::spell_bonuses::apply_spell_bonus(
-                    &mut bonus,
-                    &bonus_mob,
-                    &crate::spell_bonuses::Fx {
-                        id: e,
-                        value: base,
-                        limit,
-                        base,
-                        max,
-                        spell: 0,
-                        slot: -1,
-                        additive: false,
-                    },
-                ),
-                _ => {}
+        // NPC::ApplyAISpellEffects: Mob::ApplySpellsBonuses leaves its loop before the switch for an
+        // `npc_spells_effects` row, so only SE_FcSpellVulnerability (limit: resist type, 255 all) takes hold
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            for &(effect, base, limit, _) in &n.spell_effects {
+                let resist = match limit as u8 {
+                    r @ 0..=9 => usize::from(r),
+                    255 => 10,
+                    _ => continue,
+                };
+                if effect == 296 {
+                    n.mob.vulnerability_mod[resist] = base as i16;
+                }
             }
         }
         // SE_NegateSpellEffect: a buff clears what the carried effect it names put into the spell bonuses

@@ -3247,16 +3247,21 @@ mod tests {
         (((50.0f64 - 5.0) - 1.0) - ((50.0 - 45.0) / 2.0)).ceil() as i32
     }
 
-    /// `Lua_NPC::AddAISpellEffect` / `RemoveAISpellEffect` pass `apply_bonus`, so `CalcBonuses` runs and a haste (SE 11) counts
-    /// at once. Before, the list changed and the bonuses did not.
+    /// `Lua_NPC::AddAISpellEffect` passes `apply_bonus`, so `CalcBonuses` runs and a vulnerability counts at once;
+    /// removing the row leaves `Vulnerability_Mod` as it was, and no other effect of the list reaches the bonuses
+    /// (Mob::ApplySpellsBonuses, bonuses.cpp). Before, a haste (SE 11) counted and a vulnerability did not.
     #[test]
     fn a_scripted_ai_spell_effect_counts_at_once() {
         let (mut s, id) = server_with_npc([0.0; 4]);
-        let haste = |s: &Server| s.entity.npcs[&id].buffs.stats.haste;
+        let state = |s: &Server| {
+            let m = &s.entity.npcs[&id].mob;
+            (m.buffs.stats.haste, m.vulnerability_mod[2])
+        };
         s.quest_mob_set(id, "AddAISpellEffect", [11.0, 150.0, 0.0, 0.0]);
-        assert_eq!(haste(&s), 50);
-        s.quest_mob_set(id, "RemoveAISpellEffect", [11.0, 0.0, 0.0, 0.0]);
-        assert_eq!(haste(&s), 0);
+        s.quest_mob_set(id, "AddAISpellEffect", [296.0, 30.0, 2.0, 0.0]);
+        assert_eq!(state(&s), (0, 30));
+        s.quest_mob_set(id, "RemoveAISpellEffect", [296.0, 0.0, 0.0, 0.0]);
+        assert_eq!(state(&s), (0, 30));
     }
 
     /// `Lua_Mob::HasTwoHanderEquipped` of an NPC with a two hander. Before, false.

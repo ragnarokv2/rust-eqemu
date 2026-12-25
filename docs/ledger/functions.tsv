@@ -206,7 +206,7 @@ zone/bonuses.cpp Client::DoItemEnterZone	present	crates/zone/src/item_scripts.rs
 zone/bonuses.cpp Mob::AddItemBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::AdditiveWornBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::ApplyAABonuses	present	crates/zone/src/aa.rs	-	
-zone/bonuses.cpp Mob::ApplySpellsBonuses	present	crates/zone/src/spell_bonuses.rs	-	
+zone/bonuses.cpp Mob::ApplySpellsBonuses	present	crates/zone/src/npc_spells.rs	-	
 zone/bonuses.cpp Mob::CalcAABonuses	present	crates/zone/src/aa.rs	-	
 zone/bonuses.cpp Mob::CalcBonuses	present	crates/zone/src/bonus_consumers.rs	-	
 zone/bonuses.cpp Mob::CalcHeroicBonuses	present	crates/zone/src/bonuses.rs	-	

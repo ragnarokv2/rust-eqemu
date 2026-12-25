@@ -20,6 +20,8 @@ const APPEARANCE_LINKDEAD: u16 = 18;
 const ANIM_FREEZE: u32 = 102;
 const RED: u32 = 13;
 
+const SE_LEVITATE: i32 = 57;
+
 impl Server {
     /// `Mob::IsAIControlled` of a client.
     pub(crate) fn client_ai_controlled(&self, id: u16) -> bool {
@@ -144,6 +146,12 @@ impl Server {
                     continue;
                 };
                 Self::sync_stand_in(c, &mut n);
+                n.ai.levitating = c.flymode != 0
+                    || c.buffs.slots.iter().flatten().any(|b| {
+                        self.spells
+                            .get(b.row.spell_id)
+                            .is_some_and(|s| s.formula.effect_id.contains(&SE_LEVITATE))
+                    });
                 // a casting client waits: the think timer is only checked when it is not
                 // (a link dead client fights in client_charm_process; it runs only when feared)
                 if c.charmed_by.is_none()
@@ -175,6 +183,19 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// fearpath.cpp:362: a client that levitates or does not walk is marked for the straight run.
+    #[test]
+    fn a_flying_clients_stand_in_levitates() {
+        let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+        s.client_ai_start(id);
+        for flymode in [1, 0] {
+            s.entity.clients.get_mut(&id).unwrap().flymode = flymode;
+            s.client_fear_process();
+            let n = s.entity.clients[&id].fear_run.as_ref().unwrap();
+            assert_eq!(n.ai.levitating, flymode != 0);
+        }
+    }
 
     /// A charmed client's stand-in runs at a client's speed: the buffs take their percent (mob.cpp:855).
     #[test]

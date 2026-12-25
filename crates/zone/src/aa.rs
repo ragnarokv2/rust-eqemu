@@ -1930,7 +1930,7 @@ impl Server {
         c.send_aa_stats(required);
     }
 
-    /// Handle_OP_ResetAA (Client::ResetAA and RefundAA)
+    /// Handle_OP_ResetAA
     pub async fn handle_reset_aa(&mut self, id: u16) {
         if self
             .entity
@@ -1939,6 +1939,9 @@ impl Server {
             .is_none_or(|c| c.admin < STATUS_GUIDE)
         {
             return;
+        }
+        if let Some(c) = self.cl(id) {
+            c.message(chat_color::WHITE, "Resetting AA points.");
         }
         self.reset_aa(id).await;
     }
@@ -2030,8 +2033,18 @@ impl Server {
         refunded
     }
 
-    /// Client::ResetAA and RefundAA (`#resetaa aa` runs it on its target without the status check of the opcode)
+    /// Client::ResetAA (`#resetaa aa` runs it on its target without the status check of the opcode)
     pub(crate) async fn reset_aa(&mut self, id: u16) {
+        self.reset_or_refund_aa(id, true).await;
+    }
+
+    /// Client::RefundAA, the scripts' call: ResetAA without the cleared window. The rows are deleted
+    /// here too: C++ leaves them, and the refunded ranks come back at the next login.
+    pub(crate) async fn refund_aa(&mut self, id: u16) {
+        self.reset_or_refund_aa(id, false).await;
+    }
+
+    async fn reset_or_refund_aa(&mut self, id: u16, clear: bool) {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
         };
@@ -2065,14 +2078,15 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        c.message(chat_color::WHITE, "Resetting AA points.");
         let env = Env {
             data: &data,
             rules,
             who: Subject::of(c),
             required_exp: required,
         };
-        c.queue(OP_ClearAA, vec![]);
+        if clear {
+            c.queue(OP_ClearAA, vec![]);
+        }
         // RefundAA: everything but grant-only and charged abilities with no charge left
         let mut refunded = 0i32;
         let ids: Vec<i32> = c.aa.ranks.keys().copied().collect();

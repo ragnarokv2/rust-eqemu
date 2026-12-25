@@ -1029,6 +1029,19 @@ impl Server {
         }
     }
 
+    /// ~Client (client.cpp:771): who leaves from the respawn window is saved at the bind point.
+    pub(crate) fn hover_to_bind(&mut self, id: u16) {
+        if let Some(c) = self.cl(id)
+            && c.hover_timer.is_some()
+        {
+            let b = c.pp.binds[0];
+            c.pp.zone_id = b.zone_id as _;
+            c.pp.zoneInstance = b.instance_id as _;
+            c.position = [b.x, b.y, b.z, c.position[3]];
+            c.logout_saved = false;
+        }
+    }
+
     /// Client::~Client (and EntityList::RemoveMob / Mob::~Mob): who-list removal, the final save,
     /// the OP_DeleteSpawn to everyone else, the auth entry and the stream.
     pub async fn client_destroy(&mut self, id: u16) {
@@ -1086,16 +1099,7 @@ impl Server {
         self.buyer_mode_off_if_active(id).await;
         // ~Client: SaveCharacterEXPModifier
         self.save_exp_modifier(id).await;
-        // ~Client (client.cpp:771): who leaves from the respawn window is saved at the bind point
-        if let Some(c) = self.cl(id)
-            && c.hover_timer.is_some()
-        {
-            let b = c.pp.binds[0];
-            c.pp.zone_id = b.zone_id as _;
-            c.pp.zoneInstance = b.instance_id as _;
-            c.position = [b.x, b.y, b.z, c.position[3]];
-            c.logout_saved = false;
-        }
+        self.hover_to_bind(id);
         // a logout already saved (and waited for the writer): saving again only queues work
         if !self.cl(id).is_some_and(|c| c.logout_saved) {
             self.client_save(id, 2).await;
@@ -1510,6 +1514,50 @@ mod hover_tests {
             c.position = [1.0, 2.0, 3.0, 4.0];
             let id = s.entity.add_client(c);
             s.client_destroy(id).await;
+            s.writer.flush(4244).await.unwrap();
+            let rows = db
+                .raw(&format!(
+                    "SELECT zone_id, x FROM {} WHERE id = 4244",
+                    db.t("character_data")
+                ))
+                .await;
+            assert_eq!(rows[0][0].as_deref(), Some(b"202".as_slice()));
+            assert_eq!(rows[0][1].as_deref(), Some(b"11".as_slice()));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_zone_shutdown_saves_the_respawn_window_at_the_bind_point() {
+        let tables = [
+            ("character_data", "1=0"),
+            ("character_currency", "1=0"),
+            ("character_bind", "1=0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            db.raw(&format!(
+                "INSERT INTO {} (id, account_id, name) VALUES (4244, 1, 'Hoverer')",
+                db.t("character_data")
+            ))
+            .await;
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.character_id = 4244;
+            c.account_id = 1;
+            c.client_data_loaded = true;
+            c.data_loaded = true;
+            c.logout_saved = true;
+            c.hover_timer = Some(crate::timer::Timer::new(60_000));
+            c.pp.zone_id = 2;
+            c.pp.binds[0].zone_id = 202;
+            c.pp.binds[0].x = 11.0;
+            c.position = [1.0, 2.0, 3.0, 4.0];
+            s.entity.add_client(c);
+            s.save_and_world_kick_all().await;
             s.writer.flush(4244).await.unwrap();
             let rows = db
                 .raw(&format!(

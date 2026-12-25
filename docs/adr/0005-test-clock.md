@@ -3,8 +3,24 @@
 Status: Accepted
 Date: 2026-12-25
 
-**Use a speed above 1 only for waiting (spawns, lockouts, buffs, day and night), not for fight figures.** At 10x on
-4 cores (debug build, zone in the test process) players swung up to 8 times less often per game second than at 1x.
+**Use a speed above 1 for waiting (spawns, lockouts, buffs, day and night). For fight figures build with `--release`,
+stay at 10 or below, and allow swing rates up to 4% low.** A debug build does not keep up: at 10x with 30 fighters on
+4 cores players swung up to 8 times less often per game second.
+
+## Measured
+4 cores, release build, the zone in the test process, the Rust side of the combat statistics (240 game seconds of
+fight; wall time includes the boot). Two runs where two figures are given.
+
+| | 1x | 10x | 20x |
+|---|---|---|---|
+| wall time of one test | 287 s | 71 s | 53-59 s |
+| 30 players, swings/s: warrior 20 / 60, monk 20 / 60 | 2.79-2.91 / 4.06-4.18, 0.42-0.43 / 0.61-0.63 | 2.81-2.84 / 3.89-3.99, 0.41-0.42 / 0.61-0.63 | 2.81 / 3.95, 0.42 / 0.62 |
+| NPC melee, swings/s: warrior 20 / 60, monk 20 / 60, special | 2.99 / 4.06, 3.01 / 4.05, 2.14 | 3.02 / 4.00, 2.99 / 4.01, 2.06 | the zone fell behind, the run failed |
+| NPC nukes: cast in 2160 s, landed | 237, 90% | 238, 89% | 246, 90% |
+
+At 10x hit rates and mean damage are within noise of 1x. The lower swing rates (warrior 60 most) are probably the
+tick jitter below: a timer restarts from the tick that saw it expire. Not measured: regeneration and player casting
+(their statistics need the C++ server).
 
 ## Context
 A bot run waits most of its life: cast times, recasts, regeneration tics, respawns, sleeps in the scenarios. The C++

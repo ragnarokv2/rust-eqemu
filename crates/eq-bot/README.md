@@ -131,8 +131,8 @@ EQEMU_SERVER_DIR=$PWD/target/acceptance/server EQEMU_REQUIRE_SERVER=1 \
 
 ### A faster clock
 
-Only for runs that wait (spawns, lockouts, buffs, day and night): fight figures differ, see
-[ADR 0005](../../docs/adr/0005-test-clock.md). Add `--features fast` and set the speed and an anchor date:
+Made for runs that wait (spawns, lockouts, buffs, day and night). Fight figures need `--release`, a speed of 10 or
+less and some slack on swing rates: see [ADR 0005](../../docs/adr/0005-test-clock.md). Add `--features fast` and set the speed and an anchor date:
 
 ```
 EQ_CLOCK=10@$(date +%s) cargo test -p eq-bot --features fast --test full_flow -- --nocapture

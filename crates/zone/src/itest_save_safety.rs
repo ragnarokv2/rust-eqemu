@@ -394,3 +394,25 @@ async fn crystals_and_their_items_are_one_transaction() {
         assert!(b.iter().any(|o| o == "cursor"), "{b:?}");
     }
 }
+
+/// Insert, remove and destroy each change several slots: one transaction per action.
+#[tokio::test]
+async fn an_augment_action_is_one_transaction() {
+    use crate::augments::tests::{AUG, SWORD, act, put, world};
+    let (mut s, id) = world();
+    put(&mut s, id, 23, SWORD, 1);
+    put(
+        &mut s,
+        id,
+        crate::inventory_profile::invslot::slotCursor,
+        AUG,
+        1,
+    );
+    // insert, then destroy
+    s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+    s.handle_augment_item(id, &act(23, 0, -1, 3)).await;
+    assert_eq!(s.items.batches.len(), 2, "{:?}", s.items.batches);
+    let insert = &s.items.batches[0];
+    assert!(insert.iter().any(|o| o == "slot 23"), "{insert:?}");
+    assert!(insert.iter().any(|o| o == "cursor"), "{insert:?}");
+}

@@ -77,6 +77,16 @@ impl Server {
     /// `Handle_OP_AugmentItem`: AugmentItem_Struct {container_index, container_slot, augment_index,
     /// augment_slot, dest_inst_id, augment_action} (24 bytes)
     pub(crate) async fn handle_augment_item(&mut self, id: u16, d: &[u8]) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        // every slot one action takes from and fills: one transaction
+        self.hold_pay(cid);
+        self.augment_item(id, d).await;
+        self.commit_pay(cid).await;
+    }
+
+    async fn augment_item(&mut self, id: u16, d: &[u8]) {
         if d.len() != 24 {
             crate::log!(
                 Error,
@@ -582,8 +592,8 @@ pub(crate) mod tests {
     use crate::item_data::{DbItems, ItemData};
     use crate::item_instance::ItemInstance;
 
-    const SWORD: u32 = 7001;
-    const AUG: u32 = 7002;
+    pub(crate) const SWORD: u32 = 7001;
+    pub(crate) const AUG: u32 = 7002;
     const DIST: u32 = 7003;
     const WRONG_DIST: u32 = 7004;
     const PERFECT: u32 = 7005;
@@ -640,7 +650,7 @@ pub(crate) mod tests {
         (s, id)
     }
 
-    fn put(s: &mut Server, id: u16, slot: i16, item: u32, charges: i16) {
+    pub(crate) fn put(s: &mut Server, id: u16, slot: i16, item: u32, charges: i16) {
         let inst =
             ItemInstance::create_base(s.get_item(item).unwrap(), charges, &mut s.items.serials);
         s.cl(id).unwrap().items.inv.put_item(slot, inst);
@@ -674,7 +684,7 @@ pub(crate) mod tests {
             .count() as i64
     }
 
-    fn act(item_slot: u32, aug_index: u32, solvent: i32, action: u32) -> Vec<u8> {
+    pub(crate) fn act(item_slot: u32, aug_index: u32, solvent: i32, action: u32) -> Vec<u8> {
         let mut b = vec![];
         for v in [0u32, item_slot, aug_index, solvent as u32, 0, action] {
             b.extend(v.to_le_bytes());

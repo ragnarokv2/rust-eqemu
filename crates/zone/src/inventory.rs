@@ -1392,7 +1392,7 @@ impl Server {
         self.items.tx_open && self.items.tx_only.is_none_or(|c| c == cid || with)
     }
 
-    fn hold_op(&mut self, cid: u32, op: InvOp) {
+    pub(crate) fn hold_op(&mut self, cid: u32, op: InvOp) {
         let other = self.items.tx_with == Some(cid);
         self.items.tx_ops.push(if other {
             InvOp::Of(cid, Box::new(op))

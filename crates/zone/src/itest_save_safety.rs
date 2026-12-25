@@ -288,25 +288,28 @@ async fn a_bought_rank_is_stored_with_the_points_it_cost() {
     .await;
 }
 
-/// Coin looted from another's corpse leaves its row only once the looter's save holds it: a server killed
-/// in between has it on one of them.
-#[tokio::test]
-async fn coin_looted_from_anothers_corpse_stays_in_its_row_until_the_looter_is_saved() {
+/// A looter and a corpse of 5 platinum, its owner the looter or another. The looter's queue is held,
+/// then the database is cut as `arm` says: what the corpse's row and the looter's purse hold while the
+/// queue is held, and after. None without a database.
+async fn corpse_coin_cut(owner: u32, arm: Arm) -> Option<((i64, i64), (i64, i64))> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
     let tables = [
         ("character_currency", ""),
         ("character_corpses", ""),
         ("character_corpse_items", ""),
     ];
-    with_scratch(&tables, |db| async move {
-        const OWNER: u32 = 8;
+    with_scratch(&tables, move |db| async move {
         let (corpses, currency) = (db.t("character_corpses"), db.t("character_currency"));
         db.raw_ok(&format!(
-            "INSERT INTO {corpses} (id, charid, charname, platinum, time_of_death) VALUES (1, {OWNER}, 'Dead', 5, NOW())"
+            "INSERT INTO {corpses} (id, charid, charname, platinum, time_of_death) VALUES (1, {owner}, 'Dead', 5, NOW())"
         ))
         .await
         .unwrap();
+        let (through, faults) = db_through_proxy(&db).await;
         let (mut s, id) = zone_on(&db);
-        s.writer = crate::writer::DbWriter::new(db.clone());
+        s.db = through.clone();
+        s.writer = crate::writer::DbWriter::new(through);
         s.cl(id).unwrap().currency_loaded = true;
         let row = {
             let mut conn = db.conn().await.unwrap();
@@ -347,14 +350,63 @@ async fn coin_looted_from_anothers_corpse_stays_in_its_row_until_the_looter_is_s
         let (_, held) = tokio::join!(s.make_loot_request_packets(id, corpse, &app), async {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             let held: (i64, i64) = both().await;
+            arm(&faults);
             open.store(true, Ordering::SeqCst);
             held
         });
-        assert_eq!(held, (5, 0));
-        s.writer.flush(CID).await.unwrap();
-        assert_eq!(both().await, (0, 5));
+        // nothing more gets through once the database was cut
+        for _ in 0..300 {
+            if faults.down.load(Ordering::SeqCst) || s.writer.flush_at(CID, "test").await.is_ok() {
+                break;
+            }
+        }
+        *out.lock().unwrap() = Some((held, both().await));
     })
     .await;
+    *seen.lock().unwrap()
+}
+
+/// Coin looted from a corpse is in its row or in the looter's purse, never in both or neither: a server
+/// killed or a database cut at any point leaves it on one of them.
+#[tokio::test]
+async fn coin_looted_from_a_corpse_moves_whole_or_not_at_all() {
+    let (not_done, done) = ((5, 0), (0, 5));
+    let cuts: [(&str, Arm, _); 4] = [
+        ("no cut", |_| {}, done),
+        (
+            "gone at the corpse's row",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                *f.cut_before.lock().unwrap() = Some("_character_corpses");
+            },
+            not_done,
+        ),
+        (
+            "gone before the commit",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                *f.cut_before.lock().unwrap() = Some("COMMIT");
+            },
+            not_done,
+        ),
+        (
+            "gone after the commit, its reply lost",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                f.lose_commit_reply.store(true, Ordering::SeqCst);
+            },
+            done,
+        ),
+    ];
+    // another's corpse, and the looter's own
+    for owner in [8, CID] {
+        for (what, arm, want) in cuts {
+            if let Some((held, after)) = corpse_coin_cut(owner, arm).await {
+                assert_eq!(held, not_done, "{owner}, {what}: with the queue held");
+                assert_eq!(after, want, "{owner}, {what}");
+            }
+        }
+    }
 }
 
 /// The tribute rows are replaced whole: cut after the delete, the old ones stay.

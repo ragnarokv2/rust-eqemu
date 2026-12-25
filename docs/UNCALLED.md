@@ -95,5 +95,5 @@ may use it, so it was not removed.
 | `#set haste` on a bot target saves the bot's haste | zone/gm_commands/set/set_haste.cpp:30 | connected |
 | A bot's feigning owner goes to the feign memory | zone/attack.cpp:3204 | connected |
 
-Compared and already matching: the rest of `LinkDead()` (zone/client.cpp:718), the feigned-owner branch of a merc
+Compared and already matching: the rest of `LinkDead()` (zone/client.cpp:4073), the feigned-owner branch of a merc
 (zone/attack.cpp:3217-3225, `merc_owner_joins_hate`), the bot follow reset on leaving a group (zone/bot.cpp:4215-4241).

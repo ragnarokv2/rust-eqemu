@@ -839,10 +839,14 @@ impl Client {
 }
 
 /// What the formulas' `Mob` takes from the shared mob state, for a client and an NPC alike.
-// assigned in place: a `Mob` literal is built aside and copied over, 17 KB a call
-#[allow(clippy::field_reassign_with_default)]
 pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
     let mut out = Mob::default();
+    fill_base(&mut out, m);
+    out
+}
+
+// assigned in place: a `Mob` literal is built aside and copied over, 17 KB a call
+fn fill_base(out: &mut Mob, m: &crate::mob::MobState) {
     out.entity_id = m.id;
     out.level = m.level;
     out.class = m.class_;
@@ -852,7 +856,6 @@ pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
     out.invisible = m.invisible != 0;
     out.invisible_undead = m.invisible_undead != 0;
     out.see_invis_undead = m.see_invis_undead != 0;
-    out
 }
 
 /// `Client::GetSkill`: the profile's value with the item skill modifier; 0 past the highest skill

@@ -52,7 +52,8 @@ impl Server {
     /// `Client::CalcPriceMod` with the hook GetMerchantPriceMod over it. Both factors are asked once when the
     /// shop window opens. A merchant whose factors the hook leaves alone is priced as without a mod; one it
     /// changes keeps them until a window opens again, so the price shown is the price charged.
-    pub(crate) fn client_price_mod(&mut self, id: u16, npc: u16, reverse: bool) -> f32 {
+    /// Public so an overlay that shows prices of its own shows the ones the hook makes the merchant charge.
+    pub fn client_price_mod(&mut self, id: u16, npc: u16, reverse: bool) -> f32 {
         match self.changed_price_mods(id, npc) {
             Some((buy, sell, _)) => {
                 if reverse {

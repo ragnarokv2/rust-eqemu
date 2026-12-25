@@ -3878,6 +3878,31 @@ async fn a_bots_pets_hate_goes_on_as_the_bot_and_ends_without_an_owner_in_the_zo
     }
 }
 
+/// A feigning owner of a bot that hits is not listed but remembered (`AddFeignMemory`, attack.cpp:3204). Before, neither.
+#[tokio::test]
+async fn a_bots_feigning_owner_goes_to_the_feign_memory() {
+    let (mut s, client, target) = zone_fixture();
+    s.rules.set("Bots:Enabled", "true");
+    s.entity.clients.get_mut(&client).unwrap().combat.feigned = true;
+    let row = eq_db_repos::tables::bot_data::BotData {
+        bot_id: 7,
+        owner_id: 1,
+        name: "Botty".into(),
+        race: 1,
+        class_: 1,
+        level: 60,
+        ..Default::default()
+    };
+    let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+    let n = s.entity.npcs.get_mut(&bot).unwrap();
+    n.current_hp = 100;
+    n.bot.as_deref_mut().unwrap().owner = Some(client);
+    s.add_to_hate_list_spell(bot, target, 10, 0, false);
+    let t = &s.entity.npcs[&target].combat;
+    assert!(!t.hate.contains(client));
+    assert!(t.feign_memory.contains(&client));
+}
+
 /// A bot's `GetOwner()` is its owner client (bot.cpp:5654-5661): the bot refuses to hate it (attack.cpp:3146).
 #[tokio::test]
 async fn a_bot_refuses_its_owner_client_as_a_foe() {

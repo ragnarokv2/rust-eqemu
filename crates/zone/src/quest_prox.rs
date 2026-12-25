@@ -77,6 +77,13 @@ impl Prox {
 }
 
 impl Server {
+    /// Client::Client builds proximity_timer running (client.cpp:460), so the first position update is checked.
+    pub(crate) fn quest_prox_joined(&mut self, id: u16) {
+        self.quest_prox
+            .timers
+            .insert(id, Timer::new(CLIENT_PROXIMITY_INTERVAL));
+    }
+
     /// The proximity_timer.Check() branch of Handle_OP_ClientUpdate.
     pub(crate) fn quest_proximity_update(&mut self, id: u16, loc: [f32; 3]) {
         let due = self
@@ -422,6 +429,21 @@ mod tests {
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
     use crate::quest::HostAction;
+
+    /// The proximity timer runs from the join, so the first position update 150 ms later is already checked.
+    #[test]
+    fn the_first_position_update_after_joining_is_checked_for_proximity() {
+        crate::timer::set_for_test(1_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let id = s.client_new("127.0.0.1:0".parse().unwrap());
+        crate::timer::set_for_test(1_151);
+        s.quest_proximity_update(id, [1.0, 2.0, 3.0]);
+        assert_eq!(s.quest_prox.last.get(&id), Some(&[1.0, 2.0, 3.0]));
+    }
 
     /// One entity-variable store and one zone-variable store: what the cross zone messages and the GM
     /// commands wrote (`quest_prox.npc_vars` / `zone_vars`) is what a script reads, and what a script

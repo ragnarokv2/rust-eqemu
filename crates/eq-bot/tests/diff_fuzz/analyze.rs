@@ -2423,6 +2423,22 @@ mod tests {
     }
 
     #[test]
+    fn a_window_left_out_is_not_compared() {
+        let a = Action::Cast(1);
+        let side = |toks: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[]), win(&a, &[], &[]), win(&a, &[], &[])],
+            ..EpRes::default()
+        };
+        let pair = |rust: &[&str]| Pair {
+            ep: ep(1, vec![a.clone(), a.clone(), a.clone()]),
+            cpp: side(&["respawn"]),
+            rust: side(rust),
+        };
+        assert_eq!(share(&[pair(&[])]), (3, 0));
+        assert_eq!(share(&[pair(&["respawn"]), pair(&[])]), (6, 0));
+    }
+
+    #[test]
     fn a_mates_rows_are_compared_until_a_mate_dies() {
         let a = Action::Cast(1);
         let diffs = |cpp: &[&str], rust: &[&str]| -> Vec<String> {

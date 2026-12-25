@@ -110,6 +110,8 @@ fn a_bot_in_the_zone_is_a_bot_to_a_script() {
     tostring(pcall(function() return e.other:HasBotSpellEntry(200) end)),
   }, ","))
   b:SetExpansionBitmask(5); b:Escape(); b:Sit(); b:Stand(); b:Camp(false); b:OwnerMessage("hi"); b:RaidGroupSay("go"); b:Fling(1, 2, 3)
+  l:SignalBotByBotID(7, 1); l:SignalBotByBotName("botty", 2); l:SignalAllBotsByOwnerCharacterID(55, 3)
+  l:SignalAllBotsByOwnerName("Pc", 4); l:SignalBotByBotID(8, 5); l:SignalAllBotsByOwnerName("x", 6)
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -150,6 +152,15 @@ end"#,
         "{:?}",
         host.actions()
     );
+    let signals: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::SignalNpc { npc, signal } => Some((npc, signal)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(signals, [(9, 1), (9, 2), (9, 3), (9, 4)]);
 }
 
 #[test]

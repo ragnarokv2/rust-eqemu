@@ -797,8 +797,10 @@ impl Server {
             if area && self.attack_allowed_rules(caster, m) {
                 return false;
             }
-            (action == CastAction::Single
-                && (m == caster
+            // `Group::CastGroupSpell` hands every member to `SpellOnTarget` (groups.cpp:826-848), which says who refuses it
+            action == CastAction::Group
+                || (action == CastAction::Single
+                    && (m == caster
                     || plain_npc
                     || npc_beneficial
                     || gm_caster

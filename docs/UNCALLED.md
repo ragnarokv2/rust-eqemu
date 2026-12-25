@@ -19,10 +19,13 @@ may use it, so it was not removed.
 | drunk speech and `^` commands | zone/client.cpp:8136-8138 | fixed: a bot command is not garbled |
 | `GRAVITY_GROUND` (feared levitating player) | zone/fearpath.cpp:362, 397-402 | fixed: runs straight (only the flymode path is tested) |
 | `bot_owner_by_entity_id` (buff counters) | zone/spell_effects.cpp:7058-7112 | fixed: a bot's hits use up its owner's hit counters |
-| `dz_try_create` GM bypass | zone/expedition_request.cpp:299-315 | fixed: the script bypass needs GM status |
-| `dz_tell_leader`, `is_raid` | zone/dynamic_zone.cpp:99-103 | fixed: the leader is told when not all party members fit |
+| `dz_try_create` GM bypass | zone/expedition_request.cpp:299-315 | fixed in the script path (`create_expedition`): the bypass needs GM status and its message goes to the requester. `dz_try_create` itself still has no caller (kept, `pub`) |
+| `is_raid` | zone/dynamic_zone.cpp:99-103 | fixed in the script path: the leader is told when not all party members fit. `dz_tell_leader` is reached only from `dz_try_create` |
 | `MAX_ACTIVE_TASKS` | zone/task_client_state.cpp:2038-2063, 2158-2161 | fixed: full task slots send their message |
-| script `RefundAA` | zone/aa.cpp:838, lua_client.cpp:1167 | fixed: only refunds (the row is still deleted: it came back at login) |
+| script `RefundAA` | zone/aa.cpp:838, lua_client.cpp:1167 | fixed: only refunds; deletes only the rows it gives back |
+| LDoN hail with a charmed pet (seen on the way) | zone/client.cpp:6874-6895 | fixed: the charm fades, the NPC is not depopped |
+| task touch against an NPC list (seen on the way) | zone/task_client_state.cpp:524-531 | fixed: such a step is not counted |
+| cursor queue past 200 (seen on the way) | common/shareddb.cpp `SaveCursor` | the C++ loses the rest; kept in overflow rows (data-loss guard) |
 
 ## Removed: no C++ caller, or the port does it elsewhere, and nothing outside could need it
 

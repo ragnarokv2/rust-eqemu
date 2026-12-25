@@ -7145,7 +7145,7 @@ zone/merc.cpp Merc::GetMercSpellsForSpellEffect	present	crates/zone/src/merc_cas
 zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMercenaryOwner	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::GetNeedsCured	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetOwner	present	crates/zone/src/death.rs	-	
+zone/merc.cpp Merc::GetOwner	present	crates/zone/src/pets.rs	-	
 zone/merc.cpp Merc::GetOwnerOrSelf	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::GetRandomName	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::GetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	
@@ -7344,7 +7344,7 @@ zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::JoinHealRotationTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/mob.cpp Mob::Kill	present	crates/zone/src/death.rs	-	
+zone/mob.cpp Mob::Kill	present	crates/zone/src/gm_opcodes.rs	-	
 zone/mob.cpp Mob::LeaveHealRotationTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::ListAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)

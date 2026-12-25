@@ -202,7 +202,7 @@ where
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let script = format!(
-        "function event_say(e)\n  if e.message == \"stone\" then e.self:SummonItem({STONE}); e.self:SetSkill(28, 100); e.self:SetSkill(33, 100); e.self:SetSkill(35, 100) end\n  if e.message == \"appraise\" then e.self:SpellFinished(4252, e.self:GetTarget()) end\n  if e.message == \"discombobulate\" then e.self:SpellFinished(4264, e.self:GetTarget()) end\nend\n"
+        "function event_say(e)\n  if e.message == \"stone\" then e.self:SummonItem({STONE}); e.self:SetSkill(28, 100); e.self:SetSkill(33, 100); e.self:SetSkill(35, 100) end\n  if e.message == \"pet\" then e.self:SpellFinished(338, e.self) end\n  if e.message == \"appraise\" then e.self:SpellFinished(4252, e.self:GetTarget()) end\n  if e.message == \"discombobulate\" then e.self:SpellFinished(4264, e.self:GetTarget()) end\nend\n"
     );
     run_with_quests(tweaks, &[("global/global_player.lua", script)], f)
 }
@@ -747,6 +747,14 @@ fn ldon_a_rescue_is_won_by_leading_the_captive_to_the_way_in() {
         1,
         [cell[0], cell[1] + 40.0, cell[2]],
     ));
+    // Cavorting Bones, for the pet the captive takes the place of
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 338".to_string(),
+    );
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE name = 'skel_pet_1_'"
+            .to_string(),
+    );
     run_ldon(tweaks, move |st| async move {
         let names = ["Freelead", "Freemate"];
         let [lead, mate] = started(&st, RESCUE, names).await;
@@ -774,7 +782,24 @@ fn ldon_a_rescue_is_won_by_leading_the_captive_to_the_way_in() {
         assert!(told(&lead, ops::OP_AdventureFinish).is_empty());
 
         kill(&lead, "Witness").await;
+        // a summoned pet makes way for the captive
+        let npcs = |m: &eq_bot::Model| -> std::collections::BTreeSet<u32> {
+            let spawns = m.spawns.values().filter(|s| s.info.is_npc);
+            spawns.map(|s| s.info.id).collect()
+        };
+        let before = lead.with_model(npcs);
+        lead.say("pet");
+        lead.wait_until(
+            |m| npcs(m).difference(&before).count() == 1,
+            Duration::from_secs(20),
+        )
+        .await
+        .expect("a pet");
+        let pet = lead.with_model(|m| *npcs(m).difference(&before).next().unwrap());
         hail().await;
+        lead.wait_until(|m| !npcs(m).contains(&pet), Duration::from_secs(10))
+            .await
+            .expect("the old pet is gone");
         lead.move_to(RESCUE.dest[0], RESCUE.dest[1], RESCUE.dest[2]);
         lead.wait_until(
             |m| {

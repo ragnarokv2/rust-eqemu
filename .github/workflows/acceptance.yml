@@ -171,6 +171,14 @@ jobs:
             echo "a database test skipped"
             exit 1
           fi
+      # every SQL statement in the source against the schema, with PREPARE: nothing is run. After the tests, as the
+      # two files add the bot and merc tables. What the list holds may only shrink (crates/eq-sqlcheck)
+      - name: SQL statements against the schema
+        shell: bash
+        run: |
+          (cd .acceptance/server && cargo run -q --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" -p rust-world -- database:updates --skip-backup)
+          cat crates/eq-db-repos/src/{bot,merc}_scratch.sql | mysql -h127.0.0.1 -uroot peq
+          cargo run -q -p eq-sqlcheck -- --db mysql://root:eqemu@127.0.0.1:3306/peq --fragments crates/eq-sqlcheck/fragments.tsv --list crates/eq-sqlcheck/unchecked.tsv crates
 
 
   # the C++ servers, built at most once per run: the jobs that start them wait for this one and then find them

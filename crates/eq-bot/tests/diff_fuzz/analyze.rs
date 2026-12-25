@@ -917,11 +917,38 @@ fn social_diffs(a: &WinRec, b: &WinRec, out: &mut Vec<Det>) {
     }
 }
 
+/// The longest time each spell was announced with in an OP_BuffCreate: the buff as it landed. The slack of `settle`
+/// forgives a tick of the time left, and so would forgive a duration that is a tick wrong.
+fn full_durations(r: &EpRes) -> BTreeMap<u32, i32> {
+    let mut out = BTreeMap::new();
+    for e in r.wins.iter().flat_map(|w| &w.entries) {
+        if e.op != "OP_BuffCreate" {
+            continue;
+        }
+        for at in buff_ticks(&e.body) {
+            let (spell, ticks) = (u32_at(&e.body, at - 4), u32_at(&e.body, at) as i32);
+            let most = out.entry(spell).or_insert(ticks);
+            *most = ticks.max(*most);
+        }
+    }
+    out
+}
+
 /// The differences of one pair that hold whatever the dice said.
 pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     let mut out = vec![];
     if !p.ok() {
         return out;
+    }
+    let rust = full_durations(&p.rust);
+    for (spell, ticks) in full_durations(&p.cpp) {
+        if let Some(theirs) = rust.get(&spell).filter(|t| **t != ticks) {
+            out.push(Det {
+                sig: format!("buff duration of spell {spell}"),
+                cpp: format!("{ticks} ticks"),
+                rust: format!("{theirs} ticks"),
+            });
+        }
     }
     // an OP_Death and no OP_ZonePlayerToBind (the runner waited for one), whatever the other stack did
     fn stranded(r: &EpRes) -> Option<&WinRec> {
@@ -1898,11 +1925,22 @@ mod tests {
             b[27] = b'x';
             b
         };
+        // the buff as it landed (100 ticks), then its time left
+        let later = |op: &str, c: u32, r: u32| {
+            let side = |left: u32| vec![entry(op, &buffs(100, 0)), entry(op, &buffs(left, 0))];
+            found(&a, side(c), side(r))
+        };
+        assert_eq!(later("OP_BuffCreate", 60, 61), none);
+        // the duration it landed with is no time left: a tick there is a difference
+        assert_eq!(
+            one("OP_BuffCreate", &buffs(60, 0), &buffs(61, 0)),
+            ["det buff duration of spell 278"]
+        );
         for op in ["OP_BuffCreate", "OP_TargetBuffs"] {
-            assert_eq!(one(op, &buffs(60, 0), &buffs(61, 0)), none);
-            assert_eq!(one(op, &buffs(60, 0), &buffs(62, 0)).len(), 1);
-            assert_eq!(one(op, &buffs(60, 0), &buffs(600, 0)).len(), 1);
-            assert_eq!(one(op, &buffs(60, 0), &buffs(61, 5)).len(), 1);
+            assert_eq!(later(op, 60, 61), none);
+            assert_eq!(later(op, 60, 62).len(), 1);
+            assert_eq!(later(op, 6, 60).len(), 1);
+            assert_eq!(one(op, &buffs(60, 0), &buffs(60, 5)).len(), 1);
         }
 
         let act = |heading: u32, spell: u32| with(56, &[(18, heading), (33, spell)]);

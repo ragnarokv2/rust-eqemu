@@ -1638,7 +1638,7 @@ mod tests {
     // ProcessPacket: keepalives and bad CRCs count at wire size, the rest after decoding
     #[test]
     fn bytes_after_decode_counts_each_datagram_once() {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut c = server(t0);
         c.encode_passes = [ENCODE_COMPRESSION, 0];
         let mut count = |p: &[u8]| {

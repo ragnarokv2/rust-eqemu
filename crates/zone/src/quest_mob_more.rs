@@ -403,6 +403,8 @@ mod tests {
             .collect();
         assert_eq!(sent, [(1, 21)]);
         s.quest_mob_set(cid, "WearChange", [4.0, 7.0, 0.0, 0.0]);
+        // another race shows no worn armor
+        s.entity.clients.get_mut(&cid).unwrap().race = 1;
         let spawn = s.entity.clients[&cid].fill_spawn_struct(false);
         assert_eq!({ spawn.spawn.equipment.Slot[4].Material }, 7);
     }

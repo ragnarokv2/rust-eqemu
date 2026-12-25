@@ -1392,7 +1392,8 @@ impl Server {
             // CastedSpellFinished: the spell target is taken first, EVENT_CAST comes once SpellFinished answered true; a direct
             // SpellFinished (a script's, a proc's, #castspell) never raises it (spells.cpp:1744-1790, :2395)
             let event_ref = self.mob_entref(cast_target);
-            self.spell_finished(caster, cast_target, &entry).await;
+            self.spell_finished_unchecked(caster, cast_target, &entry, false)
+                .await;
             if !self.spell_finished_false {
                 self.cast_event(caster, entry.id, cast_target, event_ref);
             }

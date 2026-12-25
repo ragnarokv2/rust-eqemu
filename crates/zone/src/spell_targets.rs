@@ -105,6 +105,19 @@ pub fn cast_action(target_type: i32, range: f32) -> CastAction {
     }
 }
 
+/// `Mob::DoCastingChecksOnTarget(true)` of a direct SpellFinished finds no target (spells.cpp:753-782): a cone, a hate
+/// list and a caster-centred client or NPC area have none, and unlike a ring or a beam are not let through.
+pub(crate) fn direct_finish_finds_no_target(spell: &SpellData) -> bool {
+    match cast_action(spell.formula.target_type, spell.range) {
+        CastAction::Cone | CastAction::HateList => true,
+        CastAction::AeCaster => matches!(
+            spell.formula.target_type,
+            st::AREA_CLIENT_ONLY | st::AREA_NPC_ONLY
+        ),
+        _ => false,
+    }
+}
+
 fn d2(a: [f32; 4], b: [f32; 4]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
 }
@@ -2060,6 +2073,41 @@ mod tests {
             .add(other, 5, 0);
         assert!(s.npc_ae_faction_ok(caster, other, &hurt, true));
         assert!(!s.npc_ae_faction_ok(caster, other, &help, false));
+    }
+
+    /// `Mob::SpellFinished` called directly (a proc, `#castspell`, an instant AA) runs DoCastingChecksOnTarget with the
+    /// null target DetermineSpellTargets left for a cone or a hate list, and ends there; a finished cast lands it
+    /// (spells.cpp:753-782, :2327-2331, :2453-2462). Before, the direct call hit everyone in the cone.
+    #[tokio::test]
+    async fn a_direct_cast_of_a_cone_lands_on_nobody() {
+        let (mut s, caster, orc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&orc).unwrap().position = [0.0, 20.0, 0.0, 0.0];
+        let mut breath = crate::spell_effects::tests::spell(4100, 0, -10, 0, true);
+        breath.formula.target_type = st::DIRECTIONAL;
+        breath.formula.no_resist = 1;
+        breath.aoe_range = 75.0;
+        breath.cone_start = -60;
+        breath.cone_stop = 60;
+        let breath = Arc::new(breath);
+        let full = s.entity.npcs[&orc].current_hp;
+        s.spell_finished(caster, orc, &breath).await;
+        assert!(s.spell_finished_false);
+        assert_eq!(s.entity.npcs[&orc].current_hp, full);
+        s.spell_finished_unchecked(caster, orc, &breath, false)
+            .await;
+        assert!(s.entity.npcs[&orc].current_hp < full);
+        for (tt, range, refused) in [
+            (st::HATE_LIST, 0.0, true),
+            (st::AREA_NPC_ONLY, 0.0, true),
+            (st::AREA_NPC_ONLY, 50.0, false),
+            (st::BEAM, 0.0, false),
+            (st::AE_CASTER, 0.0, false),
+        ] {
+            let mut sp = spell(tt, true);
+            sp.range = range;
+            assert_eq!(direct_finish_finds_no_target(&sp), refused, "{tt} {range}");
+        }
     }
 
     #[test]

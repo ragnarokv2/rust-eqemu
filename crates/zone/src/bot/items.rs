@@ -503,6 +503,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// zone/entity.cpp:5162: `SignalBotByBotID` in a running zone raises the bot's `EVENT_SIGNAL` with the signal.
+    #[tokio::test]
+    async fn a_signalled_bot_gets_event_signal() {
+        let (mut s, bot, owner) = gear().await;
+        let bot_id = s.entity.npcs[&bot].bot.as_ref().unwrap().bot_id;
+        let dir = std::env::temp_dir().join(format!("zz_botsignal_{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_bot.lua"),
+            format!(
+                "function event_trade(e) eq.get_entity_list():SignalBotByBotID({bot_id}, 7) end\n\
+                 function event_signal(e) e.self:SetHP(e.signal) end"
+            ),
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        // a lore ring the bot already wears goes to event_trade, which signals
+        give(&mut s, bot, owner, 5004, -1).await;
+        give(&mut s, bot, owner, 5004, -1).await;
+        s.quest_flush().await;
+        assert_eq!(s.entity.npcs[&bot].current_hp, 7);
+        s.quests = None;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// A stack that comes back to the owner goes to a free slot: `FindFreeSlotForTradeItem` offers a part stack of
     /// the same item, and the return is put there whole. Before, the owner's stack was destroyed (as in the C++).
     #[tokio::test]

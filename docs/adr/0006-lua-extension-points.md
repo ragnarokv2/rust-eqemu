@@ -39,8 +39,10 @@ one it leaves alone is priced as stock.
 
 Commands and settings are registered while a file loads (a mod, `global_npc`, `global_player`, `script_init`)
 and belong to that file, so a reload that loses the file or the line loses them. A command defaults to GM only
-(status 80): a missing status fails closed. A row of `command_settings` for the name overrides it. A name the
-server has, or that another script has taken, is a script error.
+(status 80): a missing status fails closed. A row of `command_settings` for the name overrides it, also a
+leftover one with a lower status. Rejected: taking the stricter of the two, because the row is how an owner opens
+a command to players without editing the script. A name the server has, or that another script has taken, is a
+script error.
 
 ## Consequences
 

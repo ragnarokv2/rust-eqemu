@@ -188,8 +188,10 @@ forgotten status keeps players out. The command is listed by `#help` and logged 
 Type `#heal` in the game to use this one.
 
 A row in `command_settings` with the command's name replaces the status and can give it aliases
-(`#reload commands` reads it). You cannot take the name of a command the server has, or one that another script
-has; that is an error in `#questerrors`. Taking the script out and reloading removes the command.
+(`#reload commands` reads it). That goes for a row left over from something else too: one with access 0 opens
+your command to every player, so look at the table before you reuse a name. You cannot take the name of a
+command the server has, or one that another script has; that is an error in `#questerrors`. Taking the script
+out and reloading removes the command.
 
 A global script that registers is loaded at once instead of at its first event; the server finds it by the text
 `register_command` or `register_setting` in the file, so do not build those names.

@@ -205,13 +205,8 @@ impl Server {
         }
     }
 
-    /// The mobs that hate `client` or somebody in its group, in the order the C++ would have added them
-    /// (by entity id here).
-    /// The C++ counts (`XTargetAutoHaters::increment_count`, `XTargetAutoHaters::decrement_count`,
-    /// `XTargetAutoHaters::contains_mob`, `XTargetAutoHaters::merge` on joining a group or raid,
-    /// `XTargetAutoHaters::demerge` on leaving) are worked out here from the live hate lists.
-    /// (`EntityList::RefreshAutoXTargets`: rebuilt from the live hate lists each pass)
-    pub(crate) fn xtarget_haters(&self, client: u16) -> Vec<u16> {
+    /// The client and those who share its haters: its raid (`Raid::UpdateRaidXTargets`), else its group.
+    fn xtarget_members(&self, client: u16) -> Vec<u16> {
         let mut members = vec![client];
         if let Some(name) = self
             .entity
@@ -234,6 +229,17 @@ impl Server {
                     .collect();
             }
         }
+        members
+    }
+
+    /// The mobs that hate `client` or somebody in its group, in the order the C++ would have added them
+    /// (by entity id here).
+    /// The C++ counts (`XTargetAutoHaters::increment_count`, `XTargetAutoHaters::decrement_count`,
+    /// `XTargetAutoHaters::contains_mob`, `XTargetAutoHaters::merge` on joining a group or raid,
+    /// `XTargetAutoHaters::demerge` on leaving) are worked out here from the live hate lists.
+    /// (`EntityList::RefreshAutoXTargets`: rebuilt from the live hate lists each pass)
+    pub(crate) fn xtarget_haters(&self, client: u16) -> Vec<u16> {
+        let members = self.xtarget_members(client);
         // the order the C++ list has: by the first time one of us got on the mob's hate list
         let mut v: Vec<(u64, u16)> = self
             .entity
@@ -307,8 +313,19 @@ impl Server {
         self.send_xtarget_bulk(client, &dirty);
     }
 
-    /// The once a second pass for every client.
+    /// The once a second pass for every client, and on this tick for those a hate list changed for
+    /// (`m_dirtyautohaters`).
     pub(crate) fn process_xtargets(&mut self) {
+        for id in crate::hate_list::take_touched() {
+            if !self.entity.clients.contains_key(&id) {
+                continue;
+            }
+            for m in self.xtarget_members(id) {
+                if let Some(c) = self.entity.clients.get_mut(&m) {
+                    c.xt.timer.trigger();
+                }
+            }
+        }
         let due: Vec<u16> = self
             .entity
             .clients
@@ -397,23 +414,23 @@ impl Server {
         }
     }
 
-    /// `Client::RemoveXTarget(mob)`: one client's slots that hold `mob` let go.
+    /// `Client::RemoveXTarget(mob)` (client.cpp:7572): a Current Target NPC slot that holds `mob` goes back to
+    /// an empty Auto slot; the Auto slots wait for the next tick's pass, which sends its changes as one packet.
     pub(crate) fn client_remove_xtarget(&mut self, cid: u16, mob: u16) {
-        let slots: Vec<usize> = {
-            let Some(c) = self.entity.clients.get_mut(&cid) else {
-                return;
-            };
-            let held: Vec<usize> =
-                c.xt.slots
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, s)| s.id == mob && mob != 0)
-                    .map(|(i, _)| i)
-                    .collect();
-            c.xt.forget(mob);
-            held
+        let Some(c) = self.entity.clients.get_mut(&cid) else {
+            return;
         };
-        self.send_xtarget_bulk(cid, &slots);
+        let mut held = vec![];
+        for (i, s) in c.xt.slots.iter_mut().enumerate() {
+            if s.kind == kind::CURRENT_TARGET_NPC && s.id == mob && mob != 0 {
+                s.kind = kind::AUTO;
+                s.id = 0;
+                s.name.clear();
+                held.push(i);
+            }
+        }
+        c.xt.timer.trigger();
+        self.send_xtarget_bulk(cid, &held);
     }
 
     /// `Mob` left the zone (or the client): every XTarget slot that held it lets go (RemoveXTarget).
@@ -682,6 +699,30 @@ mod tests {
             .filter(|(op, _)| *op == OP_XTargetResponse)
             .map(|(_, d)| d)
             .collect()
+    }
+
+    /// A join or leave sets `m_dirtyautohaters` and `Client::Process` sends the window once on the next tick
+    /// (client_process.cpp:684, `Client::ProcessXTargetAutoHaters`): two mobs that forget the client at once
+    /// leave in one packet. A new hater shows on that tick too (the C++ sends it at once, `Client::AddAutoXTarget`,
+    /// in the same bytes). Before, `Client::RemoveXTarget` sent one packet per mob and a new hater waited for the
+    /// once a second pass.
+    #[test]
+    fn hate_changes_reach_the_window_on_the_next_tick_in_one_packet() {
+        crate::timer::set_for_test(10_000);
+        let (mut s, me, orcs) = fixture();
+        for &o in &orcs[..2] {
+            s.entity.npcs.get_mut(&o).unwrap().combat.hate.add(me, 5, 0);
+        }
+        s.process_xtargets();
+        assert_eq!(packets(&mut s, me).len(), 1, "new haters show at once");
+        for &o in &orcs[..2] {
+            s.entity.npcs.get_mut(&o).unwrap().combat.hate.remove(me);
+            s.client_remove_xtarget(me, o);
+        }
+        s.process_xtargets();
+        let p = packets(&mut s, me);
+        assert_eq!(p.len(), 1, "one packet");
+        assert_eq!(u32::from_le_bytes(p[0][4..8].try_into().unwrap()), 2);
     }
 
     #[test]

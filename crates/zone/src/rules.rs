@@ -39,24 +39,28 @@ impl std::fmt::Debug for FormulaHandle {
     }
 }
 
-/// FNV-1a for the rule map: its keys are short names the zone reads thousands of times a tick, and
-/// SipHash of the name was most of a rule read.
-struct Fnv(u64);
+/// The FxHash mix, eight bytes at a time, for the rule map: its keys are short names the zone reads
+/// thousands of times a tick, and hashing the name is most of a rule read.
+#[derive(Default)]
+struct RuleHash(u64);
 
-impl Default for Fnv {
-    fn default() -> Self {
-        Fnv(0xcbf2_9ce4_8422_2325)
+impl RuleHash {
+    fn mix(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
     }
 }
 
-impl std::hash::Hasher for Fnv {
+impl std::hash::Hasher for RuleHash {
     fn finish(&self) -> u64 {
-        self.0
+        // the map picks a bucket from the low bits, which a multiply mixes least
+        self.0.rotate_left(26)
     }
     fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        let (words, tail) = bytes.as_chunks::<8>();
+        for w in words {
+            self.mix(u64::from_le_bytes(*w));
         }
+        self.mix(tail.iter().fold(0, |t, &b| t << 8 | u64::from(b)));
     }
 }
 
@@ -64,7 +68,7 @@ impl std::hash::Hasher for Fnv {
 pub struct Rules {
     // shared: a clone (the zone clones the rules around every awaited database call) copies a pointer;
     // `set` copies the map first when another clone still holds it
-    values: std::sync::Arc<HashMap<&'static str, Val, std::hash::BuildHasherDefault<Fnv>>>,
+    values: std::sync::Arc<HashMap<&'static str, Val, std::hash::BuildHasherDefault<RuleHash>>>,
     pub(crate) formula: std::sync::Arc<eq_formulas::Rules>,
     /// the formula implementation (`Hooks::formulas`)
     pub formulas: FormulaHandle,

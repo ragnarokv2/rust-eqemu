@@ -2,6 +2,31 @@ use super::*;
 use crate::random::Scripted;
 use std::sync::Arc;
 
+/// `Client::ProcessMovePC` tells a summoned client so, in yellow (zoning.cpp:735-737), and `ZonePC` puts it
+/// there (zoning.cpp:903-905). Before, a Call of the Hero or an NPC's summon said nothing in yellow.
+#[tokio::test]
+async fn a_summoned_client_is_told_and_placed() {
+    let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+    s.cl(id).unwrap().outbox.clear();
+    s.move_pc_mode(
+        id,
+        2,
+        0,
+        [100.0, 200.0, 5.0, 9.0],
+        crate::client::ZoneMode::SummonPC,
+    );
+    let c = &s.entity.clients[&id];
+    // SimpleMessage_Struct {string_id, color}
+    let mut told = 1393u32.to_le_bytes().to_vec();
+    told.extend(15u32.to_le_bytes());
+    assert!(
+        c.outbox
+            .iter()
+            .any(|(op, p)| *op == eq_rof2::ops::OP_SimpleMessage && p[..8] == told[..])
+    );
+    assert_eq!(c.position, [100.0, 200.0, 5.0, 9.0]);
+}
+
 /// ProcessMovePC for a move inside the zone (zoning.cpp:694-711): the pet goes along, 15 to the east and
 /// following, unless the client was summoned or leaves the zone.
 #[tokio::test]

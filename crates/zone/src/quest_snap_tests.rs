@@ -538,8 +538,7 @@ async fn tick_bench_future_sizes() {
 }
 
 /// Aggro:CriticallyWoundedAggroMod: an NPC turns to the client under 20% health when the doubled
-/// hate passes the other's, and every NPC of the scan sees the same health (it is worked out once
-/// a scan).
+/// hate passes the other's, and every NPC of the scan sees the same health.
 #[tokio::test(flavor = "current_thread")]
 async fn npcs_turn_to_the_client_that_is_nearly_dead() {
     let (mut s, _, _) = populated_with("function event_say(e) end", 2, 2);

@@ -19,6 +19,42 @@ pub(crate) const PET_TYPE: &str = "zz_pet_test";
 
 #[tokio::test]
 async fn pet_spell_commands_fight_save_and_restore() {
+    with_pet_db(run).await;
+}
+
+/// `SpellEffect::SummonPet` (spell_effects.cpp) resets the pet buttons for whatever `GetPet()` then is: also a
+/// target-locked pet (`petcontrol` 5) that `Mob::MakePoweredPet` (pets.cpp) unsummoned at once, its owner being the
+/// target. Before, no button was reset.
+#[tokio::test]
+async fn a_target_locked_pet_that_leaves_at_once_still_resets_the_pet_buttons() {
+    with_pet_db(|db, id, name, account| async move {
+        let pets = db.t("pets");
+        let mut conn = db.conn().await.unwrap();
+        conn.query_drop(format!(
+            "UPDATE {pets} SET petcontrol=5 WHERE type='{PET_TYPE}'"
+        ))
+        .await
+        .unwrap();
+        drop(conn);
+        let (task, _world, port) = boot(&db, id, &name, account).await;
+        let (mut client, myself, _) = zone_in(port, &name).await;
+        summon_pet(&mut client, myself, &format!("{name}`s_pet")).await;
+        // the Follow button on, one of the nine resets
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while client.wait_for(ops::OP_PetCommandState).await.1 != [3, 0, 0, 0, 1, 0, 0, 0] {}
+        })
+        .await
+        .expect("the pet buttons were not reset");
+        task.abort();
+        let _ = task.await;
+    })
+    .await;
+}
+
+/// The scratch tables with the character made a caster of the pet spell; skips without a database.
+async fn with_pet_db<F: std::future::Future<Output = ()> + Send>(
+    test: impl FnOnce(Db, u32, String, u32) -> F + Send + 'static,
+) {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
         "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' AND a.status < 80 ORDER BY c.id LIMIT 1",
@@ -36,7 +72,7 @@ async fn pet_spell_commands_fight_save_and_restore() {
     let tables = table_list(&id_filter, &char_filter, &acct_filter);
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
         seed(&db, id, (100000, 1)).await;
-        run(db, id, name, account).await;
+        test(db, id, name, account).await;
     })
     .await;
 }

@@ -377,6 +377,8 @@ pub struct Client {
     pub vitals: crate::vitals::Vitals,
     pub bulk_npc_pos_update_timer: Timer,
     pub merchant_session_entity_id: u32,
+    /// (NPC type, buy factor, sell factor) a mod gave for the open shop (mod_hooks.rs)
+    pub merchant_mods: Option<(u32, f32, f32)>,
     /// the NPC trade window (trade.rs)
     pub trade: crate::trade::TradeState,
     /// the player whose cancel ended this client's trade, and the action it sent: when this client's own
@@ -649,6 +651,7 @@ impl Client {
             vitals: crate::vitals::Vitals::default(),
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
             merchant_session_entity_id: 0,
+            merchant_mods: None,
             trade: Default::default(),
             trade_cancel_echo: None,
             tracking: Default::default(),

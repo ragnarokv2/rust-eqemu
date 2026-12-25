@@ -48,8 +48,43 @@ impl Server {
         seconds
     }
 
-    /// `Client::CalcPriceMod` with the hook GetMerchantPriceMod over it.
+    /// `Client::CalcPriceMod` with the hook GetMerchantPriceMod over it. With the hook, both factors are asked
+    /// once when the shop window opens and kept for that merchant (so the price shown is the price charged), and
+    /// selling never gets a better price than buying.
     pub(crate) fn client_price_mod(&mut self, id: u16, npc: u16, reverse: bool) -> f32 {
+        if !self.mods_price() {
+            return self.get_client_price_mod(id, npc, reverse);
+        }
+        let merchant = self.entity.npcs.get(&npc).map_or(0, |n| n.npc_type.npc_id);
+        let kept = self.entity.clients.get(&id).and_then(|c| c.merchant_mods);
+        let (buy, sell) = match kept {
+            Some((of, buy, sell)) if of == merchant => (buy, sell),
+            _ => {
+                let buy = self.hooked_price_mod(id, npc, false);
+                // buying is price * SellCostMod * buy, selling price * BuyCostMod * sell
+                let cost = |rule| match self.rules.b("Merchant:UseClassicPriceMod") {
+                    true => 1.0,
+                    false => self.rules.r(rule),
+                };
+                let cap = buy * cost("Merchant:SellCostMod") / cost("Merchant:BuyCostMod");
+                let sell = self.hooked_price_mod(id, npc, true).min(cap);
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.merchant_mods = Some((merchant, buy, sell));
+                }
+                (buy, sell)
+            }
+        };
+        if reverse { sell } else { buy }
+    }
+
+    /// Whether a mod defines GetMerchantPriceMod.
+    pub(crate) fn mods_price(&self) -> bool {
+        self.quests
+            .as_ref()
+            .is_some_and(|q| q.has_mod_hook("GetMerchantPriceMod"))
+    }
+
+    fn hooked_price_mod(&mut self, id: u16, npc: u16, reverse: bool) -> f32 {
         let stock = self.get_client_price_mod(id, npc, reverse);
         self.mod_value("GetMerchantPriceMod", &[id, npc], |s| {
             vec![
@@ -156,12 +191,14 @@ mod tests {
         };
         let before = tic(&mut s);
 
-        let lua = always("GetMerchantPriceMod", "e.reverse and 3 or e.price_mod * 2")
-            + &always("GetHPRegen", "7")
+        let lua = always(
+            "GetMerchantPriceMod",
+            "e.reverse and 0.5 or e.price_mod * 2",
+        ) + &always("GetHPRegen", "7")
             + &always("GetManaRegen", "9");
         let _dir = load(&mut s, "price", &lua);
         assert_eq!(s.client_price_mod(id, npc, false), stock * 2.0);
-        assert_eq!(s.client_price_mod(id, npc, true), 3.0);
+        assert_eq!(s.client_price_mod(id, npc, true), 0.5);
         assert_eq!(tic(&mut s), (8, 9));
         assert_ne!(before, (8, 9));
     }

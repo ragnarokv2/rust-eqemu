@@ -39,6 +39,31 @@ EQBOT_COMBAT=1 EQBOT_RESIST_ONLY=magic,fire cargo test -p eq-bot --test diff_cpp
 with the variables of the other `diff_cpp` scenarios. The log has one `SPRESULT` line per spell (PASS or FAIL with the opcodes
 that differ) and `SPDETAIL` lines with the packets of the opcodes that differ (`SPTEXT`: the stats popup as text).
 
+## The sweep
+
+`spell-sweep.py` runs the steps above for every spell a class has up to level 65, every activated AA's spell up to
+level 65 and every click and proc spell of an item that drops, is sold, made, on the ground or given at creation:
+one spell of every combination of effect ids, target type and good/detrimental first (`--first` stops there), then
+the rest. It takes spells by id (`EQBOT_SPELL_IDS`), which also adds to the zone an animal, an undead and a summoned
+NPC when a spell of the run wants one, summons a pet before a spell that is cast on the caster's pet, and dismisses a
+pet a spell left. Both zones get a flat floor as their map: without a map file the C++ zone crashes on a feared or
+blinded mob (`Mob::CalculateNewFearpoint`, `Map::FindCeiling` on a null map). Besides the windows it compares the tics left of every buff (one tic of difference is the phase of
+the 6 s timer).
+
+```
+cargo build -p eq-bot --tests
+crates/eq-bot/spell-sweep.py --jobs 6             # short windows; run it again and it goes on where it stopped
+crates/eq-bot/spell-sweep.py --jobs 4 --confirm   # the FAILs again with the long windows
+```
+
+`target/spell-sweep/results.tsv` has one line per run spell (id, PASS / FAIL / CRASH, fast or slow, what differs);
+delete a spell's lines to run it again. A FAIL counts when it repeats with the long windows and the C++ explains it.
+CRASH means the C++ zone stopped answering on that spell (its logs are beside the chunk's log); the rows after it run
+in a fresh process.
+
+Not in the sweep: the effects that move the character (Gate, Teleport, Translocate, Succor), corpse, plant, giant and
+dragon targets, and everything `#castspell` skips (cast time, mana, endurance, reagents, recast, fizzle, refusals).
+
 ## Masks of this module (each is timing or a rounding, not behaviour)
 
 - the wizard's base hit point regen is 0 (`base_data.hp_regen`): its 6 s tic would fill the headroom of a max HP buff inside one stack's window and not the other's;

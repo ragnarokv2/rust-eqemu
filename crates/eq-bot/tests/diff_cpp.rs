@@ -2607,6 +2607,9 @@ async fn start_rust(
     if diff_fuzz::owns(kind) {
         diff_fuzz::copy_maps(&ztmp.join("maps"), short);
     }
+    if kind == "spfx" {
+        diff_spells::write_floor(&ztmp.join("maps"), short);
+    }
     // zoning needs a second zone process for the destination, on both stacks
     let mut _zone_threads = vec![];
     let (stop, stopped) = tokio::sync::watch::channel(());
@@ -2989,6 +2992,9 @@ async fn run(
     write_quests(kind, &tmp, &short);
     if diff_fuzz::owns(kind) {
         diff_fuzz::copy_maps(&tmp.join("maps"), &short);
+    }
+    if kind == "spfx" {
+        diff_spells::write_floor(&tmp.join("maps"), &short);
     }
     // EQBOT_RUST_ONLY: the Rust stack alone, to develop a scenario without the C++ build (diff_quest)
     let rust_only = (diff_quest::owns(kind) || diff_zoning::owns(kind))
@@ -3754,6 +3760,7 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         .await
         .unwrap()
         .expect("the start point");
+    *diff_spells::START_Z.lock().unwrap() = z;
     // the kill's dummy is a plain row (as the Lua scenarios do) with a gentle 1 point of damage, standing on the bot;
     // the others clone a zone NPC
     let npc_rows: Vec<String> = if name == "Killer" {

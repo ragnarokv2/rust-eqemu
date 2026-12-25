@@ -912,7 +912,7 @@ zone/client.cpp Client::AddAAPoints	present	crates/zone/src/quest_api.rs	-
 zone/client.cpp Client::AddAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::AddDynamicZoneID	excluded	trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member	-	evidence.tsv
-zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest.rs	-	2 definitions
+zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest/host.rs	-	2 definitions
 zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
 zone/client.cpp Client::AddEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::AddMoneyToPP	present	crates/eq-quest-lua/src/handin.rs	-	2 definitions
@@ -1054,7 +1054,7 @@ zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-
 zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GetQuiverHaste	present	crates/zone/src/special_attacks.rs	-	
 zone/client.cpp Client::GetRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
-zone/client.cpp Client::GetRaidOrGroupOrSelf	present	crates/zone/src/quest.rs	-	
+zone/client.cpp Client::GetRaidOrGroupOrSelf	present	crates/zone/src/quest/events.rs	-	
 zone/client.cpp Client::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recipe_api.rs	-	
 zone/client.cpp Client::GetReverseFactionCon	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::GetScribeableSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
@@ -2809,7 +2809,7 @@ zone/entity.cpp EntityList::AddGroup	present	crates/zone/src/groups.rs	-	2 defin
 zone/entity.cpp EntityList::AddHealAggro	present	crates/zone/src/spell_hate.rs	-	
 zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddMerc	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/quest.rs	-	
+zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/quest/host.rs	-	
 zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddRaid	present	crates/zone/src/raids.rs	-	2 definitions
@@ -2950,7 +2950,7 @@ zone/entity.cpp EntityList::MessageClose	present	crates/zone/src/quest_mob_ops.r
 zone/entity.cpp EntityList::MessageCloseString	present	crates/zone/src/item_use.rs	-	
 zone/entity.cpp EntityList::MessageGroup	present	crates/zone/src/titles.rs	-	
 zone/entity.cpp EntityList::MessageStatus	present	crates/zone/src/entity.rs	-	
-zone/entity.cpp EntityList::MessageString	present	crates/zone/src/quest.rs	-	
+zone/entity.cpp EntityList::MessageString	present	crates/zone/src/quest/events.rs	-	
 zone/entity.cpp EntityList::MobProcess	present	crates/zone/src/client_process.rs	-	
 zone/entity.cpp EntityList::MovePlayerCorpsesToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/entity.cpp EntityList::ObjectProcess	present	crates/zone/src/doors.rs	-	evidence.tsv
@@ -3040,7 +3040,7 @@ zone/entity.cpp EntityList::SignalAllBotsByOwnerName	excluded	S1 bots	-	evidence
 zone/entity.cpp EntityList::SignalAllClients	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SignalBotByBotID	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::SignalBotByBotName	excluded	S1 bots	-	evidence.tsv
-zone/entity.cpp EntityList::SignalMobsByNPCID	present	crates/zone/src/quest.rs	-	
+zone/entity.cpp EntityList::SignalMobsByNPCID	present	crates/zone/src/quest/events.rs	-	
 zone/entity.cpp EntityList::StopMobAI	excluded	the zone shutdown drops the NPCs with their AI state	-	evidence.tsv
 zone/entity.cpp EntityList::TrapProcess	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/entity.cpp EntityList::TryWakeTheDead	present	crates/zone/src/spell_pets.rs	-	
@@ -3053,7 +3053,7 @@ zone/entity.cpp EntityList::ZoneWho	present	crates/zone/src/chat.rs	-
 zone/entity.cpp EntityList::~EntityList	excluded	a destructor: the entity list is dropped with the server	-	evidence.tsv
 zone/exp.cpp Client::AddEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::AddLeadershipEXP	present	crates/zone/src/leadership.rs	-	
-zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest.rs	-	
+zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest/events.rs	-	
 zone/exp.cpp Client::CalcEXP	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::CalculateExp	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::CalculateLeadershipExp	present	crates/zone/src/client.rs	-	
@@ -6380,7 +6380,7 @@ zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.
 zone/lua_parser_events.cpp handle_npc_despawn_zone	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_hp	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_event_say	present	crates/zone/src/quest.rs	-	
+zone/lua_parser_events.cpp handle_npc_event_say	present	crates/zone/src/quest/events.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_trade	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_npc_hate	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_npc_loot_added	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -7248,7 +7248,7 @@ zone/mob.cpp Mob::DoAnim	present	crates/zone/src/special_attacks.rs	-
 zone/mob.cpp Mob::DoGravityEffect	present	crates/zone/src/gravity.rs	-	
 zone/mob.cpp Mob::DoKnockback	present	crates/zone/src/quest_act.rs	-	
 zone/mob.cpp Mob::DoLosChecks	present	crates/zone/src/los_cheat.rs	-	
-zone/mob.cpp Mob::Emote	present	crates/zone/src/quest.rs	-	
+zone/mob.cpp Mob::Emote	present	crates/zone/src/quest/events.rs	-	
 zone/mob.cpp Mob::EntityVariableExists	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::ExecWeaponProc	present	crates/zone/src/lib.rs	-	
 zone/mob.cpp Mob::FaceTarget	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -10113,7 +10113,7 @@ zone/pets.cpp ZoneDatabase::GetPetEntry	present	crates/zone/src/pets.rs	-
 zone/pets.cpp ZoneDatabase::GetPoweredPetEntry	present	crates/zone/src/pets.rs	-	
 zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp Distance	present	crates/zone/src/bot/commands/base_toggles.rs	-	3 definitions
-zone/position.cpp DistanceNoZ	present	crates/zone/src/quest.rs	-	2 definitions
+zone/position.cpp DistanceNoZ	present	crates/zone/src/quest/events.rs	-	2 definitions
 zone/position.cpp DistanceSquared	present	crates/zone/src/bot/ai.rs	-	3 definitions
 zone/position.cpp DistanceSquaredNoZ	present	crates/zone/src/pets.rs	-	2 definitions
 zone/position.cpp GetReciprocalHeading	present	crates/zone/src/merc_process.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -12727,7 +12727,7 @@ common/discord/discord_manager.cpp DiscordManager::ProcessMessageQueue	present	c
 common/discord/discord_manager.cpp DiscordManager::QueuePlayerEventMessage	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/quest.rs	-	2 definitions
+common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/quest/host.rs	-	2 definitions
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMember	present	crates/world/src/dz_mgr.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMemberFromRepositoryResult	present	crates/zone/src/dz_db.rs	-	evidence.tsv

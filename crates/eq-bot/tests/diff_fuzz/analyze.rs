@@ -1072,8 +1072,26 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     let died = rolled && any_side("died");
     let killed = died || (rolled && any_side("a kill"));
     let items_rolled = killed || (rolled && (p.cpp.items_roll || p.rust.items_roll));
-    let (ca, cb): (BTreeSet<&String>, BTreeSet<&String>) =
-        (p.cpp.rows.iter().collect(), p.rust.rows.iter().collect());
+    // A roll that does not kill the character takes nothing it started with, so where those items are is still compared:
+    // not how many are left (a longer fight shoots more arrows), and not what it looted (at random).
+    let own: BTreeSet<u32> = (p.ep.gear.iter().map(|g| g.1))
+        .chain(p.ep.store.iter().map(|s| s.1))
+        .collect();
+    let rows = |r: &EpRes| -> BTreeSet<String> {
+        r.rows
+            .iter()
+            .filter_map(|row| match row.split_once("inventory:") {
+                Some((mate, cols)) if items_rolled && !died => {
+                    let mut cols = cols.split(',');
+                    let (slot, item) = (cols.next()?, cols.next()?);
+                    (own.contains(&item.parse().ok()?))
+                        .then(|| format!("{mate}inventory:{slot},{item}"))
+                }
+                _ => Some(row.clone()),
+            })
+            .collect()
+    };
+    let (ca, cb) = (rows(&p.cpp), rows(&p.rust));
     for r in ca.symmetric_difference(&cb) {
         let table = r.split(':').next().unwrap_or("?");
         // (a mate's rows are "mate0 inventory:...": the same table, and nothing to compare once a mate died)
@@ -1089,7 +1107,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             | "character_corpse_items"
             | "character_pet_info"
             | "character_pet_inventory" => rolled,
-            "inventory" => items_rolled,
+            "inventory" => died,
             "character_currency" => died,
             "character_data" => killed,
             _ => false,
@@ -1100,12 +1118,12 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         out.push(Det {
             sig: format!("rows {table}"),
             cpp: if ca.contains(r) {
-                (*r).clone()
+                r.clone()
             } else {
                 "(none)".into()
             },
             rust: if cb.contains(r) {
-                (*r).clone()
+                r.clone()
             } else {
                 "(none)".into()
             },
@@ -2058,6 +2076,25 @@ mod tests {
             set(&["character_currency", "character_spells"])
         );
         assert_eq!(tables(&["died"], false), set(&["character_spells"]));
+        // what the character started with is followed through a roll: an item left on the cursor, not the arrows shot
+        let moved = |cpp: &str, rust: &str| {
+            let side = |toks: &[&str], row: &str| EpRes {
+                wins: vec![win(&a, toks, &[])],
+                rows: vec![row.to_string()],
+                ..EpRes::default()
+            };
+            let mut ep = ep(1, vec![a.clone()]);
+            ep.store = vec![(23, 1001)];
+            let p = Pair {
+                ep,
+                cpp: side(&["kill"], cpp),
+                rust: side(&[], rust),
+            };
+            det_diffs(&p, &[], &[]).len()
+        };
+        assert_eq!(moved("inventory:23,1001,20", "inventory:33,1001,20"), 2);
+        assert_eq!(moved("inventory:23,1001,20", "inventory:23,1001,18"), 0);
+        assert_eq!(moved("inventory:33,5,1", "inventory:33,6,1"), 0);
         assert_eq!(tables(&[], false).len(), 10, "the same dice: everything");
     }
 

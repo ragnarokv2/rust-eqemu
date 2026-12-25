@@ -95,14 +95,15 @@ impl Zone {
     }
 
     /// Zone::GetClosestZonePoint(location, to). Kept C++ bug: the 2D distance (not squared) is
-    /// compared with max_distance squared.
+    /// compared with max_distance squared. The flag is its "zone line warning": the asker (at `loc`) is not
+    /// in a zone line of the water map or, without one, the closest line is a long way off.
     pub fn closest_zone_point(
         &self,
         loc: [f32; 3],
         to: u32,
         bit: u32,
         max_distance: f32,
-    ) -> Option<&ZonePoint> {
+    ) -> (Option<&ZonePoint>, bool) {
         let max2 = max_distance * max_distance;
         let mut best: Option<&ZonePoint> = None;
         let mut best_d = f32::MAX;
@@ -123,17 +124,29 @@ impl Zone {
                 }
             }
         }
-        // no water map here: the "really big zone line" warning
-        if best_d > 400.0 && best_d < max2 {
+        let odd = match &self.spawns.water {
+            Some(w) => !w.in_zone_line(&eq_map::Vec3::new(loc[0], loc[1], loc[2])),
+            None => best_d > 400.0 && best_d < max2,
+        };
+        if odd {
             log!(
                 Info,
                 "WARNING: Closest zone point for zone id [{to}] is [{best_d}], you might need to update your zone_points table if you dont arrive at the right spot"
+            );
+            log!(
+                Info,
+                "<Real Zone Points>. [({:.3}, {:.3}, {:.3})]",
+                loc[0],
+                loc[1],
+                loc[2]
             );
         }
         if best_d > max2 {
             best = None;
         }
-        best.or_else(|| self.closest_zone_point_without_zone(loc[0], loc[1], bit, max_distance))
+        let best = best
+            .or_else(|| self.closest_zone_point_without_zone(loc[0], loc[1], bit, max_distance));
+        (best, odd)
     }
 }
 
@@ -468,14 +481,22 @@ impl Server {
                     self.send_zone_cancel(id, &zc);
                     return;
                 }
-                zone_point = z
-                    .closest_zone_point(
-                        [pos[0], pos[1], pos[2]],
-                        target_zone_id,
-                        BIT_ROF2,
-                        ZONEPOINT_RANGE,
-                    )
-                    .cloned();
+                let loc = [pos[0], pos[1], pos[2]];
+                let (found, odd) =
+                    z.closest_zone_point(loc, target_zone_id, BIT_ROF2, ZONEPOINT_RANGE);
+                zone_point = found.cloned();
+                if odd
+                    && self
+                        .cl(id)
+                        .is_some_and(|c| !c.cheat.exempt(crate::cheat_manager::Exempt::Port))
+                {
+                    self.cheat_detected(
+                        id,
+                        crate::cheat_manager::Cheat::ZoneUnknownDest,
+                        loc,
+                        [0.0; 3],
+                    );
+                }
                 if zone_point
                     .as_ref()
                     .is_none_or(|p| p.target_zone_id as u32 != target_zone_id)
@@ -995,12 +1016,14 @@ mod tests {
         // the RoF-only point is skipped for RoF2
         assert_eq!(
             z.closest_zone_point([0.0, 0.0, 0.0], 1, BIT_ROF2, ZONEPOINT_RANGE)
+                .0
                 .map(|p| p.number),
             Some(1)
         );
         // 999999/999999 counts as distance 0
         assert_eq!(
             z.closest_zone_point([7000.0, 0.0, 0.0], 9, BIT_ROF2, ZONEPOINT_RANGE)
+                .0
                 .map(|p| p.number),
             Some(2)
         );

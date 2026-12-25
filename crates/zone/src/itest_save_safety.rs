@@ -257,3 +257,29 @@ async fn a_summoned_corpse_is_there_only_when_its_row_is_unburied() {
         assert_eq!(r, (1, 1));
     }
 }
+
+/// A rank is bought and the server dies before the next character save: the points it cost are gone too.
+#[tokio::test]
+async fn a_bought_rank_is_stored_with_the_points_it_cost() {
+    use crate::aa_tests::{BUYER_TABLES, a_buyer};
+    with_scratch(BUYER_TABLES, |db| async move {
+        let t = db.t("character_data");
+        db.raw(&format!(
+            "INSERT INTO {t} (id, name, aa_points) VALUES (16705, 'Buyer', 3)"
+        ))
+        .await;
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = a_buyer(through);
+        faults.lose_commit_reply.store(true, Ordering::SeqCst);
+        s.purchase_aa_rank(id, 500).await;
+        let r = db
+            .raw(&format!(
+                "SELECT aa_points, aa_points_spent FROM {t} WHERE id = 16705"
+            ))
+            .await;
+        let got: Vec<_> = r[0].iter().map(|v| v.as_deref().unwrap()).collect();
+        assert_eq!(got, [&b"2"[..], &b"1"[..]]);
+        assert!(!faults.lose_commit_reply.load(Ordering::SeqCst), "lost");
+    })
+    .await;
+}

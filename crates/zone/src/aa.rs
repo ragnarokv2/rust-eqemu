@@ -1691,16 +1691,30 @@ impl Server {
         if rows.is_empty() {
             return true;
         }
+        let (cid, unspent, spent) = (c.character_id, { c.pp.aapoints }, { c.pp.aapoints_spent });
+        // as in delete_aa_rows: not for a locked character, nor under a queued save with the old points
+        if self.writer.is_locked(cid) || self.writer.wait_at(cid, "SaveAA").await.is_err() {
+            return false;
+        }
         let (db, rows) = (&self.db.clone(), &rows);
+        // Fixed vs C++: the points go with the rows. Left to the next character save, a crash before
+        // it keeps a bought rank and the points it cost
+        let sql = &format!(
+            "UPDATE {} SET aa_points = {unspent}, aa_points_spent = {spent} WHERE id = {cid}",
+            db.t("character_data")
+        );
         // a lost reply does not say the rows are not there, and a purchase undone over stored rows is
         // a free rank at the next login: the replace can be repeated
         // shortcut: two lost tries (the database went down in between) still undo; queue the rows
         // through the writer if that is ever seen
         repeat(2, "SaveAA", || async move {
             let mut conn = db.conn().await?;
+            let mut tx = conn.start_transaction(Default::default()).await?;
             db.repo::<CharacterAlternateAbilities>()
-                .replace_many(&mut conn, rows)
+                .replace_many(&mut tx, rows)
                 .await?;
+            eq_db_repos::repo::query_affected(&mut tx, sql).await?;
+            tx.commit().await?;
             Ok(())
         })
         .await

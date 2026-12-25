@@ -2152,7 +2152,7 @@ async fn a_rank_not_bought_is_not_activated() {
 }
 
 /// A level 20 warrior with 3 points and ability 50 (one rank, cost 1), on a server of `db`.
-fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
+pub(crate) fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
     use crate::client::{ClientState, ConnState};
     crate::timer::set_for_test(0);
     let (mut s, _) = crate::itest::server(
@@ -2188,7 +2188,7 @@ fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
     (s, id)
 }
 
-const BUYER_TABLES: &[(&str, &str)] = &[
+pub(crate) const BUYER_TABLES: &[(&str, &str)] = &[
     ("character_alternate_abilities", ""),
     ("aa_ability", ""),
     ("character_data", ""),

@@ -163,21 +163,24 @@ impl Server {
                 if self.mob_hp(caster).is_none() {
                     return;
                 }
+                // `base` is the most mana it takes, `limit` the damage per 10 mana (negative in the stock rows)
                 let have = self.mana_of(caster);
-                let dmg = if have <= base {
-                    self.set_mana_sent(caster, 0);
-                    limit * have / 10
-                } else {
-                    self.set_mana_sent(caster, have - base);
-                    limit * base / 10
-                };
-                if entry.formula.detrimental {
-                    if let Some((hp, _)) = self.mob_hp(target) {
-                        self.set_hp_and_send(target, hp - dmg);
-                    }
-                } else {
-                    self.raise_hp(target, dmg);
+                let used = have.min(base);
+                self.set_mana_sent(caster, have - used);
+                if have > base {
+                    crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(caster))
+                        .await;
                 }
+                // detrimental: `Damage(caster, -dmg)`, else `HealDamage(dmg)`; a negative amount to either changes
+                // no hit points
+                let dmg = limit * used / 10;
+                let hp = if entry.formula.detrimental {
+                    dmg.min(0)
+                } else {
+                    dmg.max(0)
+                };
+                self.spell_hit_points(caster, target, i64::from(hp), entry.id, false)
+                    .await;
             }
             SE_HEAL_GROUP_FROM_MANA => {
                 if !self.entity.clients.contains_key(&caster) {
@@ -334,10 +337,13 @@ mod tests {
         s.tail_effect(caster, caster, &big, 0, SE_MANA_DRAIN_WITH_DMG, 0)
             .await;
         assert_eq!(s.mana_of(caster), 0);
-        // mana burn: a detrimental spell damages the target by ratio * mana / 10
+        // mana burn: `limit` is negative in every stock row, and `Damage` gets `-(limit * mana / 10)`. Before, the
+        // target gained the hit points.
         s.entity.clients.get_mut(&caster).unwrap().mana = 300;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.max_hp, n.current_hp) = (1000, 1000);
         let before = s.mob_hp(npc).unwrap().0;
-        let burn = with_limit(352, SE_MANA_BURN, 100, 20, true);
+        let burn = with_limit(352, SE_MANA_BURN, 100, -20, true);
         s.tail_effect(caster, npc, &burn, 0, SE_MANA_BURN, 0).await;
         assert_eq!(s.mana_of(caster), 200);
         assert_eq!(s.mob_hp(npc).unwrap().0, before - 200);

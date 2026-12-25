@@ -2204,8 +2204,8 @@ impl Server {
         .await;
         let written = ok(r, "CharacterParcelsRepository::InsertOne") != 0;
         // shortcut: a COMMIT that cannot be read back goes on as made, but the pay is not saved below: if
-        // it was not made the trader keeps the item unpaid, if it was they are short the coin. The buyer
-        // has paid either way and the log has it. A durable check would settle it.
+        // it was not made the trader keeps the item unpaid and the buyer has paid for nothing; if it was, the
+        // pay is already in the tables. The log has it. A durable check would settle it.
         if !written && !sender.unknown {
             self.bazaar_answer(d, PURCHASE_REFUSED);
             return;

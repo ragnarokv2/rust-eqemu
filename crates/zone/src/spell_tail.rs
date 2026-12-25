@@ -179,7 +179,7 @@ impl Server {
                 } else {
                     dmg.max(0)
                 };
-                self.spell_hit_points(caster, target, i64::from(hp), entry.id, false)
+                self.spell_hit_points(caster, target, hp, entry.id, false)
                     .await;
             }
             SE_HEAL_GROUP_FROM_MANA => {

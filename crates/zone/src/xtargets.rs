@@ -781,6 +781,32 @@ mod tests {
         assert_eq!(p[3].0, OP_XTargetResponse);
     }
 
+    /// A blow that kills before the hate pass: the C++ had already called `Client::AddAutoXTarget` as the entry was
+    /// made (hate_list.cpp:250), for the NPC that dies and for the client that dies. Before, neither was told.
+    #[tokio::test]
+    async fn a_hater_is_announced_before_a_death_takes_it_off() {
+        let hit = eq_formulas::combat::DamageHitInfo::default();
+        for npc_dies in [true, false] {
+            crate::timer::set_for_test(10_000);
+            let (mut s, me, orcs) = fixture();
+            s.process_xtargets();
+            packets(&mut s, me);
+            s.entity
+                .npcs
+                .get_mut(&orcs[0])
+                .unwrap()
+                .combat
+                .hate
+                .add(me, 5, 0);
+            if npc_dies {
+                s.npc_death(orcs[0], me, &hit, None, None).await;
+            } else {
+                s.client_melee_death(me, orcs[0], &hit, None, None).await;
+            }
+            assert!(!packets(&mut s, me).is_empty(), "npc dies: {npc_dies}");
+        }
+    }
+
     #[test]
     fn haters_fill_auto_slots_in_order_and_leave_when_they_stop_hating() {
         let (mut s, me, orcs) = fixture();

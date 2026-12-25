@@ -38,7 +38,7 @@ unit	state	rust	eq-bot	note
 #set crystals	present	crates/zone/src/gmcmd_rest17.rs	tests/scenarios/gm_sub_commands.rs	SetCrystals
 #set date	present	crates/zone/src/gmcmd_rest23.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetDate
 #set endurance	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetEndurance
-#set endurance_full	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetEnduranceFull
+#set endurance_full	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/diff_spells/mod.rs tests/scenarios/gm_sub_commands.rs	SetEnduranceFull
 #set exp	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_events_more.rs tests/scenarios/gm_sub_commands.rs	SetEXP
 #set flymode	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetFlymode
 #set frozen	present	crates/zone/src/gmcmd_set2.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetFrozen
@@ -59,7 +59,7 @@ unit	state	rust	eq-bot	note
 #set level	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs	SetLevel
 #set loginserver_info	present	crates/zone/src/gmcmd_sub_gap.rs	tests/scenarios/gm_sub_commands.rs	SetLoginserverInfo
 #set mana	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetMana
-#set mana_full	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetManaFull
+#set mana_full	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/diff_spells/mod.rs tests/scenarios/gm_sub_commands.rs	SetManaFull
 #set motd	present	crates/zone/src/gmcmd_rest22.rs	tests/scenarios/gm_sub_commands.rs	SetMOTD
 #set name	present	crates/zone/src/gmcmd_rest26.rs	tests/g7c/gm_set_name.rs	SetName
 #set ooc_mute	present	crates/zone/src/gmcmd_rest8.rs	tests/scenarios/gm_sub_commands.rs	SetOOCMute

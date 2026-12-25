@@ -99,6 +99,9 @@ pub enum ZoneMode {
 pub const CLIENT_VERSION_ROF2: u8 = 7;
 pub const BIT_ROF2: u32 = 0x40;
 
+/// (buy factor, sell factor, floor) of a merchant a mod's price hook changed
+pub type ModPrices = (f32, f32, f32);
+
 /// AppearanceType::SpawnID (common/emu_constants.h)
 pub const APPEARANCE_SPAWN_ID: u16 = 16;
 /// Animation::Standing as the spawn's StandState (GetAppearanceValue(eaStanding))
@@ -377,8 +380,8 @@ pub struct Client {
     pub vitals: crate::vitals::Vitals,
     pub bulk_npc_pos_update_timer: Timer,
     pub merchant_session_entity_id: u32,
-    /// (NPC type, buy factor, sell factor) a mod gave for the open shop (mod_hooks.rs)
-    pub merchant_mods: Option<(u32, f32, f32)>,
+    /// (NPC type, the price factors a mod changed) of the open shop (mod_hooks.rs `changed_price_mods`)
+    pub merchant_mods: Option<(u32, Option<ModPrices>)>,
     /// the NPC trade window (trade.rs)
     pub trade: crate::trade::TradeState,
     /// the player whose cancel ended this client's trade, and the action it sent: when this client's own

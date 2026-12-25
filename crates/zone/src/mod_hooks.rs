@@ -7,6 +7,7 @@ use crate::Server;
 use crate::client::Client;
 use crate::combat::client_mob;
 use crate::combat_data::CombatData;
+use crate::merchant::{calc_buy_price, calc_sell_price};
 use crate::npc::Npc;
 use crate::rules::Rules;
 
@@ -48,44 +49,85 @@ impl Server {
         seconds
     }
 
-    /// `Client::CalcPriceMod` with the hook GetMerchantPriceMod over it. With the hook, both factors are asked
-    /// once when the shop window opens and kept for that merchant (so the price shown is the price charged), and
-    /// selling never gets a better price than buying.
+    /// `Client::CalcPriceMod` with the hook GetMerchantPriceMod over it. Both factors are asked once when the
+    /// shop window opens. A merchant whose factors the hook leaves alone is priced as without a mod; one it
+    /// changes keeps them until a window opens again, so the price shown is the price charged.
     pub(crate) fn client_price_mod(&mut self, id: u16, npc: u16, reverse: bool) -> f32 {
-        if !self.mods_price() {
-            return self.get_client_price_mod(id, npc, reverse);
-        }
-        let merchant = self.entity.npcs.get(&npc).map_or(0, |n| n.npc_type.npc_id);
-        let kept = self.entity.clients.get(&id).and_then(|c| c.merchant_mods);
-        let (buy, sell) = match kept {
-            Some((of, buy, sell)) if of == merchant => (buy, sell),
-            _ => {
-                let buy = self.hooked_price_mod(id, npc, false);
-                // buying is price * SellCostMod * buy, selling price * BuyCostMod * sell
-                let cost = |rule| match self.rules.b("Merchant:UseClassicPriceMod") {
-                    true => 1.0,
-                    false => self.rules.r(rule),
-                };
-                let cap = buy * cost("Merchant:SellCostMod") / cost("Merchant:BuyCostMod");
-                let sell = self.hooked_price_mod(id, npc, true).min(cap);
-                if let Some(c) = self.entity.clients.get_mut(&id) {
-                    c.merchant_mods = Some((merchant, buy, sell));
+        match self.changed_price_mods(id, npc) {
+            Some((buy, sell, _)) => {
+                if reverse {
+                    sell
+                } else {
+                    buy
                 }
-                (buy, sell)
             }
-        };
-        if reverse { sell } else { buy }
+            None => self.get_client_price_mod(id, npc, reverse),
+        }
     }
 
-    /// Whether a mod defines GetMerchantPriceMod.
-    pub(crate) fn mods_price(&self) -> bool {
+    /// What the merchant pays for `quantity` of an item, over the `price` its sell factor gives. Where the hook
+    /// changed the factors: no more than the whole stack costs here (rounded as a whole, as selling is; an
+    /// item's SellRate counts), or than the price without a mod where buying got no cheaper.
+    pub(crate) fn mod_sale_price(
+        &mut self,
+        id: u16,
+        npc: u16,
+        price: u32,
+        item: &crate::item_data::ItemData,
+        quantity: u32,
+    ) -> u32 {
+        let Some((buy, _, floor)) = self.changed_price_mods(id, npc) else {
+            return price;
+        };
+        let (each, rate) = (item.Price, item.SellRate);
+        let cost = calc_buy_price(each.saturating_mul(quantity), rate, 1, 0, buy, &self.rules);
+        let unmodded = if floor > 0.0 {
+            calc_sell_price(each, quantity, floor, &self.rules)
+        } else {
+            0
+        };
+        price.min(cost.max(unmodded))
+    }
+
+    /// `(buy factor, sell factor, floor)` of a merchant whose factors the hook changed, None where it left them
+    /// alone. The floor is the sell factor without a mod, 0 where the hook made buying cheaper.
+    fn changed_price_mods(&mut self, id: u16, npc: u16) -> Option<crate::client::ModPrices> {
+        if !self.mods_price() {
+            return None;
+        }
+        let merchant = self.entity.npcs.get(&npc).map_or(0, |n| n.npc_type.npc_id);
+        match self.entity.clients.get(&id).and_then(|c| c.merchant_mods) {
+            Some((of, mods)) if of == merchant => return mods,
+            _ => {}
+        }
+        let stock = [false, true].map(|reverse| self.get_client_price_mod(id, npc, reverse));
+        let buy = self.hooked_price_mod(id, npc, false, stock[0]);
+        let sell = self.hooked_price_mod(id, npc, true, stock[1]);
+        let mods = ([buy, sell] != stock).then(|| {
+            let floor = if buy >= stock[0] { stock[1] } else { 0.0 };
+            // buying is price * SellCostMod * buy, selling price * BuyCostMod * sell
+            let cost = |rule| match self.rules.b("Merchant:UseClassicPriceMod") {
+                true => 1.0,
+                false => self.rules.r(rule),
+            };
+            let cap = buy * cost("Merchant:SellCostMod") / cost("Merchant:BuyCostMod");
+            (buy, sell.min(cap.max(floor)), floor)
+        });
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.merchant_mods = Some((merchant, mods));
+        }
+        mods
+    }
+
+    /// Whether a mod defines GetMerchantPriceMod and prices use the factor at all.
+    fn mods_price(&self) -> bool {
         self.quests
             .as_ref()
             .is_some_and(|q| q.has_mod_hook("GetMerchantPriceMod"))
+            && self.rules.b("Merchant:UsePriceMod")
     }
 
-    fn hooked_price_mod(&mut self, id: u16, npc: u16, reverse: bool) -> f32 {
-        let stock = self.get_client_price_mod(id, npc, reverse);
+    fn hooked_price_mod(&mut self, id: u16, npc: u16, reverse: bool, stock: f32) -> f32 {
         self.mod_value("GetMerchantPriceMod", &[id, npc], |s| {
             vec![
                 ("self", s.mod_mob(id)),
@@ -174,6 +216,94 @@ mod tests {
         };
         zone("zone hook, not defined", "GetSkillUpChance");
         zone("zone hook, empty", "GetDeathExpLoss");
+    }
+
+    fn item(price: u32, sell_rate: f32) -> crate::item_data::ItemData {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (d.Price, d.SellRate) = (price, sell_rate);
+        d
+    }
+
+    /// A hook that does nothing, answers only for another merchant, or hands back what it was given: the factors
+    /// and every sale are the stock ones (a cap per item would pay 0 for 100 items of 1 copper).
+    #[test]
+    fn a_price_mod_that_changes_nothing_is_stock() {
+        let other = "function GetMerchantPriceMod(e)
+    if e.other:GetNPCTypeID() == 4000000 then return { ignore_default = true, return_value = 2 } end
+end
+";
+        for (name, lua) in [
+            ("idle", "function GetMerchantPriceMod(e) end\n".to_string()),
+            ("elsewhere", other.to_string()),
+            ("same", always("GetMerchantPriceMod", "e.price_mod")),
+        ] {
+            let (mut s, id, npc) = zone_fixture();
+            let _dir = load(&mut s, name, &lua);
+            // a server whose own sell factor is above what a changed one is capped to; CHA drops while the window
+            // stays open
+            s.rules.set("Merchant:PriceBonusPct", "30");
+            for cha in [200, 50] {
+                s.entity.clients.get_mut(&id).unwrap().pp.CHA = cha;
+                let stock = [false, true].map(|r| s.get_client_price_mod(id, npc, r));
+                assert!(
+                    cha == 50 || stock[1] > stock[0] * (1.05 / 0.95),
+                    "{stock:?}"
+                );
+                assert_eq!([false, true].map(|r| s.client_price_mod(id, npc, r)), stock);
+                for (price, rate, n) in [(1, 1.0, 100), (3, 1.0, 100), (1200, 0.0, 1)] {
+                    let pays = calc_sell_price(price, n, stock[1], &s.rules);
+                    assert!(pays > 0);
+                    assert_eq!(s.mod_sale_price(id, npc, pays, &item(price, rate), n), pays);
+                }
+            }
+        }
+    }
+
+    /// A merchant that sells at half price and offers the world for what it is sold: the sell factor is capped by
+    /// the buy factor, so is each stack, and what the window quotes is what is paid.
+    #[test]
+    fn a_changed_price_mod_never_pays_more_than_it_charges() {
+        let (mut s, id, npc) = zone_fixture();
+        s.entity.clients.get_mut(&id).unwrap().pp.CHA = 100;
+        let lua = always(
+            "GetMerchantPriceMod",
+            "e.reverse and 1000 or e.price_mod / 2",
+        );
+        let _dir = load(&mut s, "half", &lua);
+        let [buy, sell] = [false, true].map(|r| s.client_price_mod(id, npc, r));
+        let rules = s.rules.clone();
+        let cap = buy * rules.r("Merchant:SellCostMod") / rules.r("Merchant:BuyCostMod");
+        assert_eq!(sell, cap);
+        for (price, n) in [(100, 1), (1, 100), (3, 100)] {
+            let quote = calc_sell_price(price, n, sell, &rules);
+            let cost = calc_buy_price(price * n, 1.0, 1, 0, buy, &rules);
+            let paid = s.mod_sale_price(id, npc, quote, &item(price, 1.0), n);
+            assert!(
+                paid > 0 && paid <= cost && quote - paid <= 1,
+                "{price} x{n}: quoted {quote}, paid {paid}, costs {cost}"
+            );
+        }
+        // an item of SellRate 0 costs nothing here, so this merchant pays nothing for it
+        assert_eq!(s.mod_sale_price(id, npc, 1000, &item(1200, 0.0), 1), 0);
+    }
+
+    /// A bonus on selling alone never pays less than without the mod, whatever the item's SellRate.
+    #[test]
+    fn a_selling_bonus_never_pays_less_than_stock() {
+        let (mut s, id, npc) = zone_fixture();
+        let lua = "function GetMerchantPriceMod(e)
+    if e.reverse then return { ignore_default = true, return_value = e.price_mod * 2 } end
+end
+";
+        let _dir = load(&mut s, "bonus", lua);
+        let stock = s.get_client_price_mod(id, npc, true);
+        let sell = s.client_price_mod(id, npc, true);
+        assert!(sell >= stock, "{sell} {stock}");
+        let pays = calc_sell_price(1200, 1, sell, &s.rules);
+        assert_eq!(
+            s.mod_sale_price(id, npc, pays, &item(1200, 0.0), 1),
+            calc_sell_price(1200, 1, stock, &s.rules)
+        );
     }
 
     #[test]

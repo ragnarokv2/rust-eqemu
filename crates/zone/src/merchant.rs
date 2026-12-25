@@ -1571,18 +1571,7 @@ impl Server {
         let cost_quantity = if inst.is_charged() { 1 } else { mp.quantity };
         let price_mod = self.client_price_mod(id, npc_id, true);
         let mut price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
-        // with a price mod, nothing sells back for more than it costs here (an item's SellRate, and rounding)
-        if self.mods_price() {
-            let buy_mod = self.client_price_mod(id, npc_id, false);
-            price = price.min(calc_buy_price(
-                inst.item.Price,
-                inst.item.SellRate,
-                cost_quantity,
-                inst.item.MaxCharges,
-                buy_mod,
-                &self.rules,
-            ));
-        }
+        price = self.mod_sale_price(id, npc_id, price, &inst.item, cost_quantity);
 
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;

@@ -32,7 +32,8 @@ Add, ordered by use to a modder against what it costs when unused:
 A hook follows the convention of the 17 that exist (`ignore_default`, `return_value`) and the same order rule:
 the mods of `load_order.txt` run one after another, any of them sets `ignore_default`, the last one that returns
 a value wins. The new hooks check the value: missing, not a number, not finite, negative or beyond the range of
-the field means the stock result and one log line per hook until the next reload.
+the field means the stock result and one log line per hook until the next reload. A price factor the hook changed
+also caps what selling pays at that merchant; one it leaves alone is priced as stock.
 
 Commands and settings are registered while a file loads (a mod, `global_npc`, `global_player`, `script_init`)
 and belong to that file, so a reload that loses the file or the line loses them. A command defaults to GM only

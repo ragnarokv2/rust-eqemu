@@ -55,80 +55,6 @@ impl Server {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::bot::spawn::bot_from_data;
-    use eq_db_repos::tables::bot_data::BotData;
-
-    /// bot.cpp:6870-6905: a bot's escape clears it from every hate list; its fling goes to its owner's client
-    /// with the speed worked out from the distance.
-    #[tokio::test]
-    async fn a_bot_escapes_and_is_flung_by_its_owners_client() {
-        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
-        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
-        let row = BotData {
-            bot_id: 8,
-            owner_id: 42,
-            name: "Flingbot".into(),
-            class_: 1,
-            race: 1,
-            level: 20,
-            hp: 500,
-            ..Default::default()
-        };
-        let bot = s.bot_spawn(bot_from_data(&row, None), owner).await.unwrap();
-        s.entity
-            .npcs
-            .get_mut(&npc)
-            .unwrap()
-            .combat
-            .hate
-            .add(bot, 1, 1);
-        s.bot_escape(bot);
-        assert!(!s.entity.npcs[&npc].combat.hate.contains(bot));
-        let before = s.entity.clients[&owner].outbox.len();
-        s.bot_fling(bot, 0.0, [100.0, 0.0, 0.0], true, false, true);
-        let c = &s.entity.clients[&owner];
-        assert!(c.outbox.len() > before, "the owner's client got the fling");
-    }
-
-    /// bot.cpp:12972 `IsValidSubType`: the commanded sub types 1..=10 only.
-    #[test]
-    fn only_the_commanded_sub_types_are_valid() {
-        use super::is_valid_sub_type;
-        assert!(!is_valid_sub_type(0));
-        assert!((1..=10).all(is_valid_sub_type));
-        assert!(!is_valid_sub_type(11));
-    }
-
-    /// bot.cpp:8699 `SendSpellAnim`: a spell that exists and a target make an OP_Action of type 231 for the clients
-    /// close by; no target or no spell sends nothing.
-    #[tokio::test]
-    async fn a_bot_sends_a_spell_animation() {
-        let (mut s, bot, npc, owner) = crate::bot::spells::casting::tests::world().await;
-        s.spells
-            .insert_for_test(crate::spell_effects::tests::spell(356, 0, 40, 0, false));
-        s.cl(owner).unwrap().client_state = crate::client::ClientState::Connected;
-        let actions = |s: &mut crate::Server| {
-            let n = s
-                .cl(owner)
-                .unwrap()
-                .outbox
-                .iter()
-                .filter(|(o, _)| *o == eq_rof2::ops::OP_Action)
-                .count();
-            s.cl(owner).unwrap().outbox.clear();
-            n
-        };
-        actions(&mut s);
-        s.bot_send_spell_anim(bot, 0, 356);
-        s.bot_send_spell_anim(bot, npc, 999);
-        assert_eq!(actions(&mut s), 0);
-        s.bot_send_spell_anim(bot, npc, 356);
-        assert_eq!(actions(&mut s), 1);
-    }
-}
-
 /// Which of a bot's three timer lists a Lua call names (`BotTimer::is_spell`, `is_disc`, `is_item`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TimerKind {
@@ -278,5 +204,79 @@ impl Server {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::bot::spawn::bot_from_data;
+    use eq_db_repos::tables::bot_data::BotData;
+
+    /// bot.cpp:6870-6905: a bot's escape clears it from every hate list; its fling goes to its owner's client
+    /// with the speed worked out from the distance.
+    #[tokio::test]
+    async fn a_bot_escapes_and_is_flung_by_its_owners_client() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+        let row = BotData {
+            bot_id: 8,
+            owner_id: 42,
+            name: "Flingbot".into(),
+            class_: 1,
+            race: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.bot_spawn(bot_from_data(&row, None), owner).await.unwrap();
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(bot, 1, 1);
+        s.bot_escape(bot);
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(bot));
+        let before = s.entity.clients[&owner].outbox.len();
+        s.bot_fling(bot, 0.0, [100.0, 0.0, 0.0], true, false, true);
+        let c = &s.entity.clients[&owner];
+        assert!(c.outbox.len() > before, "the owner's client got the fling");
+    }
+
+    /// bot.cpp:12972 `IsValidSubType`: the commanded sub types 1..=10 only.
+    #[test]
+    fn only_the_commanded_sub_types_are_valid() {
+        use super::is_valid_sub_type;
+        assert!(!is_valid_sub_type(0));
+        assert!((1..=10).all(is_valid_sub_type));
+        assert!(!is_valid_sub_type(11));
+    }
+
+    /// bot.cpp:8699 `SendSpellAnim`: a spell that exists and a target make an OP_Action of type 231 for the clients
+    /// close by; no target or no spell sends nothing.
+    #[tokio::test]
+    async fn a_bot_sends_a_spell_animation() {
+        let (mut s, bot, npc, owner) = crate::bot::spells::casting::tests::world().await;
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(356, 0, 40, 0, false));
+        s.cl(owner).unwrap().client_state = crate::client::ClientState::Connected;
+        let actions = |s: &mut crate::Server| {
+            let n = s
+                .cl(owner)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_Action)
+                .count();
+            s.cl(owner).unwrap().outbox.clear();
+            n
+        };
+        actions(&mut s);
+        s.bot_send_spell_anim(bot, 0, 356);
+        s.bot_send_spell_anim(bot, npc, 999);
+        assert_eq!(actions(&mut s), 0);
+        s.bot_send_spell_anim(bot, npc, 356);
+        assert_eq!(actions(&mut s), 1);
     }
 }

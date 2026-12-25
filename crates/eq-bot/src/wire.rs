@@ -690,13 +690,13 @@ pub fn item_refs(d: &[u8]) -> Vec<ItemRef> {
             continue;
         }
         // the two ornament strings, the finish header, the name, the lore and the id file, one byte, the body
-        let Some(p) = cstr_end(i).and_then(&cstr_end) else {
+        let Some(p) = cstr_end(i).and_then(cstr_end) else {
             break;
         };
         let p = p + HEADER_FINISH;
         let Some(p) = cstr_end(p)
-            .and_then(&cstr_end)
-            .and_then(&cstr_end)
+            .and_then(cstr_end)
+            .and_then(cstr_end)
             .map(|x| x + 1)
         else {
             break;

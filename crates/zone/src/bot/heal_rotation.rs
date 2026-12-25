@@ -112,8 +112,8 @@ pub fn list_sort<T: Clone>(items: Vec<T>, comp: &dyn Fn(&T, &T) -> bool) -> Vec<
                 out.push_back(a.pop_front().unwrap());
             }
         }
-        out.extend(a.drain(..));
-        out.extend(b.drain(..));
+        out.append(a);
+        out.append(b);
         *a = out;
     }
     if items.len() < 2 {

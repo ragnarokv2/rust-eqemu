@@ -246,7 +246,7 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let (cid, pp, items) = (c.character_id, c.pp.clone(), c.items.loaded);
+        let (cid, pp, items) = (c.character_id, c.saved_pp(), c.items.loaded);
         if items && self.saves_held(cid) {
             self.hold_coin(id);
         } else {
@@ -293,6 +293,10 @@ impl Server {
         let cid = c.character_id;
         // what the NPC takes and what it pays are one transaction: a lost write keeps both as they were
         self.hold_pay(cid);
+        // the saved cursor counted the window's coin until now
+        if coin != [0; 4] {
+            self.save_coin(id).await;
+        }
         self.npc_hand_in(id, npc, coin).await;
         self.commit_pay(cid).await;
     }
@@ -936,6 +940,24 @@ impl Server {
         self.submit_held_saves(cid, ops).await;
         (self.items.tx_ops, self.items.tx_open, self.items.tx_only) = outer;
     }
+}
+
+impl crate::client::Client {
+    /// The profile as it is saved: coin in a trade window is its owner's until it changes hands, so it is
+    /// written as coin on their cursor (the purse is saved without it, as upstream).
+    pub(crate) fn saved_pp(&self) -> Box<crate::structs::emu::PlayerProfile_Struct> {
+        let mut pp = self.pp.clone();
+        park_coin(&mut pp, self.trade.coin);
+        pp
+    }
+}
+
+/// The window's coin onto the cursor of a profile about to be saved.
+pub(crate) fn park_coin(pp: &mut crate::structs::emu::PlayerProfile_Struct, coin: [u32; 4]) {
+    pp.copper_cursor = pp.copper_cursor.saturating_add_unsigned(coin[0]);
+    pp.silver_cursor = pp.silver_cursor.saturating_add_unsigned(coin[1]);
+    pp.gold_cursor = pp.gold_cursor.saturating_add_unsigned(coin[2]);
+    pp.platinum_cursor = pp.platinum_cursor.saturating_add_unsigned(coin[3]);
 }
 
 /// The window's coin back into the purse, which holds no more than `i32::MAX` of a type.

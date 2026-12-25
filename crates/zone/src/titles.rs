@@ -419,7 +419,7 @@ impl Server {
         }
         // TakeMoneyFromPP's SaveCurrency, before the members are paid
         if let Some(c) = self.entity.clients.get(&id) {
-            let (cid, pp) = (c.character_id, c.pp.clone());
+            let (cid, pp) = (c.character_id, c.saved_pp());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         if raid {

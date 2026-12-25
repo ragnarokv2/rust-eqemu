@@ -1350,7 +1350,7 @@ impl Server {
         if let Some(c) = self.cl(id)
             && c.take_money_from_pp(copper, true)
         {
-            let (cid, pp) = (c.character_id, c.pp.clone());
+            let (cid, pp) = (c.character_id, c.saved_pp());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
     }

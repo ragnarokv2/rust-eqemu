@@ -476,7 +476,7 @@ impl Server {
             c.pp.points = c.pp.points.wrapping_sub(1);
             // TakeMoneyFromPP's SaveCurrency
             if cost > 0 {
-                let (cid, pp) = (c.character_id, c.pp.clone());
+                let (cid, pp) = (c.character_id, c.saved_pp());
                 crate::writer::save_currency(&self.writer, cid, &pp).await;
             }
         }

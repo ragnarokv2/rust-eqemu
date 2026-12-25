@@ -624,6 +624,10 @@ impl Server {
         // shortcut: whatever the receiver queues between that copy and the clear counts too; a mark per
         // job if an unrelated refusal in there ever leaves a slot with the giver
         let mut marks: HashMap<i16, crate::writer::Mark> = HashMap::new();
+        // the coin leaves the window of `with` as it reaches `giver`: `saved_pp` counts it once
+        if let Some(c) = self.cl(with) {
+            c.trade.coin = [0; 4];
+        }
         self.add_money_to_pp(giver, coin_of(coin_in)).await;
         let same = giver == with;
         if !same && coin_in != [0; 4] {

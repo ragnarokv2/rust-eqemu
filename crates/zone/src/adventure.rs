@@ -633,7 +633,7 @@ impl Server {
         ] {
             p.extend(v.to_le_bytes());
         }
-        let (cid, loaded, pp) = (c.character_id, c.currency_loaded, c.pp.clone());
+        let (cid, loaded, pp) = (c.character_id, c.currency_loaded, c.saved_pp());
         c.queue(OP_CrystalCountUpdate, p);
         if loaded {
             crate::writer::save_currency(&self.writer, cid, &pp).await;

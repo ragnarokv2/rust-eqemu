@@ -1360,7 +1360,7 @@ impl Server {
             self.unbuy(id, before, on_cursor).await;
             if let Some(c) = self.cl(id) {
                 c.add_money_to_pp(total, true);
-                let (cid, pp) = (c.character_id, c.pp.clone());
+                let (cid, pp) = (c.character_id, c.saved_pp());
                 crate::writer::save_currency(&self.writer, cid, &pp).await;
             }
             self.trade_request_failed(id, tbs);
@@ -1396,7 +1396,7 @@ impl Server {
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
         for who in [id, trader] {
             if let Some(cl) = self.entity.clients.get(&who) {
-                let (cid, pp) = (cl.character_id, cl.pp.clone());
+                let (cid, pp) = (cl.character_id, cl.saved_pp());
                 crate::writer::save_currency(&self.writer, cid, &pp).await;
             }
         }
@@ -1947,7 +1947,7 @@ impl Server {
             return;
         }
         if let Some(c) = self.entity.clients.get(&id) {
-            let (cid, pp) = (c.character_id, c.pp.clone());
+            let (cid, pp) = (c.character_id, c.saved_pp());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         if let Some(c) = self.cl(id) {
@@ -2276,7 +2276,7 @@ impl Server {
                 c.add_money_to_pp(cp, true);
             }
             if let Some(c) = self.entity.clients.get(&b) {
-                let (cid, pp) = (c.character_id, c.pp.clone());
+                let (cid, pp) = (c.character_id, c.saved_pp());
                 crate::writer::save_currency(&self.writer, cid, &pp).await;
             }
             return;

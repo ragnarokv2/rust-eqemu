@@ -416,7 +416,7 @@ impl Server {
     pub(crate) async fn save_client_currency(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let (cid, loaded, items) = (c.character_id, c.currency_loaded, c.items.loaded);
-        let pp = c.pp.clone();
+        let pp = c.saved_pp();
         // inside `hold_pay` the coin row goes out with the items it pays for
         if items && self.items.holds_for(cid) {
             self.hold_coin(id);

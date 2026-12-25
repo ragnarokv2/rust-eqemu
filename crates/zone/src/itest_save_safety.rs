@@ -502,7 +502,7 @@ type ArmAt = fn(&Faults, &str);
 
 /// A sword handed to an NPC whose script takes it and pays an item and 5 platinum, with the database
 /// cut as `arm` says: (swords saved, rewards saved, platinum saved). None without a database.
-async fn hand_in_cut(arm: ArmAt) -> Option<(i64, i64, i64)> {
+async fn hand_in_cut(cash: &'static str, arm: ArmAt) -> Option<(i64, i64, i64, i64)> {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
     let out = seen.clone();
     let tables = [("inventory", ""), ("character_currency", "")];
@@ -535,9 +535,9 @@ async fn hand_in_cut(arm: ArmAt) -> Option<(i64, i64, i64)> {
             dir.join("guildhall").join("Taker.lua"),
             format!(
                 "function event_trade(e)
-                   e.self:CheckHandin(e.other, {{}}, {{[{SWORD}] = 1}}, {{e.trade.item1}})
+                   e.self:CheckHandin(e.other, {{}}, {{platinum = 3, [{SWORD}] = 1}}, {{e.trade.item1}})
                    e.other:SummonItem({REWARD})
-                   e.other:GiveCash(0, 0, 0, 5)
+                   {cash}
                  end"
             ),
         )
@@ -564,6 +564,12 @@ async fn hand_in_cut(arm: ArmAt) -> Option<(i64, i64, i64)> {
         let sword = crate::item_instance::ItemInstance::create_base(item, 1, &mut s.items.serials);
         s.cl(id).unwrap().items.inv.put_item(3000, sword);
         s.inv_save(id, Save::Slot(3000)).await;
+        // 3 platinum from the purse into the NPC's window
+        let coin: Vec<u8> = [1i32, 3, 3, 3, 3]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_move_coin(id, &coin).await;
 
         let money = db.t("character_currency");
         arm(&faults, &money);
@@ -584,6 +590,10 @@ async fn hand_in_cut(arm: ArmAt) -> Option<(i64, i64, i64)> {
             ))
             .await,
             n(format!("SELECT platinum FROM {money} WHERE id = {CID}")).await,
+            n(format!(
+                "SELECT platinum_cursor FROM {money} WHERE id = {CID}"
+            ))
+            .await,
         ));
     })
     .await;
@@ -592,8 +602,9 @@ async fn hand_in_cut(arm: ArmAt) -> Option<(i64, i64, i64)> {
 
 #[tokio::test]
 async fn a_hand_in_cut_anywhere_keeps_the_item_or_gives_the_reward() {
-    let done = (0, 1, 15);
-    let not_done = (1, 0, 10);
+    let done = (0, 1, 12, 0);
+    // the offered coin stays the player's, saved as coin on their cursor
+    let not_done = (1, 0, 7, 3);
     let cuts: [(&str, ArmAt, _); 4] = [
         ("no cut", |_, _| {}, done),
         (
@@ -614,9 +625,13 @@ async fn a_hand_in_cut_anywhere_keeps_the_item_or_gives_the_reward() {
         ),
     ];
     for (what, arm, want) in cuts {
-        if let Some(got) = hand_in_cut(arm).await {
+        if let Some(got) = hand_in_cut("e.other:GiveCash(0, 0, 0, 5)", arm).await {
             assert_eq!(got, want, "{what}");
         }
+    }
+    // a script that pays no coin: what it took still leaves the saved row
+    if let Some(got) = hand_in_cut("", |_, _| {}).await {
+        assert_eq!(got, (0, 1, 7, 0), "no coin in the reward");
     }
 }
 

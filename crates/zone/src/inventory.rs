@@ -1415,7 +1415,7 @@ impl Server {
         if !c.currency_loaded || !c.items.loaded {
             return;
         }
-        let (cid, mut pp) = (c.character_id, Box::new(c.pp.clone()));
+        let (cid, mut pp) = (c.character_id, c.saved_pp());
         crate::merchant::add_copper(&mut pp, copper);
         let row = crate::db::Db::currency_row(cid, &mut pp);
         self.items.tx_ops.push(InvOp::Coin(Box::new(row)));

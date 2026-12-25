@@ -358,7 +358,7 @@ impl Server {
         c.pp.silver = c.pp.silver.saturating_add(coin[2]);
         c.pp.copper = c.pp.copper.saturating_add(coin[3]);
         c.parcel.coin = [0; 4];
-        let (cid, pp) = (c.character_id, c.pp.clone());
+        let (cid, pp) = (c.character_id, c.saved_pp());
         c.send_money_update();
         crate::writer::save_currency(&self.writer, cid, &pp).await;
     }
@@ -368,7 +368,7 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let (cid, pp) = (c.character_id, std::sync::Arc::new(c.pp.clone()));
+        let (cid, pp) = (c.character_id, std::sync::Arc::new(c.saved_pp()));
         self.writer
             .submit_always(cid, move |db| {
                 let mut pp = (*pp).clone();
@@ -1014,7 +1014,7 @@ impl Server {
                     return;
                 };
                 // the purse without the window's coin
-                let purse = Db::currency_row(c.character_id, &mut c.pp.clone());
+                let purse = Db::currency_row(c.character_id, &mut c.saved_pp());
                 let mut sender = Sender {
                     cid: c.character_id,
                     ops: vec![InvOp::Coin(Box::new(purse))],
@@ -1185,7 +1185,7 @@ impl Server {
                     );
                 }
                 if let Some(c) = self.entity.clients.get(&id) {
-                    let row = Db::currency_row(cid, &mut c.pp.clone());
+                    let row = Db::currency_row(cid, &mut c.saved_pp());
                     ops.push(InvOp::Coin(Box::new(row)));
                 }
             } else {

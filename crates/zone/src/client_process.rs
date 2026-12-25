@@ -162,7 +162,11 @@ impl Server {
                     .map(|s| (s.mark.clone(), u64::from(s.price), s.bought))
                     .collect()
             }));
-        let job_pp = std::sync::Arc::new(*pp);
+        let mut job_pp = *pp;
+        if let Some(c) = self.entity.clients.get(&id) {
+            crate::trade::park_coin(&mut job_pp, c.trade.coin);
+        }
+        let job_pp = std::sync::Arc::new(job_pp);
         let (epp, mail) = (std::sync::Arc::new(epp), std::sync::Arc::new(mail));
         self.writer
             .submit(cid, move |db| {

@@ -361,12 +361,19 @@ async fn a_trade_whose_receiver_is_not_saved_takes_nothing_from_the_giver() {
         let t = db.t("inventory");
         raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.character_id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
         let (mut s, giver, taker) = a_trade(&db).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
+        s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
         s.writer.hold_all().await.unwrap();
         assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 0);
         assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 1, "the giver keeps it");
-        assert!(s.writer.flush(32).await.is_err(), "told once");
-        assert!(s.writer.flush(32).await.is_ok());
+        assert!(s.writer.flush(31).await.is_err(), "told once");
+        assert!(s.writer.flush(31).await.is_ok());
+        // both read what they have anew
+        s.finish_one().await;
+        s.run_deferred().await;
+        for id in [giver, taker] {
+            let c = s.cl(id).unwrap();
+            assert!(!c.items.loaded && !c.currency_loaded);
+        }
     })
     .await;
 }
@@ -390,7 +397,7 @@ async fn a_trade_of_two_part_stacks_whose_receiver_is_not_saved_loses_no_units()
         }
         raw(&db, format!("DELETE FROM {t}")).await;
         raw(&db, format!("INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (31, {first}, 1001, 5, '', 0), (31, {first} + 1, 1001, 5, '', 0)")).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
+        s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
         s.writer.hold_all().await.unwrap();
         let units = format!("SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {t} WHERE character_id = 31");
         assert_eq!(one_u32(&db, units).await, 10);
@@ -418,28 +425,10 @@ async fn a_trade_into_a_part_stack_that_is_not_saved_loses_no_units() {
         raw(&db, format!("DELETE FROM {t}")).await;
         raw(&db, format!("INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (31, {first}, 1001, 5, '', 0), (31, {first} + 1, 1001, 18, '', 0), (32, {held}, 1001, 18, '', 0)")).await;
         raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.character_id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
+        s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
         s.writer.hold_all().await.unwrap();
         let units = format!("SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {t} WHERE character_id = 31");
         assert_eq!(one_u32(&db, units).await, 23);
-    })
-    .await;
-}
-
-/// A refused save of something else of the receiver (the coin) does not leave the given item with
-/// the giver as well.
-#[tokio::test]
-async fn an_unrelated_refused_save_of_the_receiver_does_not_keep_the_giver_the_item() {
-    let tables = [INVENTORY_TABLES, &[("character_currency", "")]].concat();
-    with_scratch(&tables, |db| async move {
-        let t = db.t("character_currency");
-        raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
-        let (mut s, giver, taker) = a_trade(&db).await;
-        s.finish_trade(giver, taker, [1, 0, 0, 0]).await;
-        s.writer.hold_all().await.unwrap();
-        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 1);
-        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 0);
-        assert!(s.writer.flush(32).await.is_err(), "the coin was refused");
     })
     .await;
 }
@@ -468,28 +457,29 @@ async fn a_trade_after_a_dropped_save_is_not_made() {
     .await;
 }
 
-/// The giver's save waited and the character has entered a zone since: the receiver has the item, so
-/// its removal is made all the same.
+/// The trade waited and one of the two has entered a zone since: none of it is made.
 #[tokio::test]
-async fn a_late_removal_of_a_traded_item_is_made() {
-    with_scratch(INVENTORY_TABLES, |db| async move {
-        raw(
-            &db,
-            format!(
-                "INSERT INTO {} (id, account_id, name, last_login) VALUES (31, 1, 'a', {})",
-                db.t("character_data"),
-                eq_db_repos::now() + 600
-            ),
-        )
+async fn a_late_trade_is_not_made_when_either_side_has_entered_a_zone() {
+    for entered in [31, 32] {
+        with_scratch(INVENTORY_TABLES, |db| async move {
+            raw(
+                &db,
+                format!(
+                    "INSERT INTO {} (id, account_id, name, last_login) VALUES ({entered}, 1, 'a', {})",
+                    db.t("character_data"),
+                    eq_db_repos::now() + 600
+                ),
+            )
+            .await;
+            let (mut s, giver, taker) = a_trade(&db).await;
+            holding(&s, 31).await;
+            s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
+            s.writer.hold_all().await.unwrap();
+            assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 0, "{entered}");
+            assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 1, "{entered}");
+        })
         .await;
-        let (mut s, giver, taker) = a_trade(&db).await;
-        holding(&s, 31).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
-        s.writer.hold_all().await.unwrap();
-        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 1);
-        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 0);
-    })
-    .await;
+    }
 }
 
 /// A sale's writes (the coin, the slot cleared) with the database away and the full save queued behind

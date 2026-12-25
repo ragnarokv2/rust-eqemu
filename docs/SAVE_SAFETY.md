@@ -26,6 +26,7 @@ Three limits of the queue:
 
 | Site | Lost reply | Server killed between writes | State |
 |---|---|---|---|
+| Player trade: both sides' items and coin (`trade_pc.rs`, `trade_swap`) | Run twice, same result. | One transaction for both characters. Coin offered in an open window stays saved as its owner's. | fixed |
 | NPC hand-in: the items handed in, and the items and coin the script gives for them (`trade.rs`) | Run twice, same result. | One transaction. | fixed |
 | Sending a parcel: an item or coin (`parcels.rs`, `do_parcel_send`) | The parcel is read back; if that fails, the sender is kicked and what was sent is not saved back to them. | The parcel and what leaves the sender are one transaction, while the sender's save queue keeps up. | fixed |
 | Retrieving a parcel: an item or coin (`parcels.rs`, `do_parcel_retrieve`) | Run twice, same result. | The parcel's delete and the save of what it pays are one transaction. | fixed |

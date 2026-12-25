@@ -66,8 +66,8 @@ pub struct Items {
     /// the saves made now move something to somebody else who has it written: they are not dropped for
     /// being late
     pub(crate) moving: bool,
-    /// as `moving`, and not made when a save of the receiver was lost since the mark
-    pub(crate) behind: Option<crate::writer::Mark>,
+    /// the second character of a trade: their saves are held beside those of `tx_only`, as `InvOp::Of`
+    pub(crate) tx_with: Option<u32>,
     /// only this character's saves are held (`hold_pay`): a script run meanwhile may touch another's
     pub(crate) tx_only: Option<u32>,
 }
@@ -90,6 +90,8 @@ pub(crate) enum InvOp {
     /// The coin and a currency balance that pay for, or are paid for, the items beside them
     Coin(Box<CharacterCurrency>),
     Balance(CharacterAltCurrency),
+    /// An op of another character than the job's
+    Of(u32, Box<InvOp>),
 }
 
 /// The held inventory saves as `inv` has those slots now, for saves made late: what has arrived in
@@ -99,7 +101,7 @@ pub(crate) fn as_it_stands(ops: &mut [InvOp], inv: &InventoryProfile) {
         match op {
             InvOp::Slot(s, inst) => *inst = inv.get(*s).cloned(),
             InvOp::Cursor(cur) => *cur = inv.cursor.clone(),
-            InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) => {}
+            InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) | InvOp::Of(..) => {}
         }
     }
 }
@@ -114,7 +116,7 @@ impl Default for Items {
             #[cfg(test)]
             batches: vec![],
             moving: false,
-            behind: None,
+            tx_with: None,
             tx_only: None,
         }
     }
@@ -439,13 +441,13 @@ impl Server {
             Save::Cursor => InvOp::Cursor(inv.cursor.clone()),
         };
         if self.saves_held(cid) {
-            self.items.tx_ops.push(op);
+            self.hold_op(cid, op);
         } else {
             let ops = std::sync::Arc::new(vec![op]);
             let job = move |db| write_inventory(db, cid, ops.clone(), false);
-            let (moving, behind) = (self.items.moving, self.items.behind.clone());
+            let moving = self.items.moving;
             // boxed: a save deep in a quest or a death adds nothing to the frames above it
-            Box::pin(self.writer.submit_item(cid, job, moving, behind)).await;
+            Box::pin(self.writer.submit_item(cid, job, moving, None)).await;
         }
         true
     }
@@ -1382,10 +1384,21 @@ impl Server {
         self.items.tx_ops.clear();
         self.items.tx_open = true;
         self.items.tx_only = None;
+        self.items.tx_with = None;
     }
 
     pub(crate) fn saves_held(&self, cid: u32) -> bool {
-        self.items.tx_open && self.items.tx_only.is_none_or(|c| c == cid)
+        let with = self.items.tx_with == Some(cid);
+        self.items.tx_open && self.items.tx_only.is_none_or(|c| c == cid || with)
+    }
+
+    fn hold_op(&mut self, cid: u32, op: InvOp) {
+        let other = self.items.tx_with == Some(cid);
+        self.items.tx_ops.push(if other {
+            InvOp::Of(cid, Box::new(op))
+        } else {
+            op
+        });
     }
 
     /// What a player pays and what they get are one job of the save queue and one transaction: the
@@ -1418,13 +1431,13 @@ impl Server {
         let (cid, mut pp) = (c.character_id, c.saved_pp());
         crate::merchant::add_copper(&mut pp, copper);
         let row = crate::db::Db::currency_row(cid, &mut pp);
-        self.items.tx_ops.push(InvOp::Coin(Box::new(row)));
+        self.hold_op(cid, InvOp::Coin(Box::new(row)));
     }
 
     /// A save of `cid` that is no inventory slot: part of the held transaction, else a job of its own
     pub(crate) async fn save_op(&mut self, cid: u32, op: InvOp) {
         if self.saves_held(cid) {
-            self.items.tx_ops.push(op);
+            self.hold_op(cid, op);
         } else {
             let ops = std::sync::Arc::new(vec![op]);
             self.writer
@@ -1438,6 +1451,7 @@ impl Server {
         if release {
             self.items.tx_open = false;
             self.items.tx_only = None;
+            self.items.tx_with = None;
         }
         std::mem::take(&mut self.items.tx_ops)
     }
@@ -1456,20 +1470,23 @@ impl Server {
                     InvOp::Sql(sql) => sql.clone(),
                     InvOp::Coin(_) => "coin".to_string(),
                     InvOp::Balance(_) => "balance".to_string(),
+                    InvOp::Of(c, _) => format!("of {c}"),
                 })
                 .collect(),
         );
-        let (moving, behind) = (self.items.moving, self.items.behind.clone());
         let ops = std::sync::Arc::new(ops);
         let job = move |db| write_inventory(db, cid, ops.clone(), true);
-        self.writer.submit_item(cid, job, moving, behind).await;
+        let moving = self.items.moving;
+        self.writer.submit_item(cid, job, moving, None).await;
     }
 
     /// `ops` of character `cid` join the held saves if a transaction is open, else they are one of
     /// their own.
     pub(crate) async fn save_in_transaction(&mut self, cid: u32, ops: Vec<InvOp>) {
         if self.items.tx_open {
-            self.items.tx_ops.extend(ops);
+            for op in ops {
+                self.hold_op(cid, op);
+            }
         } else {
             self.submit_held_saves(cid, ops).await;
         }
@@ -2317,12 +2334,27 @@ pub(crate) async fn write_inventory(
     };
     let slots = ops.iter().filter_map(|op| match op {
         InvOp::Slot(s, _) => Some(*s),
-        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) => None,
+        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) | InvOp::Of(..) => {
+            None
+        }
     });
     match db.shared_bank_moved_on(&mut c, cid, slots).await {
         Ok(false) => {}
         Ok(true) => return,
         Err(e) => return crate::db::ok::<()>(Err(e), "a late save's last login"),
+    }
+    // late, the writer has asked about `cid` alone: not over what the other of a trade has read since
+    let other = ops.iter().find_map(|op| match op {
+        InvOp::Of(c, _) => Some(*c),
+        _ => None,
+    });
+    if let (Some(other), Ok(since)) = (other, crate::db::LATE_SINCE.try_with(|s| *s)) {
+        match db.entered_a_zone_since(&mut c, other, since, false).await {
+            Ok(false) => {}
+            Ok(true) => return crate::db::note_dropped(),
+            Err(e) if crate::db::is_missing_table(&e) => {}
+            Err(e) => return crate::db::ok::<()>(Err(e), "a late save's last login"),
+        }
     }
     let tx = tx || ops.iter().any(op_is_several_statements);
     if tx {
@@ -2363,6 +2395,10 @@ pub(crate) async fn write_op(
     cid: u32,
     op: &InvOp,
 ) -> eq_db_repos::repo::R<()> {
+    let (cid, op) = match op {
+        InvOp::Of(other, op) => (*other, &**op),
+        op => (cid, op),
+    };
     match op {
         InvOp::Slot(s, inst) => db
             .save_inventory(c, cid, inst.as_ref(), *s)
@@ -2381,13 +2417,15 @@ pub(crate) async fn write_op(
             .replace_many(c, std::slice::from_ref(row))
             .await
             .map(|_| ()),
+        // `hold_op` wraps once
+        InvOp::Of(..) => Ok(()),
     }
 }
 
 /// Whether saving the op is more than one statement (see `write_inventory`).
 fn op_is_several_statements(op: &InvOp) -> bool {
     match op {
-        InvOp::Cursor(_) | InvOp::Sql(_) => true,
+        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::Of(..) => true,
         InvOp::Coin(_) | InvOp::Balance(_) => false,
         InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }

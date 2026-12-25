@@ -939,3 +939,139 @@ async fn a_refused_purchase_costs_nothing() {
         .await;
     }
 }
+
+/// Two players swap a sword for a reward, and 3 platinum (of 10) for 5 (of 20), with the database cut
+/// as `arm` says once the trade window is filled: what is saved then, and after both accepted. Each is
+/// [platinum, swords, rewards] of the one player, then of the other. None without a database.
+async fn player_trade_cut(arm: Arm) -> Option<([[i64; 3]; 2], [[i64; 3]; 2])> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [("inventory", ""), ("character_currency", "")];
+    with_scratch(&tables, move |db| async move {
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, a) = zone_on(&db);
+        let mut items = DbItems::default();
+        for item_id in [SWORD, REWARD] {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.NoDrop, d.NoRent, d.Size) = (item_id, 1, 1, 1);
+            items.insert(d);
+        }
+        s.items.source = Box::new(items);
+        let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.client_state = ClientState::Connected;
+        other.conn_state = ConnState::ClientConnectFinished;
+        (other.character_id, other.items.loaded) = (CID + 1, true);
+        other.name = b"Friend".to_vec();
+        let b = s.entity.add_client(other);
+        for (id, plat, item_id) in [(a, 10, SWORD), (b, 20, REWARD)] {
+            let c = s.cl(id).unwrap();
+            (c.currency_loaded, c.level, c.pp.platinum) = (true, 5, plat);
+            let (cid, mut pp) = (c.character_id, c.pp.clone());
+            db.save_character_currency(cid, &mut pp).await;
+            let item = s.get_item(item_id).unwrap();
+            let inst =
+                crate::item_instance::ItemInstance::create_base(item, 1, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.put_item(23, inst);
+            s.inv_save(id, Save::Slot(23)).await;
+        }
+        let pair = |x: u16, y: u16| [u32::from(x).to_le_bytes(), u32::from(y).to_le_bytes()].concat();
+        s.handle_trade_request(a, &pair(b, a)).await;
+        s.handle_trade_request_ack(b, &pair(a, b));
+        for (id, plat) in [(a, 3), (b, 5)] {
+            let cursor = u32::from(invslot::slotCursor as u16);
+            for (from_slot, to_slot) in [(23, cursor), (cursor, 3000)] {
+                let mut m = crate::inventory::MoveItem {
+                    from_slot,
+                    to_slot,
+                    number_in_stack: 0,
+                };
+                assert!(s.swap_item(id, &mut m).await);
+            }
+            // from the purse to the trade window, platinum
+            let coin: Vec<u8> = [1i32, 3, 3, 3, plat]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            s.handle_move_coin(id, &coin).await;
+        }
+        let saved = async || {
+            let mut r = [[0; 3]; 2];
+            for (i, cid) in [CID, CID + 1].into_iter().enumerate() {
+                let (money, inv) = (db.t("character_currency"), db.t("inventory"));
+                for (k, q) in [
+                    format!("SELECT platinum + platinum_cursor FROM {money} WHERE id = {cid}"),
+                    format!("SELECT COUNT(*) FROM {inv} WHERE character_id = {cid} AND item_id = {SWORD}"),
+                    format!("SELECT COUNT(*) FROM {inv} WHERE character_id = {cid} AND item_id = {REWARD}"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let row = db.raw(&q).await;
+                    r[i][k] = String::from_utf8_lossy(row[0][0].as_ref().unwrap())
+                        .parse()
+                        .unwrap();
+                }
+            }
+            r
+        };
+        let open = saved().await;
+        // from here the zone's connections are new ones: every statement is sent with its text
+        s.db = through.clone();
+        s.writer = crate::writer::DbWriter::new(through);
+        s.writer.set_sync(true);
+        arm(&faults);
+        s.handle_trade_accept_click(a, &[]).await;
+        s.handle_trade_accept_click(b, &[]).await;
+        faults.down.store(false, Ordering::SeqCst);
+        *out.lock().unwrap() = Some((open, saved().await));
+    })
+    .await;
+    *seen.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_player_trade_cut_anywhere_is_made_whole_or_not_at_all() {
+    let not_done = [[10, 1, 0], [20, 0, 1]];
+    let done = [[12, 0, 1], [18, 1, 0]];
+    let cuts: [(&str, Arm, _); 5] = [
+        ("no cut", |_| {}, done),
+        (
+            "gone at the first coin write",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                *f.cut_before.lock().unwrap() = Some("_currency");
+            },
+            not_done,
+        ),
+        (
+            "gone at the first item write",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                *f.cut_before.lock().unwrap() = Some("_inventory");
+            },
+            not_done,
+        ),
+        (
+            "gone before the commit",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                *f.cut_before.lock().unwrap() = Some("COMMIT");
+            },
+            not_done,
+        ),
+        (
+            "gone after the commit, its reply lost",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                f.lose_commit_reply.store(true, Ordering::SeqCst);
+            },
+            done,
+        ),
+    ];
+    for (what, arm, want) in cuts {
+        if let Some((open, after)) = player_trade_cut(arm).await {
+            assert_eq!(open, not_done, "{what}: with the window open");
+            assert_eq!(after, want, "{what}");
+        }
+    }
+}

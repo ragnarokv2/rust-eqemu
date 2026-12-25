@@ -52,3 +52,4 @@ Three limits of the queue:
 - A new corpse at death: one guarded transaction.
 - AA refund and reset, task state, buffs, pet info, persistent timers, merc buffs, raids, zone state.
 - The character save's currency, bind points and character data: absolute writes.
+- Zone change: a zone-in that cannot read the character, inventory, tasks or disciplines is refused.

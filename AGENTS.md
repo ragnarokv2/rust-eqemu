@@ -13,7 +13,7 @@ cargo run -p eq-ledger -- check
 .github/check-doc-links.py
 ```
 
-The fifth counts, per crate, `allow` attributes, undocumented unsafe blocks and `let _` on a `#[must_use]` value:
+The third counts, per crate, `allow` attributes, undocumented unsafe blocks and `let _` on a `#[must_use]` value:
 fix the new code. When a count fell, run it with `write` and commit `.github/lint-ratchet.tsv`.
 
 ## Hook traits (`ZoneHooks`, `NpcHooks`, `WorldHooks`, `ItemHooks`)

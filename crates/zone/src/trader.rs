@@ -3082,6 +3082,12 @@ mod tests {
             ] {
                 db.raw(&q).await;
             }
+            // every purse row that was committed: one of a transaction that is rolled back leaves no trace
+            let (money, seen) = (db.t("character_currency"), db.t("data_buckets"));
+            db.raw(&format!(
+                "CREATE TRIGGER {money}_seen AFTER INSERT ON {money} FOR EACH ROW INSERT INTO {seen} (`key`, value, expires) VALUES (UUID(), CONCAT(NEW.id, ' ', NEW.platinum * 1000 + NEW.gold * 100 + NEW.silver * 10 + NEW.copper), 0)"
+            ))
+            .await;
             s.writer = crate::writer::DbWriter::new(db.clone());
             let coin = |s: &mut crate::Server, id: u16| s.cl(id).unwrap().get_carried_money();
             let before = (coin(&mut s, trader), coin(&mut s, buyer));
@@ -3127,6 +3133,17 @@ mod tests {
                     .is_none()
             );
             assert_eq!(rows, [991001]);
+            // the coin is one transaction with the item: a purse short of it was never committed
+            if table == "inventory" && fault.starts_with("SIGNAL") {
+                let purses: Vec<String> = c
+                    .query(format!(
+                        "SELECT value FROM {seen} WHERE value LIKE '991002 %'"
+                    ))
+                    .await
+                    .unwrap();
+                assert!(purses.iter().all(|p| p == "991002 10000"), "{purses:?}");
+                assert!(!purses.is_empty(), "the refund is written");
+            }
         })
         .await;
     }

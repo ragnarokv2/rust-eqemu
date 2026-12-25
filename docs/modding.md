@@ -11,7 +11,7 @@ The commands below are typed in the game chat by a game master. As shipped, `#re
 | What | Where it lives | Good for |
 |---|---|---|
 | Quest scripts | Lua files in the `quests` folder | What NPCs, players, items, spells and zones do |
-| Lua mods | Lua files in the `mods` folder | A few server-wide formulas (damage, experience, and so on) |
+| Lua mods | Lua files in the `mods` folder | Server-wide formulas (damage, experience, and so on), new `#commands`, settings of their own |
 | Rules | the `rule_values` table | Settings and rates |
 | Content | the other database tables | Items, NPCs, spawns, loot, merchants, spells, tasks |
 
@@ -139,6 +139,48 @@ its hit points, maximum hit points, level, race, class and gender. While a quest
 uses its own number for these five. The character window and the quest functions that report regeneration or a
 price factor also show the server's own number.
 
+### Commands of your own
+
+A mod, `global_npc`, `global_player` or `script_init` can add a `#command`:
+
+```lua
+-- #heal: a GM with status 100 or more is healed to full.
+eq.register_command("heal", "Heals you", 100, function(e)
+    e.self:SetHP(e.self:GetMaxHP())
+    e.self:Message(15, "Healed.")
+end)
+```
+
+It is `eq.register_command(name, help, status, handler)`. The name is small letters, digits and `_`. The
+handler gets what `event_command` gets: `e.self` is the player, `e.args` the words after the command. The
+status is the lowest account status that may use it: 0 lets every player, and if you leave it out it is 80, so a
+forgotten status keeps players out. The command is listed by `#help` and logged like the server's own.
+
+A row in `command_settings` with the command's name replaces the status and can give it aliases
+(`#reload commands` reads it). You cannot take the name of a command the server has, or one that another script
+has; that is an error in `#questerrors`. Taking the script out and reloading removes the command.
+
+A global script that registers is loaded at once instead of at its first event; the server finds it by the text
+`register_command` or `register_setting` in the file, so do not build those names.
+
+### Settings of your own
+
+A number a mod uses can be a setting, so that it changes without editing Lua:
+
+```lua
+eq.register_setting("Mod:falls:scale", "real", 0.25, "Part of the fall damage that is taken")
+
+function GetFallDamage(e)
+    return { ignore_default = true, return_value = e.damage * eq.get_setting("Mod:falls:scale") }
+end
+```
+
+The name is `Mod:<your mod>:<setting>` (letters, digits and `_`, at most 64 characters in all). The types are
+`int`, `real`, `bool` and `string`. The value is the `rule_values` row of that name, or the default when there
+is none. `#rules get`, `set`, `setdb` and `values Mod` work on it as on any rule. A row that is not of the
+setting's type (a `bool` reads `true`/`false`, `yes`/`no`, `on`/`off`, `enabled`/`disabled`, `1`/`0`) gives the
+default and a note in `#questerrors`.
+
 ### Example: double experience
 
 This is [`crates/eq-quest-lua/mod-examples`](https://github.com/ragnarokv2/rust-eqemu/tree/main/crates/eq-quest-lua/mod-examples),
@@ -239,5 +281,6 @@ connection. Other tables may be left empty in that zone: reload them again once 
 
 - Changing how the server itself works: a Rust [plugin](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/plugins.md)
   or a [fork](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/forking.md).
-- New quest functions, new mod hooks, new GM commands, new rule names, new game packets.
+- New quest functions, new mod hooks, new rules of the server's own, new game packets. (New `#commands` and
+  settings for your scripts need no build.)
 - A new version of the server.

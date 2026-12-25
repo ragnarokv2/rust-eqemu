@@ -469,6 +469,7 @@ impl Server {
             }
         }
         let player_corpse = cp.player.is_some();
+        let owner = cp.player.as_ref().map(|p| p.character_id);
         // the items get corpse slots in list order
         let mask = corpse_bitmask(possessions);
         let mut loot_slot = CORPSE_BEGIN;
@@ -530,6 +531,10 @@ impl Server {
             // corpse.cpp:1298 `c->AddMoneyToPP(c, s, g, p)`: update_client defaults to false, the client has the coin
             // from the OP_MoneyOnCorpse above
             self.add_money_to_pp_update(id, coin, false).await;
+            // another's corpse row loses the coin only after the looter's save holds it
+            if let Some(owner) = owner {
+                self.writer.order(cid, owner).await;
+            }
         }
         if kind == LootRequestType::AllowedPvpDefined {
             // the reward item, made fresh, in the first corpse slot

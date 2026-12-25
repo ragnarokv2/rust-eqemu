@@ -283,3 +283,72 @@ async fn a_bought_rank_is_stored_with_the_points_it_cost() {
     })
     .await;
 }
+
+/// Coin looted from another's corpse leaves its row only once the looter's save holds it: a server killed
+/// in between has it on one of them.
+#[tokio::test]
+async fn coin_looted_from_anothers_corpse_stays_in_its_row_until_the_looter_is_saved() {
+    let tables = [
+        ("character_currency", ""),
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+    ];
+    with_scratch(&tables, |db| async move {
+        const OWNER: u32 = 8;
+        let (corpses, currency) = (db.t("character_corpses"), db.t("character_currency"));
+        db.raw_ok(&format!(
+            "INSERT INTO {corpses} (id, charid, charname, platinum, time_of_death) VALUES (1, {OWNER}, 'Dead', 5, NOW())"
+        ))
+        .await
+        .unwrap();
+        let (mut s, id) = zone_on(&db);
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        s.cl(id).unwrap().currency_loaded = true;
+        let row = {
+            let mut conn = db.conn().await.unwrap();
+            db.repo::<eq_db_repos::tables::character_corpses::CharacterCorpses>()
+                .find_one(&mut conn, 1)
+                .await
+                .unwrap()
+        };
+        let mut corpse = s.corpse_from_row(&row).await.expect("the corpse");
+        // a PVP kill: all of it may be looted
+        corpse.loot.player_kill_item = -1;
+        let corpse = s.add_player_corpse(corpse, None);
+        // the looter's queue is held: the server could be killed now
+        let open = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let gate = open.clone();
+        s.writer
+            .submit_always(CID, move |_| {
+                let gate = gate.clone();
+                async move {
+                    while !gate.load(Ordering::SeqCst) {
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    }
+                }
+            })
+            .await;
+        let platinum = async |sql: String| {
+            let r = db.raw(&sql).await;
+            r.first()
+                .map_or(0, |r| String::from_utf8_lossy(r[0].as_ref().unwrap()).parse().unwrap())
+        };
+        let both = async || {
+            (
+                platinum(format!("SELECT platinum FROM {corpses} WHERE id = 1")).await,
+                platinum(format!("SELECT platinum FROM {currency} WHERE id = {CID}")).await,
+            )
+        };
+        let app = [corpse as u8, (corpse >> 8) as u8, 0, 0];
+        let (_, held) = tokio::join!(s.make_loot_request_packets(id, corpse, &app), async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let held: (i64, i64) = both().await;
+            open.store(true, Ordering::SeqCst);
+            held
+        });
+        assert_eq!(held, (5, 0));
+        s.writer.flush(CID).await.unwrap();
+        assert_eq!(both().await, (0, 5));
+    })
+    .await;
+}

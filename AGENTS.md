@@ -2,13 +2,14 @@
 
 ## Before every push
 
-CI (`.github/workflows/ci.yml`) runs these four commands and fails on any of them:
+CI (`.github/workflows/ci.yml`) runs these five commands and fails on any of them:
 
 ```
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p eq-ledger -- check
+.github/check-doc-links.py
 ```
 
 ## Hook traits (`ZoneHooks`, `NpcHooks`, `WorldHooks`, `ItemHooks`)

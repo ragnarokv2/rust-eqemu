@@ -119,7 +119,7 @@ Run by hand against a MariaDB with a generated, empty schema: world, three zones
 chat server and QueryServ came up in one process, world registered with the loginserver, the chat server
 and QueryServ connected to world, and SIGTERM shut everything down in order.
 
-Not tested with a real client or a real PEQ database yet.
+A server on Linux arm64 runs with real players.
 
 ## Server forks
 

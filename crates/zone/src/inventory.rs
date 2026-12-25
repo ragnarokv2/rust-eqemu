@@ -2544,7 +2544,7 @@ mod tests {
     async fn a_summoned_augment_needs_a_socket_of_its_type() {
         let (mut s, id) = server_with_client();
         let mut src = DbItems::default();
-        for (item_id, socket, aug_type) in [(1, 7, 0), (2, 0, 1 << 6), (3, 7, 1)] {
+        for (item_id, socket, aug_type) in [(1, 7, 0), (2, 0, 1 << 6), (3, 7, 1), (4, 0, 1 << 5)] {
             let mut d: ItemData = eq_rof2::pod::zeroed();
             d.ID = item_id;
             d.AugSlotType[0] = socket;
@@ -2557,6 +2557,11 @@ mod tests {
         let aug = [2, 0, 0, 0, 0, 0];
         assert!(s.summon_item(id, 1, 1, aug, false, 33, (0, 0, 0)).await);
         assert!(!s.summon_item(id, 3, 1, aug, false, 33, (0, 0, 0)).await);
+        let wrong_type = [4, 0, 0, 0, 0, 0];
+        assert!(
+            !s.summon_item(id, 1, 1, wrong_type, false, 33, (0, 0, 0))
+                .await
+        );
     }
 
     /// Every serialized item gets a reference of its own, so the encoder finds each one

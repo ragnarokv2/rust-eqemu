@@ -160,6 +160,10 @@ pub enum Action {
     Loot,
     /// die of a fall, follow to the bind point, walk back to the NPC
     Die,
+    /// a death, a helper cleric's Resurrection, the offer accepted and the corpse looted
+    Rez,
+    /// speak with a stock quest NPC (`TALK`), and throw away what it summons
+    Talk(u32),
     /// OP_Forage
     Forage,
     /// the carried fishing pole into the primary slot, OP_Fishing, the two swapped back
@@ -170,7 +174,23 @@ pub enum Action {
     Craft,
     /// through a zone line into the second zone and back through another
     Cross,
+    /// camp, the character's rows seeded again, enter: both stacks are alike again (a session's, `session`)
+    Reset,
 }
+
+/// (the stock quest NPC, what is said to it): `diff_death/quests/<name>.lua`
+pub const TALK: [(&str, &[&str]); 2] = [
+    (
+        "Baxok_Curhunter",
+        &[
+            "Hail, Baxok_Curhunter",
+            "new recruit",
+            "serve the crown",
+            "trades",
+        ],
+    ),
+    ("Kimble_Nogflop", &["Hail, Kimble_Nogflop", "regurgitonic"]),
+];
 
 pub const CUT_CAST: u32 = 1;
 pub const CUT_TRADE: u32 = 2;
@@ -226,11 +246,14 @@ impl Action {
             Action::Consider => "consider",
             Action::Loot => "loot",
             Action::Die => "die",
+            Action::Rez => "rez",
+            Action::Talk(_) => "talk",
             Action::Forage => "forage",
             Action::Fish => "fish",
             Action::Door(_) => "door",
             Action::Craft => "craft",
             Action::Cross => "cross",
+            Action::Reset => "reset",
         }
     }
     /// the spell, skill or command it is about
@@ -245,6 +268,7 @@ impl Action {
             | Action::Disc(n)
             | Action::Walk(n)
             | Action::Door(n)
+            | Action::Talk(n)
             | Action::Cut(n) => Some(*n),
             Action::Click(s) => Some(u32::from(*s)),
             Action::Cast(n)
@@ -276,6 +300,7 @@ impl Action {
             | Action::Disc(a)
             | Action::Walk(a)
             | Action::Door(a)
+            | Action::Talk(a)
             | Action::Cut(a) => {
                 format!("{}:{a}", self.kind())
             }
@@ -463,11 +488,14 @@ impl Episode {
                         "consider" => Action::Consider,
                         "loot" => Action::Loot,
                         "die" => Action::Die,
+                        "rez" => Action::Rez,
+                        "talk" => Action::Talk(n()?),
                         "forage" => Action::Forage,
                         "fish" => Action::Fish,
                         "door" => Action::Door(n()?),
                         "craft" => Action::Craft,
                         "cross" => Action::Cross,
+                        "reset" => Action::Reset,
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -508,6 +536,7 @@ impl Episode {
                     | Action::Consider
                     | Action::Loot
                     | Action::Die
+                    | Action::Rez
                     | Action::Forage
                     | Action::Fish
                     | Action::Door(_)
@@ -900,6 +929,9 @@ pub const KIT: (u8, u32) = (30, 17128);
 pub const KIT_PARTS: [u32; 2] = [1726, 5598];
 pub const KIT_RESULT: u32 = 9124;
 
+/// The most actions of a session between two `Reset`s: what a death that only one stack had can cost the compare.
+pub const RESET_EVERY: usize = 10;
+
 /// A play session of `seed`: one character does `len` or more things. Its setup is the episode of `seed`. It begins with
 /// what every session does (walk, consider, fight, loot, hand something in, camp), so even a short one has all of it; then
 /// the acts of that episode and of further ones of its class and level, with movement, consider, loot, death and return,
@@ -917,6 +949,16 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
     }
     let mut distinct = s.spells();
     let mut r = Rng(seed ^ 0x5E55_1011);
+    // an NPC well under the character (an episode's is within 3 levels): a death that only one stack had stops the compare
+    // until the next reset, and an even fight killed the character about once in 14 windows
+    let under: Vec<&(u32, u32)> = cat
+        .npcs
+        .iter()
+        .filter(|n| n.1 <= s.level.saturating_sub(5).max(1) && n.1 + 8 >= s.level)
+        .collect();
+    if let Some(n) = r.pick(&under) {
+        s.npc = n.0;
+    }
     let carried = (23..30u8).find(|slot| {
         s.gear.iter().any(|g| g.0 == *slot) && tradeable(*slot, &s.gear, &s.store, &cat.nodrop)
     });
@@ -971,7 +1013,7 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
             s.actions.push(a);
         }
         for _ in 0..=r.below(4) {
-            let a = match r.below(18) {
+            let a = match r.below(20) {
                 0..=2 => Action::Walk(r.below(8) as u32),
                 3 | 4 => Action::Consider,
                 5 | 6 => Action::Loot,
@@ -981,6 +1023,8 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
                 10 => Action::Door(r.below(4) as u32),
                 11 => Action::Craft,
                 12 => Action::Cross,
+                13 => Action::Rez,
+                14 => Action::Talk(r.below(TALK.len()) as u32),
                 _ => {
                     // a fight is followed by its loot
                     s.actions.push(Action::Melee(*r.pick(MELEE_SECONDS)?));
@@ -989,6 +1033,11 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
             };
             s.actions.push(a);
         }
+    }
+    let mut at = RESET_EVERY;
+    while at < s.actions.len() {
+        s.actions.insert(at, Action::Reset);
+        at += RESET_EVERY + 1;
     }
     Some(s)
 }
@@ -1080,9 +1129,14 @@ mod tests {
         assert_eq!(session(3, &cat, 60).unwrap(), s);
         assert_eq!(Episode::parse(&s.to_text()).unwrap(), s);
         let base = generate(3, &cat).unwrap();
-        assert_eq!(
-            (s.class, s.level, s.npc),
-            (base.class, base.level, base.npc)
+        assert_eq!((s.class, s.level), (base.class, base.level));
+        // a weaker NPC than an episode's, and never long without a reset
+        let npc = cat.npcs.iter().find(|n| n.0 == s.npc).unwrap();
+        assert!(npc.1 + 5 <= s.level);
+        assert!(
+            s.actions
+                .split(|a| *a == Action::Reset)
+                .all(|c| c.len() <= RESET_EVERY)
         );
         assert!(!s.actions.iter().any(|a| matches!(a, Action::Cut(_))));
         // however short, a session walks, considers, fights, loots, hands in and camps

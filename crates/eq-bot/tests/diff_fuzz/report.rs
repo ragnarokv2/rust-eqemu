@@ -88,6 +88,7 @@ pub fn write(
         .iter()
         .map(|p| analyze::compare_pair(p, masks, unordered).1)
         .sum();
+    let share = (windows - other_life) * 100 / windows.max(1);
     let mut errors: BTreeMap<String, usize> = BTreeMap::new();
     for p in pairs {
         for (side, r) in [("C++", &p.cpp), ("Rust", &p.rust)] {
@@ -108,8 +109,9 @@ pub fn write(
     let _ = writeln!(md, "# Differential fuzz report\n");
     let _ = writeln!(
         md,
-        "base seed {}{}, {} batches ({} did not run), {} episodes, {} finished on both stacks, {} windows compared (those before a \
-         failed action too), {other_life} of them not: one stack's character had a new life and the other's had not.\n",
+        "base seed {}{}, {} batches ({} did not run), {} episodes, {} finished on both stacks, {} windows (those before a \
+         failed action too), {} compared ({share}%) and {other_life} not: one stack's character had a new life and the other's \
+         had not.\n",
         run.base_seed,
         if run.live {
             ", live (EQBOT_FUZZ_LIVE=1: the NPCs aggro, move and cast, on the zone's map; a replay needs EQBOT_FUZZ_MAPS too)"
@@ -120,7 +122,8 @@ pub fn write(
         run.harness_errors,
         pairs.len(),
         ok,
-        windows
+        windows,
+        windows - other_life
     );
     let _ = writeln!(
         md,

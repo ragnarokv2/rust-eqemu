@@ -339,7 +339,7 @@ pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
 
 /// A `cut` whose end is the character's own death (`Action::Cut`: the last digit is how).
 fn asked_to_die(w: &WinRec) -> bool {
-    w.kind == "die" || (w.kind == "cut" && w.cell.ends_with('1'))
+    w.kind == "die" || w.kind == "rez" || (w.kind == "cut" && w.cell.ends_with('1'))
 }
 
 /// The dice of one window (see `dice`).
@@ -1031,6 +1031,12 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
     // what follows is another life, the rates of `died` judge the death
     let mut other_life = false;
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
+        // a reset seeds both characters alike: what follows compares again (the reset itself, only if nothing had parted them)
+        if other_life && a.kind == "reset" {
+            other_life = false;
+            skipped += 1;
+            continue;
+        }
         let dead = |w: &WinRec| w.tokens.contains("respawn");
         if !other_life && asked_to_die(a) && !(dead(a) && dead(b)) {
             let show = |w: &WinRec| (if dead(w) { "died" } else { "alive" }).to_string();
@@ -1049,7 +1055,12 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
             other_life = false;
             continue;
         }
-        other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
+        // (a resurrection both got: the same, and its window compares, the offer and the corpse looted)
+        if a.kind == "rez" && dead(a) && dead(b) {
+            other_life = false;
+        } else {
+            other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
+        }
         if other_life {
             skipped += 1;
             continue;
@@ -2372,6 +2383,43 @@ mod tests {
         };
         assert!(!p.ok() && compared_windows(&p) == 1);
         assert_eq!(det_diffs(&p, &[], &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_reset_compares_again_after_one_stack_died() {
+        let a = Action::Cast(1);
+        let side = |toks: &[&str], reset: &Action| EpRes {
+            wins: vec![
+                win(&a, toks, &[]),
+                win(&a, &[], &[]),
+                win(reset, &[], &[]),
+                win(&a, &[], &[]),
+            ],
+            ..EpRes::default()
+        };
+        let pair = |reset: Action| Pair {
+            ep: ep(1, vec![a.clone(), a.clone(), reset.clone(), a.clone()]),
+            cpp: side(&["respawn"], &reset),
+            rust: side(&[], &reset),
+        };
+        assert_eq!(share(&[pair(Action::Reset)]), (4, 1));
+        assert_eq!(share(&[pair(a.clone())]), (4, 0));
+    }
+
+    #[test]
+    fn a_resurrection_both_got_is_compared() {
+        let a = Action::Rez;
+        let side = |toks: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            ..EpRes::default()
+        };
+        let pair = |rust: &[&str]| Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(&["respawn"]),
+            rust: side(rust),
+        };
+        assert_eq!(share(&[pair(&["respawn"])]), (1, 1));
+        assert_eq!(share(&[pair(&[])]), (1, 0));
     }
 
     #[test]

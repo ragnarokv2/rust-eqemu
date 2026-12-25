@@ -18,7 +18,7 @@ use mysql_async::prelude::Queryable;
 mod corpse;
 mod death;
 mod faction;
-mod handin;
+pub(crate) mod handin;
 mod xp;
 
 /// The scenarios (`diff_cpp.rs` has one test each).

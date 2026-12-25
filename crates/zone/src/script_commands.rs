@@ -185,6 +185,22 @@ assert(not ok and tostring(err):find("the server has"), tostring(err))"#;
         );
     }
 
+    /// command_used is what logs a command: a script's goes through it with what was typed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_script_command_is_recorded_with_its_arguments() {
+        let (mut s, id, dir) = setup(200);
+        std::fs::create_dir_all(dir.0.join("quests/global")).unwrap();
+        std::fs::write(
+            dir.0.join("quests/global/global_player.lua"),
+            "function event_gm_command(e) e.self:Message(15, 'used ' .. e.message) end",
+        )
+        .unwrap();
+        s.quests_load(false);
+        s.command_dispatch(id, b"#frob a b", false).await;
+        let text = got(&mut s, id);
+        assert!(text.contains("used #frob a b"), "{text}");
+    }
+
     const SETTING: &str = r#"eq.register_setting("Mod:test:Rate", "int", 5, "a rate")
 eq.register_command("rate", "shows the rate", 0, function(e)
   e.self:Message(15, "rate is " .. eq.get_setting("Mod:test:Rate"))

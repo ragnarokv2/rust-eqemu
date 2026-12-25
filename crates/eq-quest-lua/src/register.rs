@@ -516,11 +516,12 @@ eq.register_command("wave", "waves", 0, function(e) return #e.args end)"##,
         d.put("mods/load_order.txt", "a.lua\nb.lua\n");
         d.put(
             "mods/a.lua",
-            r##"eq.register_command("twice", "", function() end)"##,
+            r##"eq.register_command("twice", "", function() end)
+assert(not pcall(eq.register_command, "twice", "", 0, function() end), "same file")"##,
         );
         d.put(
             "mods/b.lua",
-            r##"for _, bad in ipairs({ { "zone" }, { "twice" }, { "Upper" }, { "" }, { "x", "y" }, { "x", 300 }, { "x", 1.5 } }) do
+            r##"for _, bad in ipairs({ { "zone" }, { "twice" }, { "twice", 0 },{ "Upper" }, { "" }, { "x", "y" }, { "x", 300 }, { "x", 1.5 } }) do
   local ok = pcall(eq.register_command, bad[1], "", bad[2], function() end)
   assert(not ok, bad[1])
 end"##,

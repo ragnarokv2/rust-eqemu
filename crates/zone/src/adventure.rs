@@ -1074,7 +1074,7 @@ impl Server {
         if let Some(old) = self.pet_of(id)
             && let Some(p) = self.entity.npcs.get_mut(&old)
         {
-            // Mob::SetPet -> SetOwnerID(0): a charm fades, any other kind of pet despawns
+            // as the C++ does for a replaced pet: a charm fades, any other kind of pet despawns
             if p.pet.as_ref().map(|s| s.pet_type) == Some(crate::pets::pet_type::CHARMED) {
                 // the fade itself lets the NPC go (`charm_faded`)
                 self.buff_fade_by_effect(old, crate::pet_kinds::SE_CHARM, None);
@@ -1751,7 +1751,7 @@ mod tests {
         assert!(n.pet.is_none() && !n.p_depop);
         assert!(n.mob.buffs.slots.iter().all(Option::is_none), "charm faded");
 
-        // Mob::SetOwnerID(0): any other kind of pet despawns, a follower too
+        // any other kind of replaced pet despawns, a follower too
         s.entity.npcs.get_mut(&captive).unwrap().pet = None;
         let follower = spawn(&mut s, 6, [900.0, 0.0, 0.0, 0.0]);
         pet(&mut s, follower, crate::pets::pet_type::FOLLOW);
@@ -1760,7 +1760,7 @@ mod tests {
 
         // a fade script that keeps the charm buff does not keep the pet: the player never has two
         let dir = std::env::temp_dir().join(format!("zz_ldon_fade_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("global/spells")).unwrap();
         std::fs::write(
             dir.join("global/spells/900.lua"),
@@ -1784,7 +1784,7 @@ mod tests {
         let n = &s.entity.npcs[&old];
         assert!(n.mob.buffs.slots[0].is_some(), "the script kept the buff");
         assert!(n.pet.is_none() && !n.p_depop);
-        let _ = std::fs::remove_dir_all(dir);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure

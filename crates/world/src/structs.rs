@@ -16,7 +16,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(AdventureLeaderboardEntry_Struct, success) == 64);
         assert!(core::mem::offset_of!(AdventureLeaderboardEntry_Struct, failure) == 68);
     };
-    unsafe impl crate::pod::Pod for AdventureLeaderboardEntry_Struct {}
+    crate::pod::pod!(AdventureLeaderboardEntry_Struct { name, success, failure });
     /// `AdventureLeaderboard_Struct` (7220 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -37,7 +37,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(AdventureLeaderboard_Struct, our_rank) == 16);
         assert!(core::mem::offset_of!(AdventureLeaderboard_Struct, entries) == 20);
     };
-    unsafe impl crate::pod::Pod for AdventureLeaderboard_Struct {}
+    crate::pod::pod!(AdventureLeaderboard_Struct { unknown000, unknown004, success, failure, our_rank, entries });
     /// `ApproveWorld_Struct` (544 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -48,7 +48,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ApproveWorld_Struct>() == 544);
         assert!(core::mem::offset_of!(ApproveWorld_Struct, unknown544) == 0);
     };
-    unsafe impl crate::pod::Pod for ApproveWorld_Struct {}
+    crate::pod::pod!(ApproveWorld_Struct { unknown544 });
     /// `CharCreate_Struct` (92 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -103,7 +103,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(CharCreate_Struct, drakkin_details) == 84);
         assert!(core::mem::offset_of!(CharCreate_Struct, tutorial) == 88);
     };
-    unsafe impl crate::pod::Pod for CharCreate_Struct {}
+    crate::pod::pod!(CharCreate_Struct { class_, haircolor, beardcolor, beard, gender, race, start_zone, hairstyle, deity, STR, STA, AGI, DEX, WIS, INT, CHA, face, eyecolor1, eyecolor2, drakkin_heritage, drakkin_tattoo, drakkin_details, tutorial });
     /// `EQ::textures::Texture_Struct` (20 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -122,7 +122,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Texture_Struct, HerosForgeModel) == 12);
         assert!(core::mem::offset_of!(Texture_Struct, Unknown2) == 16);
     };
-    unsafe impl crate::pod::Pod for Texture_Struct {}
+    crate::pod::pod!(Texture_Struct { Material, Unknown1, EliteModel, HerosForgeModel, Unknown2 });
     /// `EQ::textures::Tint_Struct` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -133,7 +133,7 @@ pub mod emu {
         assert!(core::mem::size_of::<Tint_Struct>() == 4);
         assert!(core::mem::offset_of!(Tint_Struct, Color) == 0);
     };
-    unsafe impl crate::pod::Pod for Tint_Struct {}
+    crate::pod::pod!(Tint_Struct { Color });
     /// `CharSelectEquip` (24 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -146,7 +146,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(CharSelectEquip, _base0) == 0);
         assert!(core::mem::offset_of!(CharSelectEquip, _base20) == 20);
     };
-    unsafe impl crate::pod::Pod for CharSelectEquip {}
+    crate::pod::pod!(CharSelectEquip { _base0, _base20 });
     /// `CharacterSelectEntry_Struct` (338 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -217,7 +217,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(CharacterSelectEntry_Struct, LastLogin) == 333);
         assert!(core::mem::offset_of!(CharacterSelectEntry_Struct, Unknown2) == 337);
     };
-    unsafe impl crate::pod::Pod for CharacterSelectEntry_Struct {}
+    crate::pod::pod!(CharacterSelectEntry_Struct { Name, Class, Race, Level, ShroudClass, ShroudRace, Zone, Instance, Gender, Face, Equip, Unknown15, Unknown19, DrakkinTattoo, DrakkinDetails, Deity, PrimaryIDFile, SecondaryIDFile, HairColor, BeardColor, EyeColor1, EyeColor2, HairStyle, Beard, GoHome, Tutorial, DrakkinHeritage, Unknown1, Enabled, LastLogin, Unknown2 });
     /// `CharacterSelect_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -232,7 +232,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(CharacterSelect_Struct, TotalChars) == 4);
         assert!(core::mem::offset_of!(CharacterSelect_Struct, Entries) == 8);
     };
-    unsafe impl crate::pod::Pod for CharacterSelect_Struct {}
+    crate::pod::pod!(CharacterSelect_Struct { CharCount, TotalChars, Entries });
     /// `Checksum_Struct` (2056 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -245,7 +245,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Checksum_Struct, checksum) == 0);
         assert!(core::mem::offset_of!(Checksum_Struct, data) == 8);
     };
-    unsafe impl crate::pod::Pod for Checksum_Struct {}
+    crate::pod::pod!(Checksum_Struct { checksum, data });
     /// `CZClientMessageString_Struct` (75 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -264,7 +264,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(CZClientMessageString_Struct, args_size) == 70);
         assert!(core::mem::offset_of!(CZClientMessageString_Struct, args) == 74);
     };
-    unsafe impl crate::pod::Pod for CZClientMessageString_Struct {}
+    crate::pod::pod!(CZClientMessageString_Struct { string_id, chat_type, client_name, args_size, args });
     /// `EnterWorld_Struct` (72 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -279,7 +279,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(EnterWorld_Struct, tutorial) == 64);
         assert!(core::mem::offset_of!(EnterWorld_Struct, return_home) == 68);
     };
-    unsafe impl crate::pod::Pod for EnterWorld_Struct {}
+    crate::pod::pod!(EnterWorld_Struct { name, tutorial, return_home });
     /// `ExpansionInfo_Struct` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -290,7 +290,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ExpansionInfo_Struct>() == 4);
         assert!(core::mem::offset_of!(ExpansionInfo_Struct, Expansions) == 0);
     };
-    unsafe impl crate::pod::Pod for ExpansionInfo_Struct {}
+    crate::pod::pod!(ExpansionInfo_Struct { Expansions });
     /// `GroupCancel_Struct` (129 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -305,7 +305,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GroupCancel_Struct, name2) == 64);
         assert!(core::mem::offset_of!(GroupCancel_Struct, toggle) == 128);
     };
-    unsafe impl crate::pod::Pod for GroupCancel_Struct {}
+    crate::pod::pod!(GroupCancel_Struct { name1, name2, toggle });
     /// `GroupInvite_Struct` (128 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -318,7 +318,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GroupInvite_Struct, invitee_name) == 0);
         assert!(core::mem::offset_of!(GroupInvite_Struct, inviter_name) == 64);
     };
-    unsafe impl crate::pod::Pod for GroupInvite_Struct {}
+    crate::pod::pod!(GroupInvite_Struct { invitee_name, inviter_name });
     /// `GroupLeadershipAA_Struct` (64 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -329,7 +329,7 @@ pub mod emu {
         assert!(core::mem::size_of::<GroupLeadershipAA_Struct>() == 64);
         assert!(core::mem::offset_of!(GroupLeadershipAA_Struct, ranks) == 0);
     };
-    unsafe impl crate::pod::Pod for GroupLeadershipAA_Struct {}
+    crate::pod::pod!(GroupLeadershipAA_Struct { ranks });
     /// `GroupJoin_Struct` (452 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -352,7 +352,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GroupJoin_Struct, NPCMarkerID) == 392);
         assert!(core::mem::offset_of!(GroupJoin_Struct, unknown396) == 396);
     };
-    unsafe impl crate::pod::Pod for GroupJoin_Struct {}
+    crate::pod::pod!(GroupJoin_Struct { action, yourname, membername, leader_aas, unknown196, NPCMarkerID, unknown396 });
     /// `GuildTributeFavorTimer_Struct` (16 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -369,7 +369,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GuildTributeFavorTimer_Struct, tribute_timer) == 8);
         assert!(core::mem::offset_of!(GuildTributeFavorTimer_Struct, trophy_timer) == 12);
     };
-    unsafe impl crate::pod::Pod for GuildTributeFavorTimer_Struct {}
+    crate::pod::pod!(GuildTributeFavorTimer_Struct { guild_id, guild_favor, tribute_timer, trophy_timer });
     /// `GuildTributeMemberToggle` (92 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -394,7 +394,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GuildTributeMemberToggle, no_donations) == 84);
         assert!(core::mem::offset_of!(GuildTributeMemberToggle, member_last_donated) == 88);
     };
-    unsafe impl crate::pod::Pod for GuildTributeMemberToggle {}
+    crate::pod::pod!(GuildTributeMemberToggle { guild_id, char_id, player_name, tribute_toggle, command, time_remaining, no_donations, member_last_donated });
     /// `GuildTributeOptInOutReply_Struct` (88 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -417,7 +417,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GuildTributeOptInOutReply_Struct, time) == 80);
         assert!(core::mem::offset_of!(GuildTributeOptInOutReply_Struct, command) == 84);
     };
-    unsafe impl crate::pod::Pod for GuildTributeOptInOutReply_Struct {}
+    crate::pod::pod!(GuildTributeOptInOutReply_Struct { guild_id, player_name, tribute_toggle, tribute_trophy_toggle, no_donations, time, command });
     /// `GuildTributeUpdate` (108 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -450,7 +450,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GuildTributeUpdate, member_enabled) == 40);
         assert!(core::mem::offset_of!(GuildTributeUpdate, player_name) == 44);
     };
-    unsafe impl crate::pod::Pod for GuildTributeUpdate {}
+    crate::pod::pod!(GuildTributeUpdate { guild_id, tribute_id_1, tribute_id_2, tribute_id_1_tier, tribute_id_2_tier, enabled, favor, time_remaining, member_favor, member_time, member_enabled, player_name });
     /// `LaunchName_Struct` (48 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -463,7 +463,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LaunchName_Struct, launcher_name) == 0);
         assert!(core::mem::offset_of!(LaunchName_Struct, zone_name) == 32);
     };
-    unsafe impl crate::pod::Pod for LaunchName_Struct {}
+    crate::pod::pod!(LaunchName_Struct { launcher_name, zone_name });
     /// `LauncherConnectInfo` (64 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -474,7 +474,7 @@ pub mod emu {
         assert!(core::mem::size_of::<LauncherConnectInfo>() == 64);
         assert!(core::mem::offset_of!(LauncherConnectInfo, name) == 0);
     };
-    unsafe impl crate::pod::Pod for LauncherConnectInfo {}
+    crate::pod::pod!(LauncherConnectInfo { name });
     /// `LauncherZoneRequest` (36 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -489,7 +489,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LauncherZoneRequest, short_name) == 1);
         assert!(core::mem::offset_of!(LauncherZoneRequest, port) == 34);
     };
-    unsafe impl crate::pod::Pod for LauncherZoneRequest {}
+    crate::pod::pod!(LauncherZoneRequest { command, short_name, port });
     /// `LauncherZoneStatus` (38 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -504,7 +504,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LauncherZoneStatus, start_count) == 33);
         assert!(core::mem::offset_of!(LauncherZoneStatus, running) == 37);
     };
-    unsafe impl crate::pod::Pod for LauncherZoneStatus {}
+    crate::pod::pod!(LauncherZoneStatus { short_name, start_count, running });
     /// `LogServer_Struct` (264 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -559,7 +559,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LogServer_Struct, enablemail) == 262);
         assert!(core::mem::offset_of!(LogServer_Struct, disable_tutorial_go_home) == 263);
     };
-    unsafe impl crate::pod::Pod for LogServer_Struct {}
+    crate::pod::pod!(LogServer_Struct { unknown000, enable_pvp, unknown005, unknown006, unknown007, enable_FV, unknown009, unknown010, unknown011, unknown012, unknown016, unknown020, worldshortname, unknown064, unknown096, unknown112, unknown128, unknown176, unknown180, enable_petition_wnd, enablevoicemacros, enablemail, disable_tutorial_go_home });
     /// `LoginInfo` (464 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -576,7 +576,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LoginInfo, zoning) == 188);
         assert!(core::mem::offset_of!(LoginInfo, unknown189) == 189);
     };
-    unsafe impl crate::pod::Pod for LoginInfo {}
+    crate::pod::pod!(LoginInfo { login_info, unknown064, zoning, unknown189 });
     /// `LoginserverAccountUpdate` (249 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -597,7 +597,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LoginserverAccountUpdate, user_account_password) == 97);
         assert!(core::mem::offset_of!(LoginserverAccountUpdate, user_email) == 148);
     };
-    unsafe impl crate::pod::Pod for LoginserverAccountUpdate {}
+    crate::pod::pod!(LoginserverAccountUpdate { world_account, world_password, user_account_id, user_account_name, user_account_password, user_email });
     /// `LoginserverNewWorldRequest` (653 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -624,7 +624,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LoginserverNewWorldRequest, server_version) == 588);
         assert!(core::mem::offset_of!(LoginserverNewWorldRequest, server_process_type) == 652);
     };
-    unsafe impl crate::pod::Pod for LoginserverNewWorldRequest {}
+    crate::pod::pod!(LoginserverNewWorldRequest { server_long_name, server_short_name, remote_ip_address, local_ip_address, account_name, account_password, protocol_version, server_version, server_process_type });
     /// `LoginserverWorldStatusUpdate` (12 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -639,7 +639,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LoginserverWorldStatusUpdate, num_players) == 4);
         assert!(core::mem::offset_of!(LoginserverWorldStatusUpdate, num_zones) == 8);
     };
-    unsafe impl crate::pod::Pod for LoginserverWorldStatusUpdate {}
+    crate::pod::pod!(LoginserverWorldStatusUpdate { status, num_players, num_zones });
     /// `LoginserverZoneInfoUpdate` (10 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -654,7 +654,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(LoginserverZoneInfoUpdate, count) == 4);
         assert!(core::mem::offset_of!(LoginserverZoneInfoUpdate, zone_wid) == 6);
     };
-    unsafe impl crate::pod::Pod for LoginserverZoneInfoUpdate {}
+    crate::pod::pod!(LoginserverZoneInfoUpdate { zone, count, zone_wid });
     /// `MaxCharacters_Struct` (12 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -669,7 +669,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(MaxCharacters_Struct, unknown004) == 4);
         assert!(core::mem::offset_of!(MaxCharacters_Struct, unknown008) == 8);
     };
-    unsafe impl crate::pod::Pod for MaxCharacters_Struct {}
+    crate::pod::pod!(MaxCharacters_Struct { max_chars, unknown004, unknown008 });
     /// `Membership_Setting_Struct` (12 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -684,7 +684,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Membership_Setting_Struct, setting_id) == 4);
         assert!(core::mem::offset_of!(Membership_Setting_Struct, setting_value) == 8);
     };
-    unsafe impl crate::pod::Pod for Membership_Setting_Struct {}
+    crate::pod::pod!(Membership_Setting_Struct { setting_index, setting_id, setting_value });
     /// `Membership_Entry_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -697,7 +697,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Membership_Entry_Struct, purchase_id) == 0);
         assert!(core::mem::offset_of!(Membership_Entry_Struct, bitwise_entry) == 4);
     };
-    unsafe impl crate::pod::Pod for Membership_Entry_Struct {}
+    crate::pod::pod!(Membership_Entry_Struct { purchase_id, bitwise_entry });
     /// `Membership_Details_Struct` (1052 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -722,7 +722,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Membership_Details_Struct, exit_url_length) == 1044);
         assert!(core::mem::offset_of!(Membership_Details_Struct, exit_url_length2) == 1048);
     };
-    unsafe impl crate::pod::Pod for Membership_Details_Struct {}
+    crate::pod::pod!(Membership_Details_Struct { membership_setting_count, settings, race_entry_count, membership_races, class_entry_count, membership_classes, exit_url_length, exit_url_length2 });
     /// `Membership_Struct` (104 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -743,7 +743,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Membership_Struct, entries) == 16);
         assert!(core::mem::offset_of!(Membership_Struct, exit_url_length) == 100);
     };
-    unsafe impl crate::pod::Pod for Membership_Struct {}
+    crate::pod::pod!(Membership_Struct { membership, races, classes, entrysize, entries, exit_url_length });
     /// `NameApproval_Struct` (72 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -758,7 +758,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(NameApproval_Struct, race_id) == 64);
         assert!(core::mem::offset_of!(NameApproval_Struct, class_id) == 68);
     };
-    unsafe impl crate::pod::Pod for NameApproval_Struct {}
+    crate::pod::pod!(NameApproval_Struct { name, race_id, class_id });
     /// `NameGeneration_Struct` (72 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -773,7 +773,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(NameGeneration_Struct, gender) == 4);
         assert!(core::mem::offset_of!(NameGeneration_Struct, name) == 8);
     };
-    unsafe impl crate::pod::Pod for NameGeneration_Struct {}
+    crate::pod::pod!(NameGeneration_Struct { race, gender, name });
     /// `RaceClassAllocation` (60 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -788,7 +788,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(RaceClassAllocation, BaseStats) == 4);
         assert!(core::mem::offset_of!(RaceClassAllocation, DefaultPointAllocation) == 32);
     };
-    unsafe impl crate::pod::Pod for RaceClassAllocation {}
+    crate::pod::pod!(RaceClassAllocation { Index, BaseStats, DefaultPointAllocation });
     /// `RaceClassCombos` (24 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -809,7 +809,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(RaceClassCombos, AllocationIndex) == 16);
         assert!(core::mem::offset_of!(RaceClassCombos, Zone) == 20);
     };
-    unsafe impl crate::pod::Pod for RaceClassCombos {}
+    crate::pod::pod!(RaceClassCombos { ExpansionRequired, Race, Class, Deity, AllocationIndex, Zone });
     /// `RevokeStruct` (129 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -824,7 +824,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(RevokeStruct, name) == 64);
         assert!(core::mem::offset_of!(RevokeStruct, toggle) == 128);
     };
-    unsafe impl crate::pod::Pod for RevokeStruct {}
+    crate::pod::pod!(RevokeStruct { adminname, name, toggle });
     /// `Resurrect_Struct` (228 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -859,7 +859,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Resurrect_Struct, corpse_name) == 160);
         assert!(core::mem::offset_of!(Resurrect_Struct, action) == 224);
     };
-    unsafe impl crate::pod::Pod for Resurrect_Struct {}
+    crate::pod::pod!(Resurrect_Struct { unknown000, zone_id, instance_id, y, x, z, unknown020, your_name, unknown088, rezzer_name, spellid, corpse_name, action });
     /// `RezzPlayer_Struct` (238 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -876,7 +876,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(RezzPlayer_Struct, rezzopcode) == 8);
         assert!(core::mem::offset_of!(RezzPlayer_Struct, rez) == 10);
     };
-    unsafe impl crate::pod::Pod for RezzPlayer_Struct {}
+    crate::pod::pod!(RezzPlayer_Struct { dbid, exp, rezzopcode, rez });
     /// `ServerChangeWID_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -889,7 +889,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerChangeWID_Struct, charid) == 0);
         assert!(core::mem::offset_of!(ServerChangeWID_Struct, newwid) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerChangeWID_Struct {}
+    crate::pod::pod!(ServerChangeWID_Struct { charid, newwid });
     /// `ServerChannelMessage_Struct` (203 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -920,7 +920,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerChannelMessage_Struct, queued) == 202);
         assert!(core::mem::offset_of!(ServerChannelMessage_Struct, message) == 203);
     };
-    unsafe impl crate::pod::Pod for ServerChannelMessage_Struct {}
+    crate::pod::pod!(ServerChannelMessage_Struct { deliverto, to, from, fromadmin, noreply, chan_num, guilddbid, language, lang_skill, queued, message });
     /// `ServerClientListKeepAlive_Struct` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -933,7 +933,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerClientListKeepAlive_Struct, numupdates) == 0);
         assert!(core::mem::offset_of!(ServerClientListKeepAlive_Struct, wid) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerClientListKeepAlive_Struct {}
+    crate::pod::pod!(ServerClientListKeepAlive_Struct { numupdates, wid });
     /// `ServerClientList_Struct` (238 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -996,7 +996,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerClientList_Struct, LFGMatchFilter) == 173);
         assert!(core::mem::offset_of!(ServerClientList_Struct, LFGComments) == 174);
     };
-    unsafe impl crate::pod::Pod for ServerClientList_Struct {}
+    crate::pod::pod!(ServerClientList_Struct { remove, wid, IP, zone, instance_id, Admin, charid, name, AccountID, AccountName, LSAccountID, lskey, race, class_, level, anon, tellsoff, guild_id, guild_rank, guild_tribute_opt_in, LFG, gm, ClientVersion, LFGFromLevel, LFGToLevel, LFGMatchFilter, LFGComments });
     /// `ServerConnectInfo` (506 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1013,7 +1013,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerConnectInfo, port) == 500);
         assert!(core::mem::offset_of!(ServerConnectInfo, process_id) == 502);
     };
-    unsafe impl crate::pod::Pod for ServerConnectInfo {}
+    crate::pod::pod!(ServerConnectInfo { address, local_address, port, process_id });
     /// `ServerEmoteMessage_Struct` (74 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1032,7 +1032,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerEmoteMessage_Struct, r#type) == 70);
         assert!(core::mem::offset_of!(ServerEmoteMessage_Struct, message) == 74);
     };
-    unsafe impl crate::pod::Pod for ServerEmoteMessage_Struct {}
+    crate::pod::pod!(ServerEmoteMessage_Struct { to, guilddbid, minstatus, r#type, message });
     /// `ServerFriendsWho_Struct` (69 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1047,7 +1047,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerFriendsWho_Struct, FromName) == 4);
         assert!(core::mem::offset_of!(ServerFriendsWho_Struct, FriendsString) == 68);
     };
-    unsafe impl crate::pod::Pod for ServerFriendsWho_Struct {}
+    crate::pod::pod!(ServerFriendsWho_Struct { FromID, FromName, FriendsString });
     /// `ServerGMGoto_Struct` (130 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1062,7 +1062,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGMGoto_Struct, gotoname) == 64);
         assert!(core::mem::offset_of!(ServerGMGoto_Struct, admin) == 128);
     };
-    unsafe impl crate::pod::Pod for ServerGMGoto_Struct {}
+    crate::pod::pod!(ServerGMGoto_Struct { myname, gotoname, admin });
     /// `ServerGenericWorldQuery_Struct` (66 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1077,7 +1077,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGenericWorldQuery_Struct, admin) == 64);
         assert!(core::mem::offset_of!(ServerGenericWorldQuery_Struct, query) == 66);
     };
-    unsafe impl crate::pod::Pod for ServerGenericWorldQuery_Struct {}
+    crate::pod::pod!(ServerGenericWorldQuery_Struct { from, admin, query });
     /// `ServerGroupFollowAck_Struct` (64 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1088,7 +1088,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ServerGroupFollowAck_Struct>() == 64);
         assert!(core::mem::offset_of!(ServerGroupFollowAck_Struct, Name) == 0);
     };
-    unsafe impl crate::pod::Pod for ServerGroupFollowAck_Struct {}
+    crate::pod::pod!(ServerGroupFollowAck_Struct { Name });
     /// `GroupGeneric_Struct` (128 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1101,7 +1101,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GroupGeneric_Struct, name1) == 0);
         assert!(core::mem::offset_of!(GroupGeneric_Struct, name2) == 64);
     };
-    unsafe impl crate::pod::Pod for GroupGeneric_Struct {}
+    crate::pod::pod!(GroupGeneric_Struct { name1, name2 });
     /// `ServerGroupFollow_Struct` (132 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1114,7 +1114,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGroupFollow_Struct, CharacterID) == 0);
         assert!(core::mem::offset_of!(ServerGroupFollow_Struct, gf) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerGroupFollow_Struct {}
+    crate::pod::pod!(ServerGroupFollow_Struct { CharacterID, gf });
     /// `ServerGroupIDReply_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1127,7 +1127,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGroupIDReply_Struct, start) == 0);
         assert!(core::mem::offset_of!(ServerGroupIDReply_Struct, end) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerGroupIDReply_Struct {}
+    crate::pod::pod!(ServerGroupIDReply_Struct { start, end });
     /// `ServerInstanceUpdateTime_Struct` (6 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1140,7 +1140,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerInstanceUpdateTime_Struct, instance_id) == 0);
         assert!(core::mem::offset_of!(ServerInstanceUpdateTime_Struct, new_duration) == 2);
     };
-    unsafe impl crate::pod::Pod for ServerInstanceUpdateTime_Struct {}
+    crate::pod::pod!(ServerInstanceUpdateTime_Struct { instance_id, new_duration });
     /// `ServerIsOwnerOnline_Struct` (75 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1159,7 +1159,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerIsOwnerOnline_Struct, online) == 70);
         assert!(core::mem::offset_of!(ServerIsOwnerOnline_Struct, account_id) == 71);
     };
-    unsafe impl crate::pod::Pod for ServerIsOwnerOnline_Struct {}
+    crate::pod::pod!(ServerIsOwnerOnline_Struct { name, corpse_id, zone_id, online, account_id });
     /// `ServerKickPlayer_Struct` (134 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1176,7 +1176,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerKickPlayer_Struct, name) == 66);
         assert!(core::mem::offset_of!(ServerKickPlayer_Struct, account_id) == 130);
     };
-    unsafe impl crate::pod::Pod for ServerKickPlayer_Struct {}
+    crate::pod::pod!(ServerKickPlayer_Struct { adminname, adminrank, name, account_id });
     /// `ServerLFGMatchesRequest_Struct` (75 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1197,7 +1197,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLFGMatchesRequest_Struct, ToLevel) == 70);
         assert!(core::mem::offset_of!(ServerLFGMatchesRequest_Struct, Classes) == 71);
     };
-    unsafe impl crate::pod::Pod for ServerLFGMatchesRequest_Struct {}
+    crate::pod::pod!(ServerLFGMatchesRequest_Struct { FromID, QuerierLevel, FromName, FromLevel, ToLevel, Classes });
     /// `ServerLFGMatchesResponse_Struct` (136 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1220,7 +1220,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLFGMatchesResponse_Struct, Anon) == 70);
         assert!(core::mem::offset_of!(ServerLFGMatchesResponse_Struct, Comments) == 72);
     };
-    unsafe impl crate::pod::Pod for ServerLFGMatchesResponse_Struct {}
+    crate::pod::pod!(ServerLFGMatchesResponse_Struct { Name, Level, Class_, Zone, GuildID, Anon, Comments });
     /// `ServerLFPMatchesRequest_Struct` (72 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1241,7 +1241,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLFPMatchesRequest_Struct, QuerierLevel) == 7);
         assert!(core::mem::offset_of!(ServerLFPMatchesRequest_Struct, FromName) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerLFPMatchesRequest_Struct {}
+    crate::pod::pod!(ServerLFPMatchesRequest_Struct { FromID, FromLevel, ToLevel, QuerierClass, QuerierLevel, FromName });
     /// `GroupLFPMemberEntry` (72 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1260,7 +1260,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(GroupLFPMemberEntry, Zone) == 68);
         assert!(core::mem::offset_of!(GroupLFPMemberEntry, GuildID) == 70);
     };
-    unsafe impl crate::pod::Pod for GroupLFPMemberEntry {}
+    crate::pod::pod!(GroupLFPMemberEntry { Name, Class, Level, Zone, GuildID });
     /// `ServerLFPMatchesResponse_Struct` (508 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1279,7 +1279,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLFPMatchesResponse_Struct, Members) == 12);
         assert!(core::mem::offset_of!(ServerLFPMatchesResponse_Struct, Comments) == 444);
     };
-    unsafe impl crate::pod::Pod for ServerLFPMatchesResponse_Struct {}
+    crate::pod::pod!(ServerLFPMatchesResponse_Struct { FromLevel, ToLevel, Classes, Members, Comments });
     /// `ServerLFPUpdate_Struct` (514 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1304,7 +1304,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLFPUpdate_Struct, Comments) == 18);
         assert!(core::mem::offset_of!(ServerLFPUpdate_Struct, Members) == 82);
     };
-    unsafe impl crate::pod::Pod for ServerLFPUpdate_Struct {}
+    crate::pod::pod!(ServerLFPUpdate_Struct { LeaderID, Action, MatchFilter, FromLevel, ToLevel, Classes, Comments, Members });
     /// `ServerLSPlayerJoinWorld_Struct` (34 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1317,7 +1317,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLSPlayerJoinWorld_Struct, lsaccount_id) == 0);
         assert!(core::mem::offset_of!(ServerLSPlayerJoinWorld_Struct, key) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerLSPlayerJoinWorld_Struct {}
+    crate::pod::pod!(ServerLSPlayerJoinWorld_Struct { lsaccount_id, key });
     /// `ServerLSPlayerLeftWorld_Struct` (34 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1330,7 +1330,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLSPlayerLeftWorld_Struct, lsaccount_id) == 0);
         assert!(core::mem::offset_of!(ServerLSPlayerLeftWorld_Struct, key) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerLSPlayerLeftWorld_Struct {}
+    crate::pod::pod!(ServerLSPlayerLeftWorld_Struct { lsaccount_id, key });
     /// `ServerLSPlayerZoneChange_Struct` (12 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1345,7 +1345,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLSPlayerZoneChange_Struct, from) == 4);
         assert!(core::mem::offset_of!(ServerLSPlayerZoneChange_Struct, to) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerLSPlayerZoneChange_Struct {}
+    crate::pod::pod!(ServerLSPlayerZoneChange_Struct { lsaccount_id, from, to });
     /// `ServerLSZoneSleep_Struct` (12 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1360,7 +1360,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLSZoneSleep_Struct, instance) == 4);
         assert!(core::mem::offset_of!(ServerLSZoneSleep_Struct, zone_wid) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerLSZoneSleep_Struct {}
+    crate::pod::pod!(ServerLSZoneSleep_Struct { zone, instance, zone_wid });
     /// `ServerLockZone_Struct` (67 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1375,7 +1375,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLockZone_Struct, adminname) == 1);
         assert!(core::mem::offset_of!(ServerLockZone_Struct, zoneID) == 65);
     };
-    unsafe impl crate::pod::Pod for ServerLockZone_Struct {}
+    crate::pod::pod!(ServerLockZone_Struct { op, adminname, zoneID });
     /// `ServerLock_Struct` (65 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1388,7 +1388,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerLock_Struct, character_name) == 0);
         assert!(core::mem::offset_of!(ServerLock_Struct, is_locked) == 64);
     };
-    unsafe impl crate::pod::Pod for ServerLock_Struct {}
+    crate::pod::pod!(ServerLock_Struct { character_name, is_locked });
     /// `ServerMotd_Struct` (576 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1401,7 +1401,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerMotd_Struct, myname) == 0);
         assert!(core::mem::offset_of!(ServerMotd_Struct, motd) == 64);
     };
-    unsafe impl crate::pod::Pod for ServerMotd_Struct {}
+    crate::pod::pod!(ServerMotd_Struct { myname, motd });
     /// `ServerMultiLineMsg_Struct` (64 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1414,7 +1414,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerMultiLineMsg_Struct, to) == 0);
         assert!(core::mem::offset_of!(ServerMultiLineMsg_Struct, message) == 64);
     };
-    unsafe impl crate::pod::Pod for ServerMultiLineMsg_Struct {}
+    crate::pod::pod!(ServerMultiLineMsg_Struct { to, message });
     /// `ServerOP_Consent_Struct` (172 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1439,7 +1439,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerOP_Consent_Struct, consent_type) == 167);
         assert!(core::mem::offset_of!(ServerOP_Consent_Struct, consent_id) == 168);
     };
-    unsafe impl crate::pod::Pod for ServerOP_Consent_Struct {}
+    crate::pod::pod!(ServerOP_Consent_Struct { grantname, ownername, zonename, permission, zone_id, instance_id, consent_type, consent_id });
     /// `ServerRequestClientVersionSummary_Struct` (64 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1450,7 +1450,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ServerRequestClientVersionSummary_Struct>() == 64);
         assert!(core::mem::offset_of!(ServerRequestClientVersionSummary_Struct, Name) == 0);
     };
-    unsafe impl crate::pod::Pod for ServerRequestClientVersionSummary_Struct {}
+    crate::pod::pod!(ServerRequestClientVersionSummary_Struct { Name });
     /// `ServerRequestOnlineGuildMembers_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1463,7 +1463,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerRequestOnlineGuildMembers_Struct, FromID) == 0);
         assert!(core::mem::offset_of!(ServerRequestOnlineGuildMembers_Struct, GuildID) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerRequestOnlineGuildMembers_Struct {}
+    crate::pod::pod!(ServerRequestOnlineGuildMembers_Struct { FromID, GuildID });
     /// `ServerRequestTellQueue_Struct` (64 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1474,7 +1474,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ServerRequestTellQueue_Struct>() == 64);
         assert!(core::mem::offset_of!(ServerRequestTellQueue_Struct, name) == 0);
     };
-    unsafe impl crate::pod::Pod for ServerRequestTellQueue_Struct {}
+    crate::pod::pod!(ServerRequestTellQueue_Struct { name });
     /// `ServerSpawnCondition_Struct` (12 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1491,7 +1491,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerSpawnCondition_Struct, condition_id) == 8);
         assert!(core::mem::offset_of!(ServerSpawnCondition_Struct, value) == 10);
     };
-    unsafe impl crate::pod::Pod for ServerSpawnCondition_Struct {}
+    crate::pod::pod!(ServerSpawnCondition_Struct { zoneID, instanceID, condition_id, value });
     /// `ServerSpawnEvent_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1504,7 +1504,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerSpawnEvent_Struct, zoneID) == 0);
         assert!(core::mem::offset_of!(ServerSpawnEvent_Struct, event_id) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerSpawnEvent_Struct {}
+    crate::pod::pod!(ServerSpawnEvent_Struct { zoneID, event_id });
     /// `ServerSystemwideMessage` (38 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1521,7 +1521,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerSystemwideMessage, r#type) == 34);
         assert!(core::mem::offset_of!(ServerSystemwideMessage, message) == 38);
     };
-    unsafe impl crate::pod::Pod for ServerSystemwideMessage {}
+    crate::pod::pod!(ServerSystemwideMessage { lsaccount_id, key, r#type, message });
     /// `ServerUptime_Struct` (68 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1534,7 +1534,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerUptime_Struct, zoneserverid) == 0);
         assert!(core::mem::offset_of!(ServerUptime_Struct, adminname) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerUptime_Struct {}
+    crate::pod::pod!(ServerUptime_Struct { zoneserverid, adminname });
     /// `ServerVoiceMacro_Struct` (140 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1553,7 +1553,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerVoiceMacro_Struct, Voice) == 132);
         assert!(core::mem::offset_of!(ServerVoiceMacro_Struct, MacroNumber) == 136);
     };
-    unsafe impl crate::pod::Pod for ServerVoiceMacro_Struct {}
+    crate::pod::pod!(ServerVoiceMacro_Struct { From, To, Type, Voice, MacroNumber });
     /// `ServerWhoAll_Struct` (144 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1580,7 +1580,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerWhoAll_Struct, lvlhigh) == 140);
         assert!(core::mem::offset_of!(ServerWhoAll_Struct, gmlookup) == 142);
     };
-    unsafe impl crate::pod::Pod for ServerWhoAll_Struct {}
+    crate::pod::pod!(ServerWhoAll_Struct { admin, fromid, from, whom, wrace, wclass, lvllow, lvlhigh, gmlookup });
     /// `ServerZoneDropClient_Struct` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1591,7 +1591,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ServerZoneDropClient_Struct>() == 4);
         assert!(core::mem::offset_of!(ServerZoneDropClient_Struct, lsid) == 0);
     };
-    unsafe impl crate::pod::Pod for ServerZoneDropClient_Struct {}
+    crate::pod::pod!(ServerZoneDropClient_Struct { lsid });
     /// `ServerZoneIncomingClient_Struct` (123 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1622,7 +1622,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerZoneIncomingClient_Struct, charname) == 29);
         assert!(core::mem::offset_of!(ServerZoneIncomingClient_Struct, lskey) == 93);
     };
-    unsafe impl crate::pod::Pod for ServerZoneIncomingClient_Struct {}
+    crate::pod::pod!(ServerZoneIncomingClient_Struct { zoneid, instanceid, ip, wid, accid, admin, charid, lsid, tellsoff, charname, lskey });
     /// `ServerZoneReboot_Struct` (256 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1637,7 +1637,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerZoneReboot_Struct, port) == 250);
         assert!(core::mem::offset_of!(ServerZoneReboot_Struct, zoneid) == 252);
     };
-    unsafe impl crate::pod::Pod for ServerZoneReboot_Struct {}
+    crate::pod::pod!(ServerZoneReboot_Struct { ip2, port, zoneid });
     /// `ServerZoneStateChange_Struct` (75 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1656,7 +1656,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerZoneStateChange_Struct, is_static) == 10);
         assert!(core::mem::offset_of!(ServerZoneStateChange_Struct, admin_name) == 11);
     };
-    unsafe impl crate::pod::Pod for ServerZoneStateChange_Struct {}
+    crate::pod::pod!(ServerZoneStateChange_Struct { zone_server_id, zone_id, instance_id, is_static, admin_name });
     /// `ServerZoneStatus_Struct` (66 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1669,7 +1669,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerZoneStatus_Struct, name) == 0);
         assert!(core::mem::offset_of!(ServerZoneStatus_Struct, admin) == 64);
     };
-    unsafe impl crate::pod::Pod for ServerZoneStatus_Struct {}
+    crate::pod::pod!(ServerZoneStatus_Struct { name, admin });
     /// `SetZone_Struct` (7 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1684,7 +1684,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(SetZone_Struct, zoneid) == 2);
         assert!(core::mem::offset_of!(SetZone_Struct, staticzone) == 6);
     };
-    unsafe impl crate::pod::Pod for SetZone_Struct {}
+    crate::pod::pod!(SetZone_Struct { instanceid, zoneid, staticzone });
     /// `SpawnPlayerCorpse_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1697,7 +1697,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(SpawnPlayerCorpse_Struct, player_corpse_id) == 0);
         assert!(core::mem::offset_of!(SpawnPlayerCorpse_Struct, zone_id) == 4);
     };
-    unsafe impl crate::pod::Pod for SpawnPlayerCorpse_Struct {}
+    crate::pod::pod!(SpawnPlayerCorpse_Struct { player_corpse_id, zone_id });
     /// `UCSServerStatus_Struct` (5 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1710,7 +1710,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(UCSServerStatus_Struct, available) == 0);
         assert!(core::mem::offset_of!(UCSServerStatus_Struct, timestamp) == 1);
     };
-    unsafe impl crate::pod::Pod for UCSServerStatus_Struct {}
+    crate::pod::pod!(UCSServerStatus_Struct { available, timestamp });
     /// `UsertoWorldRequest` (144 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1731,7 +1731,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(UsertoWorldRequest, IPAddr) == 16);
         assert!(core::mem::offset_of!(UsertoWorldRequest, login) == 80);
     };
-    unsafe impl crate::pod::Pod for UsertoWorldRequest {}
+    crate::pod::pod!(UsertoWorldRequest { lsaccountid, worldid, FromID, ToID, IPAddr, login });
     /// `UsertoWorldRequestLegacy` (80 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1750,7 +1750,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(UsertoWorldRequestLegacy, ToID) == 12);
         assert!(core::mem::offset_of!(UsertoWorldRequestLegacy, IPAddr) == 16);
     };
-    unsafe impl crate::pod::Pod for UsertoWorldRequestLegacy {}
+    crate::pod::pod!(UsertoWorldRequestLegacy { lsaccountid, worldid, FromID, ToID, IPAddr });
     /// `UsertoWorldResponse` (81 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1771,7 +1771,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(UsertoWorldResponse, ToID) == 13);
         assert!(core::mem::offset_of!(UsertoWorldResponse, login) == 17);
     };
-    unsafe impl crate::pod::Pod for UsertoWorldResponse {}
+    crate::pod::pod!(UsertoWorldResponse { lsaccountid, worldid, response, FromID, ToID, login });
     /// `UsertoWorldResponseLegacy` (17 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1790,7 +1790,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(UsertoWorldResponseLegacy, FromID) == 9);
         assert!(core::mem::offset_of!(UsertoWorldResponseLegacy, ToID) == 13);
     };
-    unsafe impl crate::pod::Pod for UsertoWorldResponseLegacy {}
+    crate::pod::pod!(UsertoWorldResponseLegacy { lsaccountid, worldid, response, FromID, ToID });
     /// `WhoAllPlayerPart1` (9 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1805,7 +1805,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(WhoAllPlayerPart1, PIDMSGID) == 4);
         assert!(core::mem::offset_of!(WhoAllPlayerPart1, Name) == 8);
     };
-    unsafe impl crate::pod::Pod for WhoAllPlayerPart1 {}
+    crate::pod::pod!(WhoAllPlayerPart1 { FormatMSGID, PIDMSGID, Name });
     /// `WhoAllPlayerPart2` (5 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1818,7 +1818,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(WhoAllPlayerPart2, RankMSGID) == 0);
         assert!(core::mem::offset_of!(WhoAllPlayerPart2, Guild) == 4);
     };
-    unsafe impl crate::pod::Pod for WhoAllPlayerPart2 {}
+    crate::pod::pod!(WhoAllPlayerPart2 { RankMSGID, Guild });
     /// `WhoAllPlayerPart3` (29 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1841,7 +1841,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(WhoAllPlayerPart3, Race) == 24);
         assert!(core::mem::offset_of!(WhoAllPlayerPart3, Account) == 28);
     };
-    unsafe impl crate::pod::Pod for WhoAllPlayerPart3 {}
+    crate::pod::pod!(WhoAllPlayerPart3 { Unknown80, ZoneMSGID, Zone, Class_, Level, Race, Account });
     /// `WhoAllPlayerPart4` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1852,7 +1852,7 @@ pub mod emu {
         assert!(core::mem::size_of::<WhoAllPlayerPart4>() == 4);
         assert!(core::mem::offset_of!(WhoAllPlayerPart4, Unknown100) == 0);
     };
-    unsafe impl crate::pod::Pod for WhoAllPlayerPart4 {}
+    crate::pod::pod!(WhoAllPlayerPart4 { Unknown100 });
     /// `WhoAllPlayer` (68 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1887,7 +1887,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(WhoAllPlayer, account) == 56);
         assert!(core::mem::offset_of!(WhoAllPlayer, unknown100) == 64);
     };
-    unsafe impl crate::pod::Pod for WhoAllPlayer {}
+    crate::pod::pod!(WhoAllPlayer { formatstring, pidstring, name, rankstring, guild, unknown80, zonestring, zone, class_, level, race, account, unknown100 });
     /// `WhoAllReturnStruct` (64 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1918,7 +1918,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(WhoAllReturnStruct, playercount) == 60);
         assert!(core::mem::offset_of!(WhoAllReturnStruct, player) == 64);
     };
-    unsafe impl crate::pod::Pod for WhoAllReturnStruct {}
+    crate::pod::pod!(WhoAllReturnStruct { id, playerineqstring, line, unknown35, unknown36, playersinzonestring, unknown44, unknown52, unknown56, playercount, player });
     /// `Who_All_Struct` (156 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1945,7 +1945,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Who_All_Struct, unknown076) == 88);
         assert!(core::mem::offset_of!(Who_All_Struct, r#type) == 152);
     };
-    unsafe impl crate::pod::Pod for Who_All_Struct {}
+    crate::pod::pod!(Who_All_Struct { whom, wrace, wclass, lvllow, lvlhigh, gmlookup, guildid, unknown076, r#type });
     /// `WorldShutDown_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1958,7 +1958,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(WorldShutDown_Struct, time) == 0);
         assert!(core::mem::offset_of!(WorldShutDown_Struct, interval) == 4);
     };
-    unsafe impl crate::pod::Pod for WorldShutDown_Struct {}
+    crate::pod::pod!(WorldShutDown_Struct { time, interval });
     /// `WorldToZone_Struct` (5 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1971,7 +1971,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(WorldToZone_Struct, account_id) == 0);
         assert!(core::mem::offset_of!(WorldToZone_Struct, response) == 4);
     };
-    unsafe impl crate::pod::Pod for WorldToZone_Struct {}
+    crate::pod::pod!(WorldToZone_Struct { account_id, response });
     /// `ZoneBoot_Struct` (37 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -1988,7 +1988,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ZoneBoot_Struct, compile_time) == 8);
         assert!(core::mem::offset_of!(ZoneBoot_Struct, zone_wid) == 33);
     };
-    unsafe impl crate::pod::Pod for ZoneBoot_Struct {}
+    crate::pod::pod!(ZoneBoot_Struct { zone, instance, compile_time, zone_wid });
     /// `ZoneServerInfo_Struct` (130 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2001,7 +2001,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ZoneServerInfo_Struct, ip) == 0);
         assert!(core::mem::offset_of!(ZoneServerInfo_Struct, port) == 128);
     };
-    unsafe impl crate::pod::Pod for ZoneServerInfo_Struct {}
+    crate::pod::pod!(ZoneServerInfo_Struct { ip, port });
     /// `ZoneToZone_Struct` (88 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2028,7 +2028,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ZoneToZone_Struct, admin) == 85);
         assert!(core::mem::offset_of!(ZoneToZone_Struct, ignorerestrictions) == 87);
     };
-    unsafe impl crate::pod::Pod for ZoneToZone_Struct {}
+    crate::pod::pod!(ZoneToZone_Struct { name, guild_id, requested_zone_id, requested_instance_id, current_zone_id, current_instance_id, response, admin, ignorerestrictions });
     /// `ZoneUnavail_Struct` (24 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2041,7 +2041,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ZoneUnavail_Struct, zonename) == 0);
         assert!(core::mem::offset_of!(ZoneUnavail_Struct, unknown) == 16);
     };
-    unsafe impl crate::pod::Pod for ZoneUnavail_Struct {}
+    crate::pod::pod!(ZoneUnavail_Struct { zonename, unknown });
     /// `TimeOfDay_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2060,7 +2060,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(TimeOfDay_Struct, month) == 3);
         assert!(core::mem::offset_of!(TimeOfDay_Struct, year) == 4);
     };
-    unsafe impl crate::pod::Pod for TimeOfDay_Struct {}
+    crate::pod::pod!(TimeOfDay_Struct { hour, minute, day, month, year });
     /// `eqTimeOfDay` (16 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2073,7 +2073,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(eqTimeOfDay, start_eqtime) == 0);
         assert!(core::mem::offset_of!(eqTimeOfDay, start_realtime) == 8);
     };
-    unsafe impl crate::pod::Pod for eqTimeOfDay {}
+    crate::pod::pod!(eqTimeOfDay { start_eqtime, start_realtime });
     /// `ClientAuth` (136 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2098,7 +2098,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ClientAuth, ip_address) == 131);
         assert!(core::mem::offset_of!(ClientAuth, is_client_from_local_network) == 135);
     };
-    unsafe impl crate::pod::Pod for ClientAuth {}
+    crate::pod::pod!(ClientAuth { loginserver_account_id, loginserver_name, account_name, key, lsadmin, is_world_admin, ip_address, is_client_from_local_network });
     /// `ClientAuthLegacy` (72 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2121,7 +2121,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ClientAuthLegacy, ip_address) == 67);
         assert!(core::mem::offset_of!(ClientAuthLegacy, is_client_from_local_network) == 71);
     };
-    unsafe impl crate::pod::Pod for ClientAuthLegacy {}
+    crate::pod::pod!(ClientAuthLegacy { loginserver_account_id, loginserver_account_name, key, loginserver_admin_level, is_world_admin, ip_address, is_client_from_local_network });
     /// `ServerGuildID_Struct` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2132,7 +2132,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ServerGuildID_Struct>() == 4);
         assert!(core::mem::offset_of!(ServerGuildID_Struct, guild_id) == 0);
     };
-    unsafe impl crate::pod::Pod for ServerGuildID_Struct {}
+    crate::pod::pod!(ServerGuildID_Struct { guild_id });
     /// `ServerGuildRefresh_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2151,7 +2151,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGuildRefresh_Struct, rank_change) == 6);
         assert!(core::mem::offset_of!(ServerGuildRefresh_Struct, relation_change) == 7);
     };
-    unsafe impl crate::pod::Pod for ServerGuildRefresh_Struct {}
+    crate::pod::pod!(ServerGuildRefresh_Struct { guild_id, name_change, motd_change, rank_change, relation_change });
     /// `ServerGuildCharRefresh_Struct` (12 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2166,7 +2166,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGuildCharRefresh_Struct, old_guild_id) == 4);
         assert!(core::mem::offset_of!(ServerGuildCharRefresh_Struct, char_id) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerGuildCharRefresh_Struct {}
+    crate::pod::pod!(ServerGuildCharRefresh_Struct { guild_id, old_guild_id, char_id });
     /// `ServerGuildPermissionUpdate_Struct` (80 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2185,7 +2185,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, function_id) == 72);
         assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, function_value) == 76);
     };
-    unsafe impl crate::pod::Pod for ServerGuildPermissionUpdate_Struct {}
+    crate::pod::pod!(ServerGuildPermissionUpdate_Struct { guild_id, member_name, rank, function_id, function_value });
     /// `ServerGuildRankNameChange` (59 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2200,7 +2200,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGuildRankNameChange, rank) == 4);
         assert!(core::mem::offset_of!(ServerGuildRankNameChange, rank_name) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerGuildRankNameChange {}
+    crate::pod::pod!(ServerGuildRankNameChange { guild_id, rank, rank_name });
     /// `ServerOP_GuildMessage_Struct` (4565 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2233,7 +2233,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, channel) == 469);
         assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, url) == 2517);
     };
-    unsafe impl crate::pod::Pod for ServerOP_GuildMessage_Struct {}
+    crate::pod::pod!(ServerOP_GuildMessage_Struct { guild_id, player_name, player_level, player_class, player_rank, player_zone_id, player_offline, player_new_name, new_guild_name, note, channel, url });
     /// `ServerDepopAllPlayersCorpses_Struct` (10 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2248,7 +2248,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDepopAllPlayersCorpses_Struct, ZoneID) == 4);
         assert!(core::mem::offset_of!(ServerDepopAllPlayersCorpses_Struct, InstanceID) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerDepopAllPlayersCorpses_Struct {}
+    crate::pod::pod!(ServerDepopAllPlayersCorpses_Struct { CharacterID, ZoneID, InstanceID });
     /// `ServerSendPlayerEvent_Struct` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2261,7 +2261,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerSendPlayerEvent_Struct, cereal_size) == 0);
         assert!(core::mem::offset_of!(ServerSendPlayerEvent_Struct, cereal_data) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerSendPlayerEvent_Struct {}
+    crate::pod::pod!(ServerSendPlayerEvent_Struct { cereal_size, cereal_data });
     /// `ServerReload::Request` (24 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2281,7 +2281,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Request, opt_param) == 16);
         assert!(core::mem::offset_of!(Request, zone_server_id) == 20);
     };
-    unsafe impl crate::pod::Pod for Request {}
+    crate::pod::pod!(Request { r#type, requires_zone_booted, _pad5, reload_at_unix, opt_param, zone_server_id });
     /// `Parcel_Struct` (220 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2308,7 +2308,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(Parcel_Struct, unknown_212) == 212);
         assert!(core::mem::offset_of!(Parcel_Struct, unknown_216) == 216);
     };
-    unsafe impl crate::pod::Pod for Parcel_Struct {}
+    crate::pod::pod!(Parcel_Struct { npc_id, item_slot, quantity, money_flag, send_to, note, unknown_208, unknown_212, unknown_216 });
     /// `TraderBuy_Struct` (284 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2349,7 +2349,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(TraderBuy_Struct, unknown_276) == 276);
         assert!(core::mem::offset_of!(TraderBuy_Struct, quantity) == 280);
     };
-    unsafe impl crate::pod::Pod for TraderBuy_Struct {}
+    crate::pod::pod!(TraderBuy_Struct { action, method, sub_action, unknown_012, trader_id, buyer_name, seller_name, unknown_148, item_name, serial_number, unknown_261, item_id, price, already_sold, unknown_276, quantity });
     /// `BazaarPurchaseMessaging_Struct` (320 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2378,7 +2378,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(BazaarPurchaseMessaging_Struct, item_quantity_available) == 312);
         assert!(core::mem::offset_of!(BazaarPurchaseMessaging_Struct, id) == 316);
     };
-    unsafe impl crate::pod::Pod for BazaarPurchaseMessaging_Struct {}
+    crate::pod::pod!(BazaarPurchaseMessaging_Struct { trader_buy_struct, item_aug_1, item_aug_2, item_aug_3, item_aug_4, item_aug_5, item_aug_6, buyer_id, item_quantity_available, id });
     /// `BuyerMessaging_Struct` (248 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2419,7 +2419,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(BuyerMessaging_Struct, seller_quantity) == 240);
         assert!(core::mem::offset_of!(BuyerMessaging_Struct, purchase_method) == 244);
     };
-    unsafe impl crate::pod::Pod for BuyerMessaging_Struct {}
+    crate::pod::pod!(BuyerMessaging_Struct { action, sub_action, zone_id, buyer_id, buyer_entity_id, buyer_name, buy_item_id, buy_item_qty, buy_item_cost, buy_item_icon, seller_entity_id, seller_name, item_name, slot, seller_quantity, purchase_method });
     /// `ServerDzID_Struct` (14 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2438,7 +2438,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDzID_Struct, sender_zone_id) == 8);
         assert!(core::mem::offset_of!(ServerDzID_Struct, sender_instance_id) == 12);
     };
-    unsafe impl crate::pod::Pod for ServerDzID_Struct {}
+    crate::pod::pod!(ServerDzID_Struct { dz_id, dz_zone_id, dz_instance_id, sender_zone_id, sender_instance_id });
     /// `ServerDzLeaderID_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2451,7 +2451,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDzLeaderID_Struct, dz_id) == 0);
         assert!(core::mem::offset_of!(ServerDzLeaderID_Struct, leader_id) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerDzLeaderID_Struct {}
+    crate::pod::pod!(ServerDzLeaderID_Struct { dz_id, leader_id });
     /// `ServerDzSetDuration_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2464,7 +2464,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDzSetDuration_Struct, dz_id) == 0);
         assert!(core::mem::offset_of!(ServerDzSetDuration_Struct, seconds) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerDzSetDuration_Struct {}
+    crate::pod::pod!(ServerDzSetDuration_Struct { dz_id, seconds });
     /// `ServerDzExpireWarning_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2477,7 +2477,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDzExpireWarning_Struct, dz_id) == 0);
         assert!(core::mem::offset_of!(ServerDzExpireWarning_Struct, minutes_remaining) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerDzExpireWarning_Struct {}
+    crate::pod::pod!(ServerDzExpireWarning_Struct { dz_id, minutes_remaining });
     /// `ServerDzMemberStatusEntry_Struct` (5 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2490,7 +2490,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDzMemberStatusEntry_Struct, character_id) == 0);
         assert!(core::mem::offset_of!(ServerDzMemberStatusEntry_Struct, online_status) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerDzMemberStatusEntry_Struct {}
+    crate::pod::pod!(ServerDzMemberStatusEntry_Struct { character_id, online_status });
     /// `ServerDzMemberStatuses_Struct` (8 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2505,7 +2505,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDzMemberStatuses_Struct, count) == 4);
         assert!(core::mem::offset_of!(ServerDzMemberStatuses_Struct, entries) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerDzMemberStatuses_Struct {}
+    crate::pod::pod!(ServerDzMemberStatuses_Struct { dz_id, count, entries });
     /// `ServerDzCerealData_Struct` (9 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -2522,6 +2522,6 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDzCerealData_Struct, cereal_size) == 4);
         assert!(core::mem::offset_of!(ServerDzCerealData_Struct, cereal_data) == 8);
     };
-    unsafe impl crate::pod::Pod for ServerDzCerealData_Struct {}
+    crate::pod::pod!(ServerDzCerealData_Struct { zone_id, inst_id, cereal_size, cereal_data });
 }
 

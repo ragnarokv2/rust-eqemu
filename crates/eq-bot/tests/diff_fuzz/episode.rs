@@ -164,6 +164,8 @@ pub enum Action {
     Rez,
     /// speak with a stock quest NPC (`TALK`), and throw away what it summons
     Talk(u32),
+    /// mail through the chat server (`mail::send`): to itself and read (0), to nobody (1), to itself and deleted (2)
+    Mail(u32),
     /// OP_Forage
     Forage,
     /// the carried fishing pole into the primary slot, OP_Fishing, the two swapped back
@@ -248,6 +250,7 @@ impl Action {
             Action::Die => "die",
             Action::Rez => "rez",
             Action::Talk(_) => "talk",
+            Action::Mail(_) => "mail",
             Action::Forage => "forage",
             Action::Fish => "fish",
             Action::Door(_) => "door",
@@ -269,6 +272,7 @@ impl Action {
             | Action::Walk(n)
             | Action::Door(n)
             | Action::Talk(n)
+            | Action::Mail(n)
             | Action::Cut(n) => Some(*n),
             Action::Click(s) => Some(u32::from(*s)),
             Action::Cast(n)
@@ -301,6 +305,7 @@ impl Action {
             | Action::Walk(a)
             | Action::Door(a)
             | Action::Talk(a)
+            | Action::Mail(a)
             | Action::Cut(a) => {
                 format!("{}:{a}", self.kind())
             }
@@ -490,6 +495,7 @@ impl Episode {
                         "die" => Action::Die,
                         "rez" => Action::Rez,
                         "talk" => Action::Talk(n()?),
+                        "mail" => Action::Mail(n()?),
                         "forage" => Action::Forage,
                         "fish" => Action::Fish,
                         "door" => Action::Door(n()?),
@@ -537,6 +543,7 @@ impl Episode {
                     | Action::Loot
                     | Action::Die
                     | Action::Rez
+                    | Action::Mail(_)
                     | Action::Forage
                     | Action::Fish
                     | Action::Door(_)
@@ -1013,7 +1020,7 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
             s.actions.push(a);
         }
         for _ in 0..=r.below(4) {
-            let a = match r.below(20) {
+            let a = match r.below(21) {
                 0..=2 => Action::Walk(r.below(8) as u32),
                 3 | 4 => Action::Consider,
                 5 | 6 => Action::Loot,
@@ -1025,6 +1032,7 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
                 12 => Action::Cross,
                 13 => Action::Rez,
                 14 => Action::Talk(r.below(TALK.len()) as u32),
+                15 => Action::Mail(r.below(3) as u32),
                 _ => {
                     // a fight is followed by its loot
                     s.actions.push(Action::Melee(*r.pick(MELEE_SECONDS)?));

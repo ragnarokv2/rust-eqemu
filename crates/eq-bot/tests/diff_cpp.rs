@@ -539,19 +539,19 @@ fn free_tcp() -> u16 {
         .port()
 }
 
-/// The rust-login executable (cargo build, then the path cargo reports).
-fn rust_login_binary() -> PathBuf {
+/// A server executable of this workspace (cargo build, then the path cargo reports).
+fn rust_binary(name: &str) -> PathBuf {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "-p", "rust-login", "--message-format=json"])
+        .args(["build", "-p", name, "--message-format=json"])
         .output()
         .expect("run cargo");
-    assert!(out.status.success(), "cargo build -p rust-login");
+    assert!(out.status.success(), "cargo build -p {name}");
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-        .filter(|j| j["target"]["name"] == "rust-login")
+        .filter(|j| j["target"]["name"] == name)
         .find_map(|j| j["executable"].as_str().map(Into::into))
-        .expect("rust-login executable path")
+        .unwrap_or_else(|| panic!("{name} executable path"))
 }
 
 struct Creds {
@@ -1101,6 +1101,7 @@ fn start_cpp(
     scratch: &str,
     patches: &Path,
     zones: usize,
+    ucs: bool,
 ) -> CppStack {
     std::fs::create_dir_all(tmp.join("logs")).unwrap();
     for f in std::fs::read_dir(patches).unwrap().flatten() {
@@ -1220,6 +1221,14 @@ fn start_cpp(
                 90
             ),
             "the second C++ zone did not register with world (see {}/zone2.log)",
+            tmp.display()
+        );
+    }
+    if ucs {
+        procs.push(spawn("ucs", &[], None));
+        assert!(
+            wait_log(&tmp.join("world.log"), "New UCS Server connection from", 90),
+            "C++ ucs did not reach world (see {}/ucs.log)",
             tmp.display()
         );
     }
@@ -2132,6 +2141,7 @@ struct RustStack {
     world_task: tokio::task::JoinHandle<World>,
     ztmp: PathBuf,
     _login: Guard,
+    _ucs: Option<Guard>,
     /// Dropped with the scenario, which ends the zones: one that runs on in the test process fails the queries of
     /// its spawn timers on the closed pool and takes CPU from the scenarios after it.
     _stop: tokio::sync::watch::Sender<()>,
@@ -2558,7 +2568,7 @@ async fn start_rust(
     }
     let log = std::fs::File::create(ztmp.join("rust-login.log")).unwrap();
     let _login = Guard(
-        Command::new(rust_login_binary())
+        Command::new(rust_binary("rust-login"))
             .arg(&ztmp)
             .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
             .stdout(Stdio::from(log))
@@ -2572,14 +2582,14 @@ async fn start_rust(
     ));
 
     let zone_ports = free_udp();
+    let ucs_port = free_tcp();
     let wdb = WorldDb::with_scratch_prefix(sp.clone(), &prefix);
     let json = format!(
         r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
         "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
         "loginserver1":{{"host":"127.0.0.1","port":"{ltcp}","account":"a","password":"p"}}}},
-        "ucs":{{"host":"127.0.0.1","port":"{}"}},
+        "ucs":{{"host":"127.0.0.1","port":"{ucs_port}"}},
         "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
-        free_tcp(),
         zone_ports + 8
     );
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -2604,6 +2614,41 @@ async fn start_rust(
     tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ltcp, tx.clone()));
     let world_task = tokio::spawn(world::run(w, rx));
     assert!(wait_log_async(&ztmp.join("rust-login.log"), "world registered", 20).await);
+    // mail goes through the chat server (diff_fuzz)
+    let _ucs = if diff_fuzz::owns(kind) {
+        let dir = ztmp.join("ucs");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = serde_json::json!({"server": {
+            "database": {"host": c.host, "port": c.port.to_string(), "username": c.user,
+                         "password": c.pass, "db": scratch},
+            "world": {"shortname": "tst", "key": KEY,
+                      "tcp": {"ip": "127.0.0.1", "port": world_tcp.to_string()}},
+            "ucs": {"port": ucs_port.to_string()}}});
+        std::fs::write(dir.join("eqemu_config.json"), cfg.to_string()).unwrap();
+        let log = std::fs::File::create(ztmp.join("ucs.log")).unwrap();
+        let ucs = Guard(
+            Command::new(rust_binary("rust-ucs"))
+                .arg("--config")
+                .arg(dir.join("eqemu_config.json"))
+                .arg("--opcodes")
+                .arg(
+                    Path::new(&std::env::var("EQBOT_CPP_SRC").unwrap())
+                        .join("utils/patches/mail_opcodes.conf"),
+                )
+                .env("RUST_UCS_TABLE_PREFIX", &prefix)
+                .stdout(Stdio::from(log))
+                .spawn()
+                .unwrap(),
+        );
+        assert!(
+            wait_log_async(&ztmp.join("ucs.log"), "Connected to 127.0.0.1", 30).await,
+            "rust-ucs did not reach world (see {}/ucs.log)",
+            ztmp.display()
+        );
+        Some(ucs)
+    } else {
+        None
+    };
     write_quests(kind, &ztmp, short);
     if diff_fuzz::owns(kind) {
         diff_fuzz::copy_maps(&ztmp.join("maps"), short);
@@ -2679,6 +2724,7 @@ async fn start_rust(
         world_task,
         ztmp,
         _login,
+        _ucs,
         _stop: stop,
         _zone_threads,
     }
@@ -3008,6 +3054,7 @@ async fn run(
             &scratch,
             &patches,
             if two_zones(kind) { 2 } else { 1 },
+            diff_fuzz::owns(kind),
         )
     });
     let extra: &[&str] = if kind == "aacast" {

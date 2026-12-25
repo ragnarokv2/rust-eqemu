@@ -227,7 +227,7 @@ where
             .await
             .unwrap_or_else(|e| panic!("{q}: {e}"));
     }
-    let cpp = start_cpp(Path::new(bin), &tmp, c, scratch, &patches, 1);
+    let cpp = start_cpp(Path::new(bin), &tmp, c, scratch, &patches, 1, false);
     let cpp_out = drive(Side {
         cfg: cpp.cfg.clone(),
         db: (sp.clone(), String::new()),

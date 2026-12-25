@@ -67,7 +67,11 @@ impl Db {
             .db_name(Some(db));
         Db {
             pool: Some(Pool::new(o)),
-            p: String::new(),
+            // test harnesses (eq-bot) point the binary at scratch copies, as with RUST_LOGIN_TABLE_PREFIX
+            p: std::env::var("RUST_UCS_TABLE_PREFIX")
+                .ok()
+                .filter(|p| p.starts_with("zz_"))
+                .unwrap_or_default(),
         }
     }
 

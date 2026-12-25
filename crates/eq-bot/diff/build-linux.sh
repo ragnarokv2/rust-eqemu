@@ -21,4 +21,4 @@ cmake -S "$SRC" -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOO
   -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
   -DEQEMU_BUILD_PERL=OFF -DEQEMU_BUILD_LUA=ON -DEQEMU_BUILD_LOGIN=ON -DEQEMU_BUILD_CLIENT_FILES=OFF \
   -DEQEMU_BUILD_PCH=ON -DEQEMU_BUILD_TESTS=OFF
-cmake --build "$OUT" --target world zone loginserver shared_memory -- -k 0
+cmake --build "$OUT" --target world zone loginserver shared_memory ucs -- -k 0

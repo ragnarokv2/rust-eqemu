@@ -16,6 +16,7 @@ use mysql_async::prelude::Queryable;
 
 mod analyze;
 mod episode;
+mod mail;
 mod report;
 
 use analyze::{EpRes, Pair};
@@ -776,6 +777,13 @@ async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> 
             "character_data",
             format!("SELECT level, exp FROM {p}character_data WHERE name = '{name}'"),
         ),
+        // (numbers only: the text of a mail as a sum)
+        (
+            "mail",
+            format!(
+                "SELECT status, CRC32(CONCAT_WS('|', `from`, subject, body, `to`)) FROM {p}mail WHERE charid = {id} ORDER BY msgid"
+            ),
+        ),
         (
             "character_tasks",
             format!("SELECT taskid, slot, type FROM {p}character_tasks WHERE charid = {id}"),
@@ -1155,7 +1163,10 @@ async fn episode(
         }
         let me_before = u32::from(bot.with_model(|m| m.me.id));
         let mut bound = None;
-        let r = if *a == Action::Rez {
+        let mut mailed = vec![];
+        let r = if let Action::Mail(what) = *a {
+            mail::send(&cap, what).await.map(|t| mailed = t)
+        } else if *a == Action::Rez {
             match cleric.as_mut() {
                 Some(c) => resurrect(&mut bot, c, &mob)
                     .await
@@ -1254,6 +1265,7 @@ async fn episode(
             analyze::add_mate_tokens(&mut w, analyze::record(a, mid, mt_entries));
         }
         analyze::add_npc_casts(&mut w, npc);
+        w.tokens.extend(mailed);
         w.ids = ids;
         // (the mates' ids unify too: a raid's delegate names one by id)
         for (k, mt) in mates.iter().enumerate() {
@@ -1643,7 +1655,7 @@ async fn do_action(
     };
     match a {
         // episode() does these: they need the database, the cleric or the chat server
-        Action::Reset | Action::Rez => {}
+        Action::Reset | Action::Rez | Action::Mail(_) => {}
         Action::Melee(secs) => {
             let end = Instant::now() + Duration::from_secs(u64::from(*secs));
             bot.target_id(npc as u16);
@@ -2184,6 +2196,18 @@ fn masks() -> Vec<eq_bot::diff::Mask> {
         why,
     };
     m.extend([
+        range(
+            "OP_SetChatServer",
+            0,
+            usize::MAX,
+            "the chat server's port and the mail key, both new per stack",
+        ),
+        range(
+            "OP_SetChatServer2",
+            0,
+            usize::MAX,
+            "the chat server's port and the mail key, both new per stack",
+        ),
         range(
             "OP_Action",
             18,

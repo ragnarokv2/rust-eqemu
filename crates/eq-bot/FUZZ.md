@@ -71,6 +71,10 @@ when both stacks ran it, what follows is compared although both characters died.
 stock quest NPC beside the character (0 `Baxok_Curhunter`, 1 `Kimble_Nogflop`, the scripts of `diff_death/quests/`)
 and destroys what it summons.
 
+`act mail n` speaks to the chat server world named at the zone-in (`diff_fuzz/mail.rs`): 0 mails the character itself,
+reads the mail and marks it read, 1 mails a name nobody has, 2 mails itself and deletes. Both stacks run their chat
+server (`ucs`, `rust-ucs`); the replies and the mail rows are compared. Chat channels and buddies are not spoken to.
+
 Every character of every fuzz run carries one task (`global_player.lua` assigns it at a zone-in) whose five activities
 count a kill, a combine, loot, fishing and forage; the task rows are compared after the camp. Loot, fishing and forage
 are rolls, so their counts are compared only when no roll differed, and kills only when both stacks killed as often.

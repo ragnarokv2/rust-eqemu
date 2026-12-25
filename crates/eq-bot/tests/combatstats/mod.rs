@@ -637,7 +637,7 @@ async fn play_inner(
     let cpp_runs = if only == "rust" {
         vec![]
     } else {
-        let cpp = start_cpp(Path::new(bin), &tmp, c, scratch, &patches, 1);
+        let cpp = start_cpp(Path::new(bin), &tmp, c, scratch, &patches, 1, false);
         flow(
             cpp.cfg.clone(),
             &specs,

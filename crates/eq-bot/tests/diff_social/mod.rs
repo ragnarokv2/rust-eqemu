@@ -440,7 +440,7 @@ async fn play_inner(
     let cpp_run = if only == "rust" {
         StackRun::default()
     } else {
-        let cpp = start_cpp(Path::new(bin), &tmp, c, scratch, &patches, 1);
+        let cpp = start_cpp(Path::new(bin), &tmp, c, scratch, &patches, 1, false);
         stack_run(
             sc,
             "C++",

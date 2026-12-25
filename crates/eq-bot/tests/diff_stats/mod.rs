@@ -278,6 +278,7 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: s
             &scratch,
             &Path::new(&tree).join("utils/patches"),
             1,
+            false,
         );
         let cpp_obs = play(
             kind,

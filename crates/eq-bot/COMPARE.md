@@ -42,7 +42,7 @@ EQBOT_COMPARE_OUT=<folder> EQBOT_COMPARE_BOTS=10 EQBOT_COMPARE_SECS=300 EQBOT_CO
 
 ## Building the C++ side on Linux
 
-`diff/build-linux.sh <upstream source> <build dir>` builds `world zone loginserver shared_memory` (RelWithDebInfo,
+`diff/build-linux.sh <upstream source> <build dir>` builds `world zone loginserver shared_memory ucs` (RelWithDebInfo,
 `-O2 -g`, Perl off, Lua on) from Ubuntu 24.04 packages instead of vcpkg (the package list is in the script's header).
 It applies the test patch of DIFF.md to the source tree and reverts it afterwards, fetches upstream's websocketpp
 submodule (the system copy does not compile as C++20), and uses `diff/linux-shims/` for what Ubuntu lacks (CMake

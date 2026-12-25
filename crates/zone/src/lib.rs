@@ -208,6 +208,9 @@ pub mod metrics;
 pub mod misc_ops;
 pub mod mob;
 mod mob_info;
+mod mod_hooks;
+#[cfg(test)]
+mod modding_doc;
 pub mod movement;
 pub mod names;
 pub mod net;
@@ -368,6 +371,7 @@ pub mod writer;
 #[rustfmt::skip]
 pub mod rule_defaults;
 pub mod rules;
+mod script_commands;
 pub mod servertalk;
 pub mod spawn2;
 pub mod spawngroup;

@@ -1439,11 +1439,10 @@ impl Server {
             crate::log!(Error, "Unexpected OP_Sacrifice reply");
             return;
         };
+        // forgotten first: the sacrifice may leave this id to the corpse
+        c.tracking.sacrifice_caster = None;
         if confirm != 0 && self.entity.mob_ref(caster).is_some() {
             Box::pin(self.sacrifice(id, caster)).await;
-        }
-        if let Some(c) = self.cl(id) {
-            c.tracking.sacrifice_caster = None;
         }
     }
 
@@ -1518,13 +1517,11 @@ impl Server {
         let mut id = id;
         if self.rules.b("Character:LeaveCorpses") {
             let old = id;
-            if let Some(new_id) = self.entity.rekey_client(old) {
+            if let Some(new_id) = self.client_leaves_id_to_corpse(old) {
                 id = new_id;
-                self.container_rekey(old, new_id);
                 // deviation: `Client::Sacrifice` has no `RemoveFromTargets`, so upstream does not touch the targets of
                 // whoever had the sacrificed player targeted (no EVENT_TARGET_CHANGE, no raid assist refresh); here the
                 // common removal path does both
-                self.clear_combat_target(old);
                 if let Some(corpse) = self
                     .make_player_corpse(id, old, 0, crate::player_corpse::killed_by::NPC)
                     .await

@@ -39,24 +39,28 @@ impl std::fmt::Debug for FormulaHandle {
     }
 }
 
-/// FNV-1a for the rule map: its keys are short names the zone reads thousands of times a tick, and
-/// SipHash of the name was most of a rule read.
-struct Fnv(u64);
+/// The FxHash mix, eight bytes at a time, for the rule map: its keys are short names the zone reads
+/// thousands of times a tick, and hashing the name is most of a rule read.
+#[derive(Default)]
+struct RuleHash(u64);
 
-impl Default for Fnv {
-    fn default() -> Self {
-        Fnv(0xcbf2_9ce4_8422_2325)
+impl RuleHash {
+    fn mix(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
     }
 }
 
-impl std::hash::Hasher for Fnv {
+impl std::hash::Hasher for RuleHash {
     fn finish(&self) -> u64 {
-        self.0
+        // the map picks a bucket from the low bits, which a multiply mixes least
+        self.0.rotate_left(26)
     }
     fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        let (words, tail) = bytes.as_chunks::<8>();
+        for w in words {
+            self.mix(u64::from_le_bytes(*w));
         }
+        self.mix(tail.iter().fold(0, |t, &b| t << 8 | u64::from(b)));
     }
 }
 
@@ -64,7 +68,7 @@ impl std::hash::Hasher for Fnv {
 pub struct Rules {
     // shared: a clone (the zone clones the rules around every awaited database call) copies a pointer;
     // `set` copies the map first when another clone still holds it
-    values: std::sync::Arc<HashMap<&'static str, Val, std::hash::BuildHasherDefault<Fnv>>>,
+    values: std::sync::Arc<HashMap<&'static str, Val, std::hash::BuildHasherDefault<RuleHash>>>,
     pub(crate) formula: std::sync::Arc<eq_formulas::Rules>,
     /// the formula implementation (`Hooks::formulas`)
     pub formulas: FormulaHandle,
@@ -72,6 +76,8 @@ pub struct Rules {
     pub active_name: String,
     /// the rule table: ruletypes.h order, name, kind, default text (a fork passes its own, U1)
     defaults: RuleTable,
+    /// the `Mod:` rows: the settings of Lua scripts (ADR 0006), kept as text
+    mods: std::sync::Arc<std::collections::BTreeMap<String, String>>,
 }
 
 /// A rule table: (name, kind, default text)
@@ -125,6 +131,7 @@ impl Rules {
             // RuleManager's constructor: m_activeName("default")
             active_name: "default".into(),
             defaults,
+            mods: Default::default(),
         }
     }
 
@@ -132,6 +139,7 @@ impl Rules {
     pub fn reset(&mut self) {
         let fresh = Rules::with_defaults(self.defaults);
         self.values = fresh.values;
+        self.mods = fresh.mods;
         // the Lua mods' bridge is not a rule: it stays
         let mods = std::mem::take(&mut std::sync::Arc::make_mut(&mut self.formula).mods);
         self.formula = fresh.formula;
@@ -148,10 +156,20 @@ impl Rules {
         &*self.formulas.0
     }
 
-    /// SetRule: false for an empty name/value or an unknown rule.
+    /// The `Mod:` values that are set (`rule_values`, `#rules set`).
+    pub fn mod_values(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.mods
+    }
+
+    /// SetRule: false for an empty name/value or an unknown rule. A `Mod:` name is a script's setting:
+    /// its value is kept as it is, and read by the type the script declared.
     pub fn set(&mut self, name: &str, value: &str) -> bool {
         if name.is_empty() || value.is_empty() {
             return false;
+        }
+        if name.starts_with("Mod:") {
+            std::sync::Arc::make_mut(&mut self.mods).insert(name.into(), value.into());
+            return true;
         }
         let Some(&(n, k, _)) = self.defaults.iter().find(|(n, _, _)| *n == name) else {
             return false;
@@ -188,6 +206,7 @@ impl Rules {
                 };
                 ((*k).to_string(), t)
             })
+            .chain(self.mods.iter().map(|(k, v)| (k.clone(), v.clone())))
             .collect()
     }
 

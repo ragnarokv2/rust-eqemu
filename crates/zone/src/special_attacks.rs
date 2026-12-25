@@ -1028,6 +1028,17 @@ impl Server {
             return false;
         }
         let chance = skill_up_chance(&self.rules, skillval, chancemodi);
+        let chance = self
+            .mod_value("GetSkillUpChance", &[id], |srv| {
+                use eq_quest_lua::ModVal::Num;
+                vec![
+                    ("self", srv.mod_mob(id)),
+                    ("chance", Num(chance)),
+                    ("skill_id", Num(s as f64)),
+                    ("skill_value", Num(skillval.into())),
+                ]
+            })
+            .unwrap_or(chance);
         if self.roll_real(0.0, 99.0) >= chance {
             return false;
         }

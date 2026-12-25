@@ -4,6 +4,7 @@ use super::*;
 
 /// The `eq.*` functions of lua_general.cpp this slice binds.
 pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
+    crate::register::install(lua, eq, me.clone())?;
     crate::instance_api::install(lua, eq, me.clone())?;
     crate::expedition_api::install(lua, eq, me.clone())?;
     crate::data_api::install(lua, eq, me.clone())?;

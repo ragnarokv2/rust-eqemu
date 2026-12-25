@@ -2,8 +2,13 @@
 //! Run: `cargo test --release -p rust-zone --lib -- --ignored --nocapture perf_bench`
 
 use crate::client::{Client, ClientState, ConnState};
+use crate::combat::tests::warrior_with;
+use crate::combat::{client_mob, npc_mob};
+use crate::combat_data::CombatData;
 use crate::npc::Npc;
 use crate::npc_types::NpcType;
+use eq_formulas::mob::HIGHEST_SKILL;
+use std::hint::black_box;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -32,6 +37,46 @@ async fn perf_bench_1000_mobs_100_clients() {
 #[ignore = "timing"]
 async fn perf_bench_1000_mobs_npc_to_npc_aggro() {
     bench(100, 1000, 3000.0, true).await;
+}
+
+/// the combat Mob of an NPC and of a client, and every skill cap once; each line is a timed loop of each
+#[test]
+#[ignore = "timing"]
+fn perf_bench_combat_mob() {
+    let mut db = CombatData::default();
+    for class in 1u8..=16 {
+        for skill in 0..=HIGHEST_SKILL as u8 {
+            for level in 1u8..=100 {
+                db.caps.insert((class, level, skill), 100);
+            }
+            db.cap_max_level.insert((class, skill), 75);
+        }
+    }
+    let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+    (n.level, n.class_) = (60, 1);
+    let (c, rules) = warrior_with(10, 10);
+    let loops = 200_000;
+    let ns_each = |f: &mut dyn FnMut()| {
+        let t = Instant::now();
+        for _ in 0..loops {
+            f();
+        }
+        t.elapsed().as_secs_f64() * 1e9 / f64::from(loops)
+    };
+    for _ in 0..3 {
+        let npc = ns_each(&mut || {
+            black_box(npc_mob(black_box(&n), &db, &rules));
+        });
+        let client = ns_each(&mut || {
+            black_box(client_mob(black_box(&c), &db, &rules));
+        });
+        let caps = ns_each(&mut || {
+            for i in 0..=HIGHEST_SKILL {
+                black_box(db.cap(1, black_box(60), i));
+            }
+        });
+        println!("npc_mob {npc:.0} ns, client_mob {client:.0} ns, all caps {caps:.0} ns");
+    }
 }
 
 async fn bench(clients: usize, mobs: usize, area: f32, npc_aggro: bool) {

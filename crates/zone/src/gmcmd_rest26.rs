@@ -1641,7 +1641,7 @@ impl Server {
             }
             let Some(z) = self.zone.as_ref() else { return };
             let cache = &z.spawns.loot;
-            if cache.table(tid).is_none() {
+            if cache.table_passing(tid, &self.content).is_none() {
                 if global {
                     self.gm_red(id, &format!("Global Loot table not found [{tid}]"));
                     continue;
@@ -1655,10 +1655,10 @@ impl Server {
                     "# Lootdrop ID [{}] drop_limit [{}] min_drop [{}] mult [{}] probability [{}]",
                     e.lootdrop_id, e.droplimit, e.mindrop, e.multiplier, e.probability
                 ));
-                if cache.drop(e.lootdrop_id).is_none() {
+                if cache.drop(e.lootdrop_id, &self.content).is_none() {
                     continue;
                 }
-                for f in cache.drop_entries(e.lootdrop_id) {
+                for f in cache.drop_entries(e.lootdrop_id, &self.content) {
                     let count = counts.get(&(f.item_id as u32)).copied().unwrap_or(0);
                     let link =
                         crate::inventory::item_link(self.get_item(f.item_id as u32).as_deref());

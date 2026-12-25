@@ -11,7 +11,7 @@ The commands below are typed in the game chat by a game master. As shipped, `#re
 | What | Where it lives | Good for |
 |---|---|---|
 | Quest scripts | Lua files in the `quests` folder | What NPCs, players, items, spells and zones do |
-| Lua mods | Lua files in the `mods` folder | A few server-wide formulas (damage, experience, and so on) |
+| Lua mods | Lua files in the `mods` folder | Server-wide formulas (damage, experience, and so on), new `#commands`, settings of their own |
 | Rules | the `rule_values` table | Settings and rates |
 | Content | the other database tables | Items, NPCs, spawns, loot, merchants, spells, tasks |
 
@@ -57,7 +57,9 @@ quest-check
 It reports, one line each as `file:line: message`: files with a typing mistake that stops them from loading,
 `eq.` functions, constants and methods this server does not have, misspelled event names (`event_sya`), and
 files that can never be loaded (wrong folder, a name no NPC, item or spell has, or hidden behind another
-file). It ends with a count. `errors` are things that break; `warnings` are files that do nothing.
+file). It also reports a function in a mod that looks like a misspelled hook (`GetRespwanTime`), a command or
+setting registered twice, a command the server already has, and a setting not named `Mod:<mod>:<setting>`
+(only names written out in quotes are checked). It ends with a count. `errors` are things that break; `warnings` are files that do nothing.
 
 It reads NPC, item, spell and zone names from the database in `eqemu_config.json`. `quest-check --no-db`
 skips that, and `quest-check some/folder` checks another folder. It cannot tell which kind of object a method
@@ -95,7 +97,185 @@ in the order they should run. Do not leave empty lines or comments in that list,
 The hooks a mod can define are: `MeleeMitigation`, `ApplyDamageTable`, `AvoidDamage`, `CheckHitChance`,
 `TryCriticalHit`, `CommonOutgoingHitSuccess`, `CommonDamage`, `HealDamage`, `IsImmuneToSpell`,
 `CalcSpellEffectValue_formula`, `GetRequiredAAExperience`, `GetEXPForLevel`, `GetExperienceForKill`,
-`SetEXP`, `SetAAEXP`, `UpdatePersonalFaction` and `RegisterBug`.
+`SetEXP`, `SetAAEXP`, `UpdatePersonalFaction`, `RegisterBug` and the ones in the next table.
+
+When several mods define the same hook, all of them run, in the order of `load_order.txt`. The last value a mod
+returns is the one used, and one mod saying `ignore_default` is enough to use it. A mod that returns nothing
+changes nothing.
+
+### More hooks
+
+Each gets the number the server worked out and may put another in its place:
+
+To try this one, save it as `mods/respawn.lua`, add the line `respawn.lua` to `mods/load_order.txt` and type
+`#reload quest` in the game. No restart and no build. The other examples of mods, commands and settings go in
+the same way.
+
+```lua
+-- Monsters come back twice as fast.
+function GetRespawnTime(e)
+    return { ignore_default = true, return_value = e.time / 2 }
+end
+```
+
+Both fields are needed: without `ignore_default = true` the server's own number stands. `e.self` is the player
+in question and `e.other` the second mob, where there is one.
+
+| Hook | Fields of `e` | `return_value` | Notes |
+|---|---|---|---|
+| `GetRespawnTime` | `time`, `npc_type_id`, `level`, `spawn_point_id` | seconds, 1 to 4,000,000 | when an NPC of a spawn point dies, not when it despawns |
+| `GetMerchantPriceMod` | `self`, `other` (the merchant), `price_mod`, `reverse` | price factor, 0.001 to 1000 | `reverse` is true when the player sells |
+| `GetTradeskillChance` | `self`, `chance`, `recipe_id`, `tradeskill`, `trivial` | percent, 0 or more | game masters and trap removal always succeed; the AA that saves a failed combine still applies |
+| `GetSkillUpChance` | `self`, `chance`, `skill_id`, `skill_value` | percent, 0 or more | not asked for tradeskill skill-ups |
+| `GetDeathExpLoss` | `self`, `other` (the killer), `exp_loss` | experience points, 0 or more | asked even when the server would take nothing |
+| `GetMaxHP` | `self`, `max_hp` | 1 or more | runs every time the server works out a player's stats, in combat too: keep it small |
+| `GetMaxMana` | `self`, `max_mana` | 0 or more | the same |
+| `GetHPRegen` | `self`, `hp_regen` | points per tic, 0 or more | once per player per tic; a drain (negative regeneration) is not asked |
+| `GetManaRegen` | `self`, `mana_regen` | points per tic, 0 or more | the same |
+
+A hook that fails, returns something that is no number or a number outside its range changes nothing: the server
+uses its own number and notes it in `#questerrors`, once per hook until the next reload. `GetMaxHP` and
+`GetMaxMana` differ: see below.
+
+**Nothing stops a script that never finishes.** A loop without an end (`while true do end`) in a hook, a command
+or a quest freezes the zone, and you have to stop the server's zone process. There is no protection against this:
+try a new script on a test server first.
+
+Prices: the server asks `GetMerchantPriceMod` for both factors when a shop window opens and keeps them until
+the player opens a window again. A merchant whose factors your hook leaves alone is priced exactly as without a
+mod. Where it changes them, selling a stack never pays more than that merchant charges for the same stack, or
+than the price without a mod where buying got no cheaper. So an item that a cheaper merchant gives away for 0
+copper also sells for 0 there. The window has one selling factor for all items, so under a changed merchant it can
+quote more than is paid. None of this stops buying at a cheap merchant and selling at a dear one, or coming back
+when your hook has changed its answer: keep the factors steady if that matters. The factors need the rule
+`Merchant:UsePriceMod`, which is on by default.
+
+While `GetMaxHP` or `GetMaxMana` fails or returns a wrong value, or a mod that had the hook does not load, a
+player keeps the hook's last answer, also after `#reload quest`: a typo cuts nobody's hit points. A player who
+enters the zone meanwhile has no last answer and gets what your other mods or the server give. Taking the hook out
+goes back to the server's number. `#reload quest hard` forgets the last answers.
+
+In `GetMaxHP`, `GetMaxMana`, `GetHPRegen` and `GetManaRegen`, `e.self` only knows its hit points, maximum hit
+points, level, race, class and gender. A new maximum never heals and never kills: current hit points and mana are
+only cut down to it. While a quest script is running your hook cannot be asked: the maximum stays at the hook's last
+answer for that player, and regeneration uses the server's own number. The character window and the quest functions that report regeneration or a
+price factor also show the server's own number.
+
+### What a hook costs
+
+A hook no mod defines costs about 30 nanoseconds where the server asks for it. Defining one, even an empty one,
+costs about 50 microseconds per call, nearly all of it the hand-over to the script thread and back (measured on a
+4-core x86 cloud machine; yours will differ), plus whatever the function does. A thousand calls a second is then
+5% of a zone's main thread, so define the hooks you use and no others, above all of `GetMaxHP`, `GetMaxMana`,
+the regeneration hooks and the combat hooks. To measure on your machine:
+`cargo test --release -p rust-zone --lib -- --ignored --nocapture perf_bench_one_mod_hook`.
+
+### Commands of your own
+
+A mod, `global_npc`, `global_player` or `script_init` can add a `#command`:
+
+```lua
+-- #heal: a GM with status 100 or more is healed to full.
+eq.register_command("heal", "Heals you", 100, function(e)
+    e.self:SetHP(e.self:GetMaxHP())
+    e.self:Message(15, "Healed.")
+end)
+```
+
+It is `eq.register_command(name, help, status, handler)`. The name is small letters, digits and `_`. The
+handler gets what `event_command` gets: `e.self` is the player, `e.args` the words after the command. The
+status is the lowest account status that may use it: 0 lets every player, and if you leave it out it is 80, so a
+forgotten status keeps players out. The command is listed by `#help` and logged like the server's own.
+Type `#heal` in the game to use this one.
+
+A row in `command_settings` with the command's name replaces the status and can give it aliases
+(`#reload commands` reads it). That goes for a row left over from something else too: one with access 0 opens
+your command to every player, so look at the table before you reuse a name. You cannot take the name of a
+command the server has, or one that another script has; that is an error in `#questerrors`. Taking the script
+out and reloading removes the command.
+
+A global script that registers is loaded at once instead of at its first event; the server finds it by the text
+`register_command` or `register_setting` in the file, so do not build those names.
+
+### Settings of your own
+
+A number a mod uses can be a setting, so that it changes without editing Lua. With this mod in place,
+`#rules set Mod:respawn:scale 0.25` makes monsters come back in a quarter of the usual time:
+
+```lua
+eq.register_setting("Mod:respawn:scale", "real", 0.5, "Part of the normal respawn time that monsters take")
+
+function GetRespawnTime(e)
+    return { ignore_default = true, return_value = e.time * eq.get_setting("Mod:respawn:scale") }
+end
+```
+
+The name is `Mod:<your mod>:<setting>` (letters, digits and `_`, at most 64 characters in all). The types are
+`int`, `real`, `bool` and `string`. The value is the `rule_values` row of that name, or the default when there
+is none. `#rules get`, `set`, `setdb` and `values Mod` work on it as on any rule. A row that is not of the
+setting's type (a `bool` reads `true`/`false`, `yes`/`no`, `on`/`off`, `enabled`/`disabled`, `1`/`0`) gives the
+default and a note in `#questerrors`.
+
+### Things that need no new hook
+
+**Extra loot and coin.** Put this in `quests/global/global_npc.lua`. If that file already has an `event_spawn`,
+put the lines inside it.
+
+```lua
+-- Monsters of level 10 and up carry 5 gold, and one in twenty also has item 1001.
+function event_spawn(e)
+    if e.self:GetLevel() >= 10 and not e.self:IsPet() then
+        e.self:AddLootCash(0, 0, 5, 0) -- copper, silver, gold, platinum
+        if math.random(20) == 1 then
+            e.self:AddItem(1001, 1) -- item number, how many
+        end
+    end
+end
+```
+
+`AddLootCash` sets the coin: it replaces what the monster would have carried.
+
+**Faster monsters.** The same file and event:
+
+```lua
+-- Monsters run faster (their usual run speed is about 1.25).
+function event_spawn(e)
+    if not e.self:IsPet() then
+        e.self:ModifyNPCStat("runspeed", "1.6")
+    end
+end
+```
+
+**Faster players.** A script cannot set a player's speed, but it can cast a speed spell on them. This is a mod
+file, like the command above:
+
+```lua
+-- #wolf: any player gets Spirit of Wolf (spell 278).
+eq.register_command("wolf", "Run faster for a while", 0, function(e)
+    e.self:SpellFinished(278, e.self)
+end)
+```
+
+**Group experience.** How much a group earns is set by rules, with no script: `Character:GroupExpMultiplier`
+(0.5), `Character:GroupMemberEXPModifier` (0.2 for each extra member up to five) and
+`Character:FullGroupEXPModifier` (2.16, for six). Bigger numbers give more. A mod can then change what one
+player receives with `SetEXP`. That hook is not told whether the player is in a group, so this also counts for
+kills made alone:
+
+```lua
+-- Players below level 20 get half as much again from kills.
+local KILL = 2
+
+function SetEXP(e)
+    local gained = e.set_exp - e.current_exp
+    if gained > 0 and e.exp_source == KILL and e.self:GetLevel() < 20 then
+        return { ignore_default = true, return_value = e.current_exp + math.floor(gained * 1.5) }
+    end
+end
+```
+
+Only one `SetEXP` answer is used: with this mod and the double experience one below, the one listed last in
+`load_order.txt` wins.
 
 ### Example: double experience
 
@@ -197,5 +377,6 @@ connection. Other tables may be left empty in that zone: reload them again once 
 
 - Changing how the server itself works: a Rust [plugin](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/plugins.md)
   or a [fork](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/forking.md).
-- New quest functions, new mod hooks, new GM commands, new rule names, new game packets.
+- New quest functions, new mod hooks, new rules of the server's own, new game packets. (New `#commands` and
+  settings for your scripts need no build.)
 - A new version of the server.

@@ -762,11 +762,13 @@ impl Client {
         self.calc_rest_state(rules, rest_blocked);
         // DoHPRegen
         let regen = self.calc_hp_regen(data, rules, false);
+        let regen = self.mod_regen("GetHPRegen", "hp_regen", regen, data, rules);
         self.set_hp(self.combat_hp() + regen);
         let health = self.send_hp_update(false);
         // DoManaRegen: at full mana only a buff that drains mana still counts
         if !(self.mana >= self.max_mana && self.buffs.mana_regen >= 0) {
             let r = self.calc_mana_regen(rules, false);
+            let r = self.mod_regen("GetManaRegen", "mana_regen", r, data, rules);
             self.set_mana(self.mana + r);
         }
         // DoEnduranceRegen

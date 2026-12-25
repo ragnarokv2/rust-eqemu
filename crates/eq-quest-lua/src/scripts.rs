@@ -33,6 +33,7 @@ impl Inner {
             st.encounters_loaded.clear();
             st.registered.clear();
             st.running.clear();
+            st.reg.clear();
         }
         // luaL_newstate + luaL_openlibs (all libraries, debug included, like upstream)
         // SAFETY: loading the debug library is what upstream does; scripts are trusted server content.
@@ -56,6 +57,7 @@ impl Inner {
         self.st.borrow_mut().loading = true;
         self.run_init_scripts(&lua);
         self.load_mods();
+        self.load_registering_globals();
         // as after an event: what the init scripts spawned is made once this returns
         let mut st = self.st.borrow_mut();
         st.loading = false;
@@ -127,7 +129,9 @@ impl Inner {
             }
             // the file is already known, so the host (which has no event snapshot here) is not asked
             let file = self.st.borrow().files.get(&package).cloned();
+            let mut registered = Default::default();
             if let Some(file) = file {
+                registered = self.st.borrow_mut().reg.take(&file);
                 self.load_script(&file, &package);
             }
             if let (Some(n), true) = (&encounter, was_active) {
@@ -138,7 +142,9 @@ impl Inner {
                 && let Some(old) = old
             {
                 let _ = lua.set_named_registry_value(&package, old);
-                self.st.borrow_mut().loaded.insert(package);
+                let mut st = self.st.borrow_mut();
+                st.reg.restore(registered);
+                st.loaded.insert(package);
             }
         }
         self.st.borrow().errors.iter().cloned().collect()
@@ -182,10 +188,15 @@ impl Inner {
             });
         }
         for f in files.into_iter().filter(|f| f.exists()) {
+            self.st.borrow_mut().reg.file = Some(f.clone());
             let r = std::fs::read(&f)
                 .map_err(mlua::Error::external)
                 .and_then(|src| lua.load(src).set_name(format!("@{}", f.display())).exec());
+            let mut st = self.st.borrow_mut();
+            st.reg.file = None;
             if let Err(e) = r {
+                st.reg.take(&f);
+                drop(st);
                 self.add_error(e.to_string());
             }
         }
@@ -314,6 +325,12 @@ impl Inner {
             .files
             .insert(package.to_string(), file.to_path_buf());
         let lua = self.lua();
+        let outer = {
+            let mut st = self.st.borrow_mut();
+            let may = matches!(package, "global_npc" | "global_player")
+                || st.mods.iter().any(|m| m == package);
+            std::mem::replace(&mut st.reg.file, may.then(|| file.to_path_buf()))
+        };
         let result: mlua::Result<()> = (|| {
             let src = std::fs::read(file).map_err(mlua::Error::external)?;
             let env = lua.create_table()?;
@@ -330,11 +347,15 @@ impl Inner {
                 .set_environment(env)
                 .exec()
         })();
+        self.st.borrow_mut().reg.file = outer;
         match result {
             Ok(()) => {
                 self.st.borrow_mut().loaded.insert(package.to_string());
             }
-            Err(e) => self.add_error(e.to_string()),
+            Err(e) => {
+                self.st.borrow_mut().reg.take(file);
+                self.add_error(e.to_string());
+            }
         }
     }
 

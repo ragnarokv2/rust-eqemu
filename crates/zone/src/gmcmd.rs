@@ -192,6 +192,8 @@ pub struct Commands {
     recs: Vec<Rec>,
     names: HashMap<String, usize>,
     subs: Vec<CommandSubsettings>,
+    /// the `command_settings` rows of names the server has no command for: status and aliases
+    pub(crate) other_rows: HashMap<String, (i16, Vec<String>)>,
 }
 
 impl Commands {
@@ -312,7 +314,13 @@ impl Server {
             .keys()
             .filter(|c| !cmds.names.contains_key(*c) && *c != "perf")
             .collect();
-        if !orphans.is_empty() {
+        // the row of a script's command stays, also while its script is off or does not load
+        let scripted = || {
+            self.quests
+                .as_ref()
+                .is_some_and(|q| q.registers_commands(&self.cfg.dir.join("mods")))
+        };
+        if !orphans.is_empty() && !scripted() {
             let list = orphans
                 .iter()
                 .map(|c| format!("'{}'", eq_db_repos::escape(c)))
@@ -368,6 +376,8 @@ impl Server {
             cmds.subs.len(),
             settings.len()
         );
+        settings.retain(|c, _| !cmds.names.contains_key(c));
+        cmds.other_rows = settings;
         self.gm_commands = cmds;
         true
     }
@@ -441,6 +451,7 @@ impl Server {
         let command: String = sep.a(0).chars().skip(1).collect();
         let idx = match self.command_access(id, message, ignore_status) {
             Ok(idx) => idx,
+            Err((-2, _)) => return self.script_command_dispatch(id, message, ignore_status),
             Err((code, text)) => {
                 if let (Some(text), Some(c)) = (text, self.cl(id)) {
                     c.message(WHITE, text);
@@ -452,6 +463,14 @@ impl Server {
             self.gm_commands.recs[idx].admin,
             self.gm_commands.recs[idx].func,
         );
+        self.command_used(id, &command, admin, message);
+        Box::pin(self.run_command(id, func, &sep)).await;
+        0
+    }
+
+    /// What command_realdispatch does with a command that is about to run: the log, the player event
+    /// and EVENT_GM_COMMAND.
+    pub(crate) fn command_used(&mut self, id: u16, command: &str, admin: i16, message: &[u8]) {
         if admin >= COMMANDS_LOGGING_MIN_STATUS {
             let c = self.cl(id).map(|c| {
                 (
@@ -467,7 +486,7 @@ impl Server {
                 );
             }
         }
-        self.pe_gm_command(id, &command, message);
+        self.pe_gm_command(id, command, message);
         // EVENT_GM_COMMAND
         if self
             .quests
@@ -477,8 +496,6 @@ impl Server {
             let text = eq_db_repos::latin1_decode(message);
             self.quest_event_player(crate::quest::Event::GmCommand, id, &text);
         }
-        Box::pin(self.run_command(id, func, &sep)).await;
-        0
     }
 
     /// Client::SendGMCommand
@@ -501,17 +518,19 @@ impl Server {
                 return;
             };
             let mut lines = vec![];
-            let mut names: Vec<String> = self.gm_commands.names.keys().cloned().collect();
-            names.sort();
-            for n in names {
-                let r = &self.gm_commands.recs[self.gm_commands.names[&n]];
-                if !search.is_empty() && !n.contains(&search) && !r.desc.contains(&search) {
+            let mut list = self.script_command_help();
+            list.extend(self.gm_commands.names.iter().map(|(n, &i)| {
+                let r = &self.gm_commands.recs[i];
+                (n.clone(), r.desc.to_string(), r.admin)
+            }));
+            list.sort();
+            for (n, desc, admin) in list {
+                if !search.is_empty() && !n.contains(&search) && !desc.contains(&search) {
                     continue;
                 }
-                if status < r.admin {
+                if status < admin {
                     continue;
                 }
-                let desc = r.desc;
                 let phrase = format!("#{n}");
                 let link = crate::data_bucket::saylink_text(&self.db, &phrase, true, &phrase).await;
                 lines.push(format!("{link} | {desc}"));
@@ -971,6 +990,32 @@ mod tests {
             .map(|(_, b)| String::from_utf8_lossy(&b).into_owned())
             .collect();
         assert!(!told.join("|").contains("cannot cast detrimental"));
+    }
+
+    /// `Group::CastGroupSpell` hands every member to `SpellOnTarget` (groups.cpp:826-848), and `SpellFinished` casts on
+    /// an ungrouped caster itself (spells.cpp:2700): a harmful group spell, a bard's group dispel, reaches the caster,
+    /// whom it may attack ("you can attack yourself", aggro.cpp:739). Before, the group spell lost every target that was
+    /// on the caster's side, the caster included, and did nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn castspell_of_a_harmful_group_spell_lands_on_the_caster() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.zone.as_mut().unwrap().can_combat = true;
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = 27; // cancel magic
+        sp.formula.target_type = 41; // ST_Group
+        sp.formula.good_effect = 1;
+        sp.formula.detrimental = true;
+        sp.aoe_range = 25.0;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        let c = &s.entity.clients[&id];
+        assert!(c.outbox.iter().any(|(o, _)| *o == eq_rof2::ops::OP_Action));
     }
 
     /// `#castspell` is `SpellFinished(spell_id, t)`, which takes the spell's endurance cost (spells.cpp:2772-2777): a

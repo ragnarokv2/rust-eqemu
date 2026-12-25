@@ -103,8 +103,8 @@ impl Server {
         let c = self.entity.clients.get(&id)?;
         let p = &c.pp;
         Some(Cur {
-            texture: u8::MAX,
-            helm: u8::MAX,
+            texture: c.texture,
+            helm: c.helmtexture,
             hair: p.hairstyle,
             hair_color: p.haircolor,
             beard: p.beard,
@@ -216,6 +216,12 @@ impl Server {
             c.race = new_race;
             c.gender = new_gender;
             c.size = new_size;
+            if helm != max8 {
+                c.helmtexture = helm;
+            }
+            if texture != max8 {
+                c.texture = texture;
+            }
         }
         let mut p: Illusion_Struct = eq_rof2::pod::zeroed();
         p.spawnid = u32::from(id);
@@ -307,5 +313,45 @@ mod tests {
         // race 0: back to the type's race
         s.send_illusion(nid, &Appearance::default());
         assert_eq!(s.entity.npcs[&nid].race, 1);
+    }
+
+    /// Mob::SendIllusionPacket keeps the texture on a player too (mob.cpp): a fade sends texture 0, the next
+    /// illusion that names none sends it again, and Mob::FillSpawnStruct shows it. Before, 0xFF both times.
+    #[test]
+    fn a_player_keeps_the_texture_an_illusion_left() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.race = 1;
+        let cid = s.entity.add_client(c);
+        let fade = Appearance {
+            race_id: 1,
+            texture: 0,
+            ..Default::default()
+        };
+        s.send_illusion(cid, &fade);
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        let wolf = Appearance {
+            race_id: 42,
+            ..Default::default()
+        };
+        s.send_illusion(cid, &wolf);
+        let c = &s.entity.clients[&cid];
+        let (_, d) = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Illusion)
+            .expect("an OP_Illusion");
+        assert_eq!(d[73], 0);
+        let spawn = c.fill_spawn_struct(false).spawn;
+        assert_eq!({ spawn.mount_color }, 0);
+        assert_eq!(
+            (
+                spawn.equipment.Slot[0].Material,
+                spawn.equipment.Slot[1].Material
+            ),
+            (0xFF, 0)
+        );
     }
 }

@@ -1258,6 +1258,18 @@ impl Server {
         c.zone_summon_location = to;
         c.zonesummon_id = zone_id as u16;
         c.zonesummon_ignorerestrictions = 0;
+        // ProcessMovePC says why the client moves (zoning.cpp:722-737); Rewind only comes through zone_pc
+        match mode {
+            crate::client::ZoneMode::SummonPC => c.message_string(
+                crate::worldserver::chat::YELLOW,
+                crate::spell_last::PLAYER_SUMMONED,
+            ),
+            crate::client::ZoneMode::GMSummon => c.message(
+                crate::worldserver::chat::YELLOW,
+                "You have been summoned by a GM!",
+            ),
+            _ => {}
+        }
         // RequestClientZoneChange_Struct {zone_id u16, instance_id u16, y, x, z, heading, type}
         let mut b = (zone_id as u16).to_le_bytes().to_vec();
         b.extend((instance_id as u16).to_le_bytes());
@@ -1273,6 +1285,10 @@ impl Server {
             crate::client::ZoneMode::GateToBindPoint | crate::client::ZoneMode::ZoneToBindPoint
         ) {
             c.position[..3].copy_from_slice(&to[..3]);
+        }
+        // and a summon the whole position (zoning.cpp:903-905)
+        if mode == crate::client::ZoneMode::SummonPC {
+            c.position = to;
         }
     }
 

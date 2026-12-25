@@ -24,6 +24,24 @@ pub fn owns(kind: &str) -> bool {
     kind == "fuzz"
 }
 
+/// The task every character is given. Its activities count what a session does anyway; by activity id: a kill, a combine
+/// (both sure), then loot, fishing and forage (rolls).
+const FUZZ_TASK: u32 = 999_999;
+
+/// Gives [`FUZZ_TASK`] to whoever enters a zone without it.
+pub fn write_quests(kind: &str, dir: &std::path::Path) {
+    if !owns(kind) {
+        return;
+    }
+    let g = dir.join("quests").join("global");
+    std::fs::create_dir_all(&g).unwrap();
+    std::fs::write(
+        g.join("global_player.lua"),
+        format!("function event_enter_zone(e)\n  if not e.self:IsTaskActive({FUZZ_TASK}) and not e.self:IsTaskCompleted({FUZZ_TASK}) then\n    e.self:AssignTask({FUZZ_TASK})\n  end\nend\n"),
+    )
+    .unwrap();
+}
+
 /// `EQBOT_FUZZ_LIVE=1` (with `EQBOT_FUZZ_MAPS=<a folder with base/<zone>.map, the EQEmu/maps layout>`): the NPCs of the episodes
 /// aggro, move and cast like the stock ones, and both zones load the zone's map. Without it they stand still, have no spells and
 /// are immune to fear and flight, because the C++ zone has no map to flee on and dies in `Map::FindCeiling`.
@@ -397,6 +415,18 @@ pub async fn prepare(
         // zones stay loaded while nobody is in them
         "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:AutoShutdownDelay', '3600000')".to_string(),
         "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:KillProcessOnDynamicShutdown', 'false')".to_string(),
+        format!("REPLACE INTO tasks (id, type, title, description, repeatable) VALUES ({FUZZ_TASK}, 2, 'Session task', '', 1)"),
+        format!("DELETE FROM task_activities WHERE taskid = {FUZZ_TASK}"),
+        // one step: all five count at once (TaskActivityType, common/tasks.h: Kill, TradeSkill, Loot, Fish, Forage)
+        format!(
+            "INSERT INTO task_activities (taskid, activityid, step, activitytype, goalcount, npc_match_list, item_id_list) VALUES {}",
+            [2, 6, 3, 7, 8]
+                .iter()
+                .enumerate()
+                .map(|(i, t)| format!("({FUZZ_TASK}, {i}, 1, {t}, 100, '', '')"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     ] {
         c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
     }
@@ -666,6 +696,16 @@ async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> 
         (
             "character_data",
             format!("SELECT level, exp FROM {p}character_data WHERE name = '{name}'"),
+        ),
+        (
+            "character_tasks",
+            format!("SELECT taskid, slot, type FROM {p}character_tasks WHERE charid = {id}"),
+        ),
+        (
+            "character_activities",
+            format!(
+                "SELECT taskid, activityid, donecount FROM {p}character_activities WHERE charid = {id}"
+            ),
         ),
         // (not the pet's name, hit points, mana or ticks: a draw, a fight and the clock; the C++ also writes an empty row for no
         // suspended minion)

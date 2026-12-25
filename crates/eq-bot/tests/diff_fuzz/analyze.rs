@@ -1112,6 +1112,11 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             "character_currency" => died,
             // (the same number of kills pays the same experience, whatever else rolled)
             "character_data" => died || (rolled && kills(&p.cpp) != kills(&p.rust)),
+            // the task's kills and combines (activity 0 and 1) likewise; loot, fish and forage are rolls
+            "character_activities" => match r.split(',').nth(1) {
+                Some("0" | "1") => died || (rolled && kills(&p.cpp) != kills(&p.rust)),
+                _ => rolled,
+            },
             _ => false,
         };
         if skip || mate_died {
@@ -2041,7 +2046,10 @@ mod tests {
                 "character_corpses",
             ]
             .map(|t| format!("{t}:{n}"))
-            .to_vec()
+            .into_iter()
+            // the task's kill count and its forage count
+            .chain([0, 4].map(|a| format!("character_activities:{n},{a},{n}")))
+            .collect::<Vec<_>>()
         };
         let tables = |toks: &[&str], items_roll: bool| -> BTreeSet<String> {
             let side = |toks: &[&str], n: u32| EpRes {
@@ -2066,12 +2074,18 @@ mod tests {
             "character_currency",
             "character_data",
             "character_spells",
+            "character_activities",
         ]);
         assert_eq!(tables(&["fmsg:425"], false), kept);
         // coin goes only with a death
         assert_eq!(
             tables(&["fmsg:425"], true),
-            set(&["character_currency", "character_data", "character_spells"])
+            set(&[
+                "character_currency",
+                "character_data",
+                "character_spells",
+                "character_activities"
+            ])
         );
         assert_eq!(
             tables(&["kill"], false),
@@ -2113,7 +2127,7 @@ mod tests {
         assert_eq!(moved("inventory:23,1001,20", "inventory:33,1001,20"), 2);
         assert_eq!(moved("inventory:23,1001,20", "inventory:23,1001,18"), 0);
         assert_eq!(moved("inventory:33,5,1", "inventory:33,6,1"), 0);
-        assert_eq!(tables(&[], false).len(), 10, "the same dice: everything");
+        assert_eq!(tables(&[], false).len(), 11, "the same dice: everything");
     }
 
     #[test]

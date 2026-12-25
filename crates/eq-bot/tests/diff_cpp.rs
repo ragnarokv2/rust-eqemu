@@ -3719,6 +3719,7 @@ fn write_quests(kind: &str, dir: &Path, short: &str) {
     diff_economy::write_quests(kind, dir, short);
     diff_zoning::write_quests(kind, dir, short);
     diff_quest::write_quests(kind, dir, short);
+    diff_fuzz::write_quests(kind, dir);
     if kind != "quest" {
         diff_social::write_quests(kind, dir, short);
         return;

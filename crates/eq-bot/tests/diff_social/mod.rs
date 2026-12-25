@@ -127,7 +127,7 @@ fn npc_templates() -> Vec<String> {
 /// a task reads and the shared tasks that are over).
 pub fn extra_tables(kind: &str) -> &'static [&'static str] {
     match kind {
-        "ssk" => &[
+        "ssk" | "fuzz" => &[
             "character_tasks",
             "character_activities",
             "completed_tasks",

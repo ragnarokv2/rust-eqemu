@@ -1108,7 +1108,7 @@ impl Server {
                 announced.map(|window| std::mem::replace(&mut buff.row.numhits, window));
             // SpellEffect returns false: a buff that cannot be added (it does not stack)
             let holder = self.buff_holder(caster, target, entry);
-            let Some(slot) = self.add_spell_buff(holder, entry, buff) else {
+            let Some(slot) = self.add_spell_buff_aimed(holder, target, entry, buff) else {
                 return false;
             };
             if let Some(hits) = rune_hits

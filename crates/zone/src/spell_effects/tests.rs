@@ -651,6 +651,7 @@ async fn a_bind_sight_buff_goes_on_the_caster() {
         s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 6.0, 0.0, 0.0];
         s.buffs_mut(caster).unwrap().slots.resize_with(25, || None);
         s.buffs_mut(pet).unwrap().slots.resize_with(25, || None);
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
         if overridden {
             s.proc_level_override = 5;
         }
@@ -676,6 +677,14 @@ async fn a_bind_sight_buff_goes_on_the_caster() {
             !on_caster,
             "override {overridden}: the target"
         );
+        // no whole buff list for a caster who is not their own target: the hit number packet of the tail only
+        // (`all_buffs` at byte 4). Before, the list went out too
+        let lists = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, b)| *op == eq_rof2::ops::OP_BuffCreate && b[4] == 1)
+            .count();
+        assert_eq!(lists, 0, "override {overridden}");
         assert!(
             !s.spell_finished_false,
             "the cast took hold (override {overridden})"

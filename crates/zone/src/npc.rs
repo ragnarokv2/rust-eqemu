@@ -3,6 +3,7 @@
 //! CreateSpawnPacket), the name rules (EntityList::RemoveNumbers/MakeNameUnique) and the race
 //! tables movement reads (GetZOffset, GetRaceGenderDefaultHeight).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::client::{float_to_eq12, float_to_eq19};
@@ -451,9 +452,9 @@ impl Npc {
     /// What the item bonuses and the light are made from: the NPC's `equipment[]`, but a bot's is the bots's inventory
     /// (`m_inv`), as `Bot::CalcItemBonuses` and `Bot::UpdateEquipmentLight` read it (`equipment[]` of a bot holds
     /// only the slots that show, `Bot::BotAddEquipItem`).
-    pub fn item_source(&self) -> [Option<Arc<crate::item_data::ItemData>>; 23] {
+    pub fn item_source(&self) -> Cow<'_, [Option<Arc<crate::item_data::ItemData>>; 23]> {
         let Some(b) = self.bot.as_deref() else {
-            return self.equipment.clone();
+            return Cow::Borrowed(&self.equipment);
         };
         let mut e: [Option<Arc<crate::item_data::ItemData>>; 23] = Default::default();
         for w in &b.worn {
@@ -461,7 +462,7 @@ impl Npc {
                 *s = Some(w.item.clone());
             }
         }
-        e
+        Cow::Owned(e)
     }
 
     /// Mob::UpdateActiveLight's pick (GetActiveLightType): the innate light, or the equipment's when it is brighter.

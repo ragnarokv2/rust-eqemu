@@ -921,9 +921,20 @@ impl Server {
             c.message_string(EMOTE, TRADESKILL_TRIVIAL);
         }
         let over = over_trivial(raw, spec.trivial);
+        let chance = self.mod_value("GetTradeskillChance", &[id], |s| {
+            use eq_quest_lua::ModVal::Num;
+            vec![
+                ("self", s.mod_mob(id)),
+                ("chance", Num(ch.chance.into())),
+                ("recipe_id", Num(spec.recipe_id.into())),
+                ("tradeskill", Num(spec.tradeskill.into())),
+                ("trivial", Num(spec.trivial.into())),
+            ]
+        });
+        let chance = chance.map_or(ch.chance, |v| v as f32);
         let res = self.ts_real(0.0, 99.0) as f32;
         // aa_chance: ReduceTradeskillFail of the skill (AA and buffs; the item bonus is not computed)
-        let mut ok = ts == skill::REMOVE_TRAPS || gm || ch.chance > res;
+        let mut ok = ts == skill::REMOVE_TRAPS || gm || chance > res;
         if !ok {
             let aa_chance = self.bonus_sum_limit(id, 268, Some(ts as i32));
             ok = self.ts_int(0, 99) < aa_chance;

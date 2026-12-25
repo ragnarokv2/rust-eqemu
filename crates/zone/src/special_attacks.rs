@@ -784,7 +784,12 @@ impl Server {
         }
         // can't damage own pet (aggro.cpp:763-770): `GetOwner()` of any kind, an NPC's pet included; it falls back to the swarm
         // owner (mob.cpp:4526-4538)
-        let owner_of = |id: u16| self.entity.npcs.get(&id).and_then(Self::owner_of_npc);
+        let owner_of = |id: u16| {
+            self.entity
+                .npcs
+                .get(&id)
+                .and_then(|n| Self::owner_of_npc(n))
+        };
         if owner_of(target) == Some(source) || owner_of(source) == Some(target) {
             return false;
         }
@@ -1023,6 +1028,17 @@ impl Server {
             return false;
         }
         let chance = skill_up_chance(&self.rules, skillval, chancemodi);
+        let chance = self
+            .mod_value("GetSkillUpChance", &[id], |srv| {
+                use eq_quest_lua::ModVal::Num;
+                vec![
+                    ("self", srv.mod_mob(id)),
+                    ("chance", Num(chance)),
+                    ("skill_id", Num(s as f64)),
+                    ("skill_value", Num(skillval.into())),
+                ]
+            })
+            .unwrap_or(chance);
         if self.roll_real(0.0, 99.0) >= chance {
             return false;
         }

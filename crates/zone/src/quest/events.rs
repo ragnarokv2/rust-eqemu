@@ -228,7 +228,7 @@ impl Server {
         let npc_type = known
             .map(|k| k.0)
             .filter(|n| n.id == npc)
-            .or_else(|| self.entity.npcs.get(&npc))
+            .or_else(|| self.entity.npcs.get(&npc).map(|n| &**n))
             .filter(|n| n.bot.is_none() && n.merc.is_none() && event.lua_event() == event)
             .map(|n| n.npc_type.npc_id);
         if let (Some(t), Some(q)) = (npc_type, &self.quests)
@@ -256,12 +256,12 @@ impl Server {
         // (the zone controller's event knows the dying NPC without being about its own scripts)
         let known_npc = known.map(|k| k.0).filter(|n| n.id == npc);
         let is_bot = known_npc
-            .or_else(|| self.entity.npcs.get(&npc))
+            .or_else(|| self.entity.npcs.get(&npc).map(|n| &**n))
             .is_some_and(|n| n.bot.is_some());
         // a merc's are `parse->EventMerc`: `merc.lua` (a merc is never `IsBot()`)
         let is_merc = !is_bot
             && known_npc
-                .or_else(|| self.entity.npcs.get(&npc))
+                .or_else(|| self.entity.npcs.get(&npc).map(|n| &**n))
                 .is_some_and(|n| n.merc.is_some());
         // set before the call: what the script says goes out while it still runs
         let departed = known_npc.map(|n| {
@@ -567,11 +567,10 @@ impl Server {
         extra_items: Vec<ItemInfo>,
     ) -> i32 {
         // no player handler for it: not worth the snapshot and the round trip
-        if self
-            .quests
-            .as_ref()
-            .is_none_or(|q| q.cached_player_sub(event) == Some(false))
-        {
+        if self.quests.as_ref().is_none_or(|q| {
+            q.cached_player_sub(event) == Some(false)
+                && !(event == Event::Command && q.is_script_command(data))
+        }) {
             return self.skip_event();
         };
         let mut snap = self.snap_begin();
@@ -756,10 +755,11 @@ impl Server {
     pub fn quest_mob_removed(&mut self, id: u16) {
         self.quest_prox_removed(id);
         // (also for a mob without timers: its entity variables go with it)
-        if let Some(q) = self.quests.as_ref()
-            && let Ok(t) = q.tx.lock()
-        {
-            let _ = t.send(Req::StopTimers(id as u32));
+        if let Some(q) = self.quests.as_ref() {
+            q.bridge.forget(id);
+            if let Ok(t) = q.tx.lock() {
+                let _ = t.send(Req::StopTimers(id as u32));
+            }
         }
     }
 
@@ -768,10 +768,11 @@ impl Server {
     pub(crate) fn quest_client_rekeyed(&mut self, old: u16, new: u16) {
         self.quest_prox_rekey(old, new);
         self.handin_rekey(old, new);
-        if let Some(q) = self.quests.as_ref()
-            && let Ok(t) = q.tx.lock()
-        {
-            let _ = t.send(Req::RekeyClient(u32::from(old), u32::from(new)));
+        if let Some(q) = self.quests.as_ref() {
+            q.bridge.rekey(old, new);
+            if let Ok(t) = q.tx.lock() {
+                let _ = t.send(Req::RekeyClient(u32::from(old), u32::from(new)));
+            }
         }
     }
 

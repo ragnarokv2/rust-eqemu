@@ -72,6 +72,8 @@ pub struct Rules {
     pub active_name: String,
     /// the rule table: ruletypes.h order, name, kind, default text (a fork passes its own, U1)
     defaults: RuleTable,
+    /// the `Mod:` rows: the settings of Lua scripts (ADR 0006), kept as text
+    mods: std::sync::Arc<std::collections::BTreeMap<String, String>>,
 }
 
 /// A rule table: (name, kind, default text)
@@ -125,6 +127,7 @@ impl Rules {
             // RuleManager's constructor: m_activeName("default")
             active_name: "default".into(),
             defaults,
+            mods: Default::default(),
         }
     }
 
@@ -132,6 +135,7 @@ impl Rules {
     pub fn reset(&mut self) {
         let fresh = Rules::with_defaults(self.defaults);
         self.values = fresh.values;
+        self.mods = fresh.mods;
         // the Lua mods' bridge is not a rule: it stays
         let mods = std::mem::take(&mut std::sync::Arc::make_mut(&mut self.formula).mods);
         self.formula = fresh.formula;
@@ -148,10 +152,20 @@ impl Rules {
         &*self.formulas.0
     }
 
-    /// SetRule: false for an empty name/value or an unknown rule.
+    /// The `Mod:` values that are set (`rule_values`, `#rules set`).
+    pub fn mod_values(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.mods
+    }
+
+    /// SetRule: false for an empty name/value or an unknown rule. A `Mod:` name is a script's setting:
+    /// its value is kept as it is, and read by the type the script declared.
     pub fn set(&mut self, name: &str, value: &str) -> bool {
         if name.is_empty() || value.is_empty() {
             return false;
+        }
+        if name.starts_with("Mod:") {
+            std::sync::Arc::make_mut(&mut self.mods).insert(name.into(), value.into());
+            return true;
         }
         let Some(&(n, k, _)) = self.defaults.iter().find(|(n, _, _)| *n == name) else {
             return false;
@@ -188,6 +202,7 @@ impl Rules {
                 };
                 ((*k).to_string(), t)
             })
+            .chain(self.mods.iter().map(|(k, v)| (k.clone(), v.clone())))
             .collect()
     }
 

@@ -755,7 +755,7 @@ impl Server {
                 || self.entity.npcs.get(&a).is_some_and(|x| x.current_hp > 0)
         });
         let fighting = |n: &crate::npc::Npc| n.ai.combat_event || n.current_hp <= 0;
-        if !alive || self.entity.npcs.get(&id).is_none_or(fighting) {
+        if !alive || self.entity.npcs.get(&id).is_none_or(|n| fighting(n)) {
             return;
         }
         let clean = self.clean_name_s(id);

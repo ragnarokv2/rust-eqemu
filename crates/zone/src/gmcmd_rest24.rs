@@ -66,7 +66,7 @@ impl Server {
         self.gm_msg(id, &format!("{who} {have} {count} PEQZone Flags."));
     }
 
-    /// #set haste [Percentage] [Save]: Mob::SetExtraHaste (a client target of a GM, else the caller), which the
+    /// #set haste [Percentage] [Save]: Mob::SetExtraHaste (a client or bot target of a GM, else the caller), which the
     /// haste calculation adds. Kept C++ quirk: the answer prints `%%` (fmt does not unescape it).
     async fn set_haste(&mut self, id: u16, sep: &Sep) {
         if sep.argnum < 2 || !sep.is_number(2) {
@@ -77,32 +77,45 @@ impl Server {
             return;
         }
         let gm = self.entity.clients.get(&id).is_some_and(|c| c.get_gm());
-        let t = if gm {
-            self.client_target_or_self(id)
-        } else {
-            id
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) if gm => Tgt::Client(t),
+            // IsOfClientBot
+            Some(Tgt::Npc(t))
+                if gm && self.entity.npcs.get(&t).is_some_and(|n| n.bot.is_some()) =>
+            {
+                Tgt::Npc(t)
+            }
+            _ => Tgt::Client(id),
         };
         let haste = crate::gmcmd::to_int(&sep.a(2)) as i32;
         let save = crate::gmcmd::to_bool(&sep.a(3));
-        let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
-        if let Some(c) = self.cl(t) {
-            c.extra_haste = haste;
+        match t {
+            Tgt::Client(t) => {
+                let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
+                if let Some(c) = self.cl(t) {
+                    c.extra_haste = haste;
+                }
+                if save
+                    && !self
+                        .gm_write(
+                            id,
+                            &format!(
+                                "UPDATE {} SET extra_haste = {haste} WHERE id = {cid}",
+                                self.db.t("character_data")
+                            ),
+                        )
+                        .await
+                {
+                    return;
+                }
+                self.refresh_client_attack_timers(t);
+            }
+            Tgt::Npc(bot) => {
+                let a = [f64::from(haste), f64::from(u8::from(save)), 0.0, 0.0];
+                self.quest_mob_more_set(bot, "SetExtraHaste", a).await;
+            }
         }
-        if save
-            && !self
-                .gm_write(
-                    id,
-                    &format!(
-                        "UPDATE {} SET extra_haste = {haste} WHERE id = {cid}",
-                        self.db.t("character_data")
-                    ),
-                )
-                .await
-        {
-            return;
-        }
-        self.refresh_client_attack_timers(t);
-        let d = self.target_desc(id, Tgt::Client(t), false);
+        let d = self.target_desc(id, t, false);
         self.gm_msg(
             id,
             &format!(
@@ -130,5 +143,25 @@ mod tests {
             run(&mut s, a, "#show peqzone_flags").await,
             ["You have no PEQZone Flags."]
         );
+    }
+
+    /// A targeted bot gets the haste (`IsOfClientBot`), not the GM. Before, the GM got it.
+    #[tokio::test]
+    async fn haste_of_a_targeted_bot() {
+        let (mut s, a, _b) = gm();
+        let row = eq_db_repos::tables::bot_data::BotData {
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let gm = s.entity.clients.get_mut(&a).unwrap();
+        gm.pp.gm = 1;
+        gm.combat.target = Some(bot);
+        run(&mut s, a, "#set haste 50").await;
+        assert_eq!(s.entity.npcs[&bot].extra_haste, 50);
+        assert_eq!(s.entity.clients[&a].extra_haste, 0);
     }
 }

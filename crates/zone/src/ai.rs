@@ -70,6 +70,8 @@ pub struct AiState {
     pub tic: Timer,
     /// `flee_mode`, `currently_fleeing`, `m_FearWalkTarget`
     pub flee_mode: bool,
+    /// a client's stand-in that levitates: its fear runs are straight
+    pub levitating: bool,
     pub currently_fleeing: bool,
     pub fear_target: [f32; 3],
     /// the HP at the last pass: a drop is a hit (`CheckFlee` runs when damaged)
@@ -97,6 +99,7 @@ impl AiState {
             z_clip: Timer::new(1000),
             tic: Timer::new(6000),
             flee_mode: false,
+            levitating: false,
             currently_fleeing: false,
             fear_target: [0.0; 3],
             last_hp: -1,
@@ -289,7 +292,7 @@ impl FearArea {
 }
 
 /// `Mob::CalculateNewFearpoint`: a random place to run to; `target` is where the mob's target stands.
-/// Leaves `currently_fleeing` false when none was found. Not ported: a levitating client's straight run.
+/// Leaves `currently_fleeing` false when none was found.
 pub fn calculate_new_fearpoint(
     ctx: &mut Ctx,
     n: &mut Npc,
@@ -425,7 +428,7 @@ pub fn calculate_new_fearpoint(
             },
         );
         // a fish stays in the water, and so does anything after 50 tries: its own z, in line of sight
-        if inliquid && (underwater || lp >= 50) {
+        if n.ai.levitating || (inliquid && (underwater || lp >= 50)) {
             if map.check_los(myloc, newloc) {
                 rz = me[2];
                 n.ai.currently_fleeing = true;
@@ -1741,6 +1744,13 @@ mod tests {
         // one that flees at low hit points (IsFeared, mob.h:1238) runs away, not at its target
         blind.ai.flee_mode = true;
         assert_ne!(point(&mut blind, &[20.0], moving, at), [7.0, 8.0, 9.0]);
+        // a levitating client runs straight: its own height, not the floor below
+        let mut lev = npc("");
+        lev.ai.levitating = true;
+        assert_eq!(
+            point(&mut lev, &[30.0, 0.0, 40.0, 0.0], FearArea::default(), None),
+            [30.0, 40.0, 0.0]
+        );
         let mut fish = npc("");
         std::sync::Arc::make_mut(&mut fish.npc_type).underwater = true;
         let kedge = FearArea {

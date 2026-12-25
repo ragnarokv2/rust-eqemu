@@ -913,6 +913,18 @@ fn rolls_items(ep: &Episode) -> bool {
     })
 }
 
+/// How long one episode may take. The run's budget bounds it too (its windows until then are compared), but each `Reset` of a
+/// session, a camp and a zone-in, comes on top: an episode that runs out of time has no rows to compare.
+fn episode_secs(ep: &Episode, budget: u64) -> u64 {
+    let resets = ep.actions.iter().filter(|a| **a == Action::Reset).count() as u64;
+    (240 + ep
+        .actions
+        .iter()
+        .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
+        .sum::<u64>())
+    .min(budget.saturating_add(90 * resets))
+}
+
 async fn run_episode(
     rust: bool,
     cfg: Config,
@@ -922,13 +934,7 @@ async fn run_episode(
     db: (mysql_async::Pool, String),
     at: (u32, f32, f32, f32),
 ) -> EpRes {
-    // (the run's budget also bounds one episode: its windows until then are compared)
-    let secs: u64 = (240
-        + ep.actions
-            .iter()
-            .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
-            .sum::<u64>())
-    .min(ONE_MAX.load(Ordering::Relaxed));
+    let secs = episode_secs(&ep, ONE_MAX.load(Ordering::Relaxed));
     let mut res = EpRes {
         items_roll: rolls_items(&ep),
         ..EpRes::default()
@@ -2602,6 +2608,20 @@ fn shrink(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_reset_does_not_eat_the_minutes_of_its_session() {
+        use super::episode::{Action, Episode};
+        let ep = |actions| Episode {
+            actions,
+            ..Episode::parse("class 1\nnpc 1").expect("an episode")
+        };
+        let long = vec![Action::Melee(1000)];
+        assert_eq!(super::episode_secs(&ep(long.clone()), 300), 300);
+        let reset = [long, vec![Action::Reset]].concat();
+        assert_eq!(super::episode_secs(&ep(reset.clone()), 300), 390);
+        assert_eq!(super::episode_secs(&ep(reset), u64::MAX), 1280);
+    }
+
     #[test]
     fn a_run_under_the_floor_gets_one_more_batch() {
         let run = |of: &str, n, c| (of.to_string(), (n, c));

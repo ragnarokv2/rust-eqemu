@@ -1321,9 +1321,10 @@ fn find_mob(m: &eq_bot::model::Model, mob: &str, corpse: bool) -> Option<u16> {
 /// Walks there; a walk that does not arrive is not an error (both stacks' windows tell).
 async fn go(bot: &mut Bot, (x, y, z): (f32, f32, f32)) {
     let far = bot.with_model(|m| (x - m.me.x).hypot(y - m.me.y));
-    let _ = bot
-        .move_to_and_wait(x, y, z, Duration::from_secs_f32(far / 28.0 + 15.0))
-        .await;
+    let limit = Duration::from_secs_f32(far / 28.0 + 15.0);
+    if let Err(e) = bot.move_to_and_wait(x, y, z, limit).await {
+        eprintln!("diff_fuzz: walk: {e}");
+    }
 }
 
 /// Walks to `gap` short of the spawn and faces it.
@@ -1615,12 +1616,13 @@ async fn do_action(
         }
         Action::Die => {
             fall(bot, me).await;
-            let _ = bot
-                .wait_until(
-                    |m| m.zoned_in() && !m.dead.contains_key(&m.me.id),
-                    Duration::from_secs(30),
-                )
-                .await;
+            let back = bot.wait_until(
+                |m| m.zoned_in() && !m.dead.contains_key(&m.me.id),
+                Duration::from_secs(30),
+            );
+            if let Err(e) = back.await {
+                eprintln!("diff_fuzz: not back from death: {e}");
+            }
             act(bot, Act::Wait(2000)).await;
             if let Some(id) = bot.with_model(|m| find_mob(m, mob, false)) {
                 approach(bot, id, 10.0).await;

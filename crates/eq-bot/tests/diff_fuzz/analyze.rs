@@ -223,8 +223,8 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
                 w.tokens.insert(format!("fmsg:{id}"));
                 // YOUR_HIT_DOT names the spell last: which ones tick hangs on the resist and interrupt rolls
                 if id == 9072 {
-                    let args = e.body.get(12..).unwrap_or_default().split(|&b| b == 0);
-                    if let Some(spell) = args.filter(|a| !a.is_empty()).last() {
+                    let mut args = e.body.get(12..).unwrap_or_default().split(|&b| b == 0);
+                    if let Some(spell) = args.rfind(|a| !a.is_empty()) {
                         w.tokens
                             .insert(format!("dot:{}", String::from_utf8_lossy(spell)));
                     }

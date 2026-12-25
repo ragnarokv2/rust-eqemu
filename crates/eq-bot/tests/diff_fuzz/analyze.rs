@@ -720,6 +720,19 @@ pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)
                 }
             }
         }
+        // an area spell's other target or caster: a bystander no actor list names, with another id on each stack
+        if matches!(ea.op.as_str(), "OP_Action" | "OP_Damage") {
+            for o in [0, 2] {
+                let (x, y) = (u16_at(&ea.body, o), u16_at(&eb.body, o));
+                let actor =
+                    |ids: &[(u8, u16)], v: u16| v >> 8 == 0xFE || ids.iter().any(|i| i.1 == v);
+                if x != y && x != 0 && y != 0 && !actor(ia, x) && !actor(ib, y) {
+                    for body in [&mut ea.body, &mut eb.body] {
+                        body[o..o + 2].copy_from_slice(&[0xFF, 0xFE]);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1875,6 +1888,10 @@ mod tests {
             one("OP_Action", &act(35, 93), &act(36, 94)),
             ["det cast OP_Action @33"]
         );
+        // a bystander's id differs between the stacks (the ids of `one`'s windows do not name it); no id at all does not
+        let on = |target: u32| with(56, &[(0, target)]);
+        assert_eq!(one("OP_Action", &on(21), &on(5)), none);
+        assert_eq!(one("OP_Action", &on(21), &on(0)).len(), 1);
 
         // mana, thirst, minutes played and the character id may differ; the platinum between them may not
         let profile = |noise: u32, platinum: u32| {

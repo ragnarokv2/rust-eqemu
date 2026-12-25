@@ -8,7 +8,8 @@
 //!
 //! Opt-in: `EQBOT_COMBAT=1` (the scenarios take minutes), with the variables of diff_cpp. Nothing is seeded: both
 //! stacks roll their own dice. Tuning: `EQBOT_COMBAT_SECS` (the length of a fight, default 240) and
-//! `EQBOT_COMBAT_BOTS` (bots per class and level, default 3). Each test prints its table (the rows of
+//! `EQBOT_COMBAT_BOTS` (bots per class and level, default 3); `EQBOT_COMBAT_FIGHTERS=1` keeps only the first
+//! fighter (one player, one monster). Each test prints its table (the rows of
 //! DIFF_COMBAT.md) and writes it to `$EQBOT_COMBAT_OUT/<area>.md` when that is set.
 
 pub mod stats;
@@ -1207,6 +1208,7 @@ fn fighters(npc: impl Fn(u32, u32) -> Npc, mode: Mode, tank: bool) -> Vec<Fighte
             }
         }
     }
+    v.truncate(env_num("EQBOT_COMBAT_FIGHTERS", u64::MAX) as usize);
     v
 }
 

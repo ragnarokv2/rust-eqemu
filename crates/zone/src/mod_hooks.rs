@@ -557,4 +557,30 @@ end
         s.quests_load(false);
         assert_eq!(hp(&mut s, new), 5);
     }
+
+    /// Sacrifice leaves a corpse like a death does, so what is kept by entity id follows the player too.
+    #[tokio::test]
+    async fn a_sacrificed_player_takes_what_is_kept_by_id_to_the_new_one() {
+        let (mut s, id, npc) = zone_fixture();
+        let _dir = load(&mut s, "sacrifice", &always("GetMaxHP", "4321"));
+        s.rules.set("Character:LeaveCorpses", "true");
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.level, c.pp.level, c.pp.exp) = (50, 50, 100_000_000);
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        assert_eq!(c.max_hp, 4321);
+        c.tracking.sacrifice_caster = Some(npc);
+        s.gm_tools.object.insert(id, 77);
+        let mut yes = [0; 12];
+        yes[8] = 1;
+        s.handle_sacrifice(id, &yes).await;
+        let new = *s.entity.clients.keys().next().unwrap();
+        assert_ne!(new, id, "the corpse has the old id");
+        assert_eq!(s.gm_tools.object.get(&new), Some(&77));
+        assert_eq!(s.entity.clients[&new].tracking.sacrifice_caster, None);
+        // the mod cannot be asked while a script runs: the maximum kept for the player stands
+        s.quests.as_ref().unwrap().mod_bridge().set_busy(true);
+        let c = s.entity.clients.get_mut(&new).unwrap();
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        assert_eq!(c.max_hp, 4321);
+    }
 }

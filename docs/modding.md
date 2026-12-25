@@ -107,6 +107,10 @@ changes nothing.
 
 Each gets the number the server worked out and may put another in its place:
 
+To try this one, save it as `mods/respawn.lua`, add the line `respawn.lua` to `mods/load_order.txt` and type
+`#reload quest` in the game. No restart and no build. The other examples of mods, commands and settings go in
+the same way.
+
 ```lua
 -- Monsters come back twice as fast.
 function GetRespawnTime(e)
@@ -131,6 +135,10 @@ in question and `e.other` the second mob, where there is one.
 
 A hook that fails, returns something that is no number or a number outside its range changes nothing: the server
 uses its own number and notes it in `#questerrors`, once per hook until the next reload.
+
+**Nothing stops a script that never finishes.** A loop without an end (`while true do end`) in a hook, a command
+or a quest freezes the zone, and you have to stop the server's zone process. There is no protection against this:
+try a new script on a test server first.
 
 Prices: the server asks `GetMerchantPriceMod` for both factors when a shop window opens and keeps them until
 the player opens a window again, so the price on screen is the price charged. A player is never paid more for an
@@ -169,6 +177,7 @@ It is `eq.register_command(name, help, status, handler)`. The name is small lett
 handler gets what `event_command` gets: `e.self` is the player, `e.args` the words after the command. The
 status is the lowest account status that may use it: 0 lets every player, and if you leave it out it is 80, so a
 forgotten status keeps players out. The command is listed by `#help` and logged like the server's own.
+Type `#heal` in the game to use this one.
 
 A row in `command_settings` with the command's name replaces the status and can give it aliases
 (`#reload commands` reads it). You cannot take the name of a command the server has, or one that another script
@@ -179,7 +188,8 @@ A global script that registers is loaded at once instead of at its first event; 
 
 ### Settings of your own
 
-A number a mod uses can be a setting, so that it changes without editing Lua:
+A number a mod uses can be a setting, so that it changes without editing Lua. With this mod in place,
+`#rules set Mod:respawn:scale 0.25` makes monsters come back in a quarter of the usual time:
 
 ```lua
 eq.register_setting("Mod:respawn:scale", "real", 0.5, "Part of the normal respawn time that monsters take")
@@ -194,6 +204,67 @@ The name is `Mod:<your mod>:<setting>` (letters, digits and `_`, at most 64 char
 is none. `#rules get`, `set`, `setdb` and `values Mod` work on it as on any rule. A row that is not of the
 setting's type (a `bool` reads `true`/`false`, `yes`/`no`, `on`/`off`, `enabled`/`disabled`, `1`/`0`) gives the
 default and a note in `#questerrors`.
+
+### Things that need no new hook
+
+**Extra loot and coin.** Put this in `quests/global/global_npc.lua`. If that file already has an `event_spawn`,
+put the lines inside it.
+
+```lua
+-- Monsters of level 10 and up carry 5 gold, and one in twenty also has item 1001.
+function event_spawn(e)
+    if e.self:GetLevel() >= 10 and not e.self:IsPet() then
+        e.self:AddLootCash(0, 0, 5, 0) -- copper, silver, gold, platinum
+        if math.random(20) == 1 then
+            e.self:AddItem(1001, 1) -- item number, how many
+        end
+    end
+end
+```
+
+`AddLootCash` sets the coin: it replaces what the monster would have carried.
+
+**Faster monsters.** The same file and event:
+
+```lua
+-- Monsters run faster (their usual run speed is about 1.25).
+function event_spawn(e)
+    if not e.self:IsPet() then
+        e.self:ModifyNPCStat("runspeed", "1.6")
+    end
+end
+```
+
+**Faster players.** A script cannot set a player's speed, but it can cast a speed spell on them. This is a mod
+file, like the command above:
+
+```lua
+-- #wolf: any player gets Spirit of Wolf (spell 278).
+eq.register_command("wolf", "Run faster for a while", 0, function(e)
+    e.self:SpellFinished(278, e.self)
+end)
+```
+
+**Group experience.** How much a group earns is set by rules, with no script: `Character:GroupExpMultiplier`
+(0.5), `Character:GroupMemberEXPModifier` (0.2 for each extra member up to five) and
+`Character:FullGroupEXPModifier` (2.16, for six). Bigger numbers give more. A mod can then change what one
+player receives with `SetEXP`. That hook is not told whether the player is in a group, so this also counts for
+kills made alone:
+
+```lua
+-- Players below level 20 get half as much again from kills.
+local KILL = 2
+
+function SetEXP(e)
+    local gained = e.set_exp - e.current_exp
+    if gained > 0 and e.exp_source == KILL and e.self:GetLevel() < 20 then
+        return { ignore_default = true, return_value = e.current_exp + math.floor(gained * 1.5) }
+    end
+end
+```
+
+Only one `SetEXP` answer is used: with this mod and the double experience one below, the one listed last in
+`load_order.txt` wins.
 
 ### Example: double experience
 

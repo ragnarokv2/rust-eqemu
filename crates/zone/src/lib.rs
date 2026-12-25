@@ -209,6 +209,8 @@ pub mod misc_ops;
 pub mod mob;
 mod mob_info;
 mod mod_hooks;
+#[cfg(test)]
+mod modding_doc;
 pub mod movement;
 pub mod names;
 pub mod net;

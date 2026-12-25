@@ -613,12 +613,21 @@ impl Server {
         let send_to = s(&p.send_to);
         let note = s(&p.note);
 
-        // the send writes the sender's side itself, not through the queue: what is queued goes first.
-        // shortcut: a queue that stays behind is not waited out; the removal below then writes after it
+        // the send writes the sender's side itself, not through the queue: what is queued goes first, or
+        // nothing is sent
         if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id)
             && self.writer.wait_at(cid, "parcel send").await.is_err()
         {
-            log!(Debug, "A parcel is sent with saves still queued");
+            let merchant = self.parcel_merchant_name(npc_id).unwrap_or_default();
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::YELLOW,
+                    &format!("{merchant} tells you, 'Unfortunately, I cannot send your parcel at this time. Please try again later.'"),
+                );
+            }
+            self.do_parcel_cancel(id).await;
+            self.send_parcel_ack(id);
+            return;
         }
         // what may need a connection of its own comes first: none while the send's is held
         self.load_parcels_if_unknown(id).await;

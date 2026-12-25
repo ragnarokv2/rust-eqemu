@@ -28,7 +28,7 @@ Three limits of the queue:
 |---|---|---|---|
 | Player trade: both sides' items and coin (`trade_pc.rs`, `trade_swap`) | Run twice, same result. | One transaction for both characters. Coin offered in an open window stays saved as its owner's. | fixed |
 | NPC hand-in: the items handed in, and the items and coin the script gives for them (`trade.rs`) | Run twice, same result. | One transaction. | fixed |
-| Sending a parcel: an item or coin (`parcels.rs`, `do_parcel_send`) | The parcel is read back; if that fails, the sender is kicked and what was sent is not saved back to them. | The parcel and what leaves the sender are one transaction, while the sender's save queue keeps up. | fixed |
+| Sending a parcel: an item or coin (`parcels.rs`, `do_parcel_send`) | The parcel is read back; if that fails, the sender is kicked and what was sent is not saved back to them. | The parcel and what leaves the sender are one transaction. Nothing is sent while the sender's saves are behind. | fixed |
 | Retrieving a parcel: an item or coin (`parcels.rs`, `do_parcel_retrieve`) | Run twice, same result. | The parcel's delete and the save of what it pays are one transaction. | fixed |
 | Guild bank deposit and withdrawal (`guild_bank.rs`) | The cursor is read back; if that fails, the player is kicked and their items are not saved. | One transaction. | fixed |
 | Veteran reward claim (`ops_items.rs`, `try_reward`) | One claim is used for one item. | The claim is taken first, in the item's transaction; without it nothing is given. | fixed |
@@ -40,7 +40,7 @@ Three limits of the queue:
 | Crystals to items and back (`augments.rs`) | Run twice, same result. | One transaction. | fixed |
 | Augment insert, remove, destroy (`augments.rs`, `handle_augment_item`) | Run twice, same result. | One transaction. | fixed |
 | Barter sale in the same zone (`barter.rs`, `barter_sale`) | Run twice, same result. | Both sides' items and coin are one transaction; refused, neither side changes. | fixed |
-| Bazaar buy in the same zone (`trader.rs`, `buy_trader_item`) | Run twice, same result. | Coin goes with the item, for both sides. | fixed |
+| Bazaar buy in the same zone (`trader.rs`, `buy_trader_item`) | Run twice, same result. | The buyer's coin and item and the trader's item and pay are one transaction. | fixed |
 | Bazaar parcel purchase (`trader.rs`, `bazaar_purchase_request`) | Run twice, same result. | The buyer's parcel, the item off the trader, the pay and the trader's row are one transaction. | fixed |
 | Shared bank of a character with no `inventory` rows (`inventory_db.rs`, `build_inventory`) | Not a lost reply. | Not a crash: the shared bank is loaded and sent. | fixed |
 

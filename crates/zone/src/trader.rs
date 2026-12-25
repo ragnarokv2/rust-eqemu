@@ -1288,6 +1288,7 @@ impl Server {
         }
         // RoF+ prices one item
         out.price = price;
+        let full = self.entity.clients.get(&id).map_or([0; 4], |c| c.purse());
         if !self
             .cl(id)
             .is_some_and(|c| c.take_money_from_pp(total, false))
@@ -1339,27 +1340,56 @@ impl Server {
         } else {
             buy.charges.max(0) as u16
         };
-        // the buyer's coin and copy are saved together, then what leaves the trader with their pay
-        // the trader's inventory save is held until the buyer's copy is saved (the two characters' saves run
-        // on separate queues), so a crash duplicates at worst and never loses
-        // (`SendTraderItem` before `FindAndNukeTraderItem`, as trading.cpp:1486-1506 does)
-        let got = self.writer.mark(buyer_cid);
+        // what leaves the trader, as `find_and_nuke_trader_item` will leave it, and their pay
+        let sold_slot = self.find_trader_item(trader, tbs.item_id as i32, out.quantity as u16);
+        let was =
+            sold_slot.and_then(|s| self.entity.clients.get(&trader)?.items.inv.get(s).cloned());
+        let left = was
+            .clone()
+            .filter(|i| i.is_stackable() && i.charges > out.quantity as i16)
+            .map(|mut i| {
+                i.charges -= out.quantity as i16;
+                i
+            });
+        let pay = [total % 10, total / 10 % 10, total / 100 % 10, total / 1000].map(|v| v as i64);
         let before = self.barter_snapshot(id);
         let on_cursor = self
             .entity
             .clients
             .get(&id)
             .map_or(0, |c| c.items.inv.cursor.len());
-        // one transaction: a crash never takes the coin without the item (TakeMoneyFromPP's SaveCurrency)
-        self.hold_pay(buyer_cid);
-        self.hold_coin(id);
+        // both characters' halves are saved together (`SendTraderItem`, then what the trader loses)
+        self.hold_sale(buyer_cid, trader_cid);
+        self.hold_coin_change(id, full);
         self.send_trader_item(id, buy.id(), give, &t).await;
-        self.commit_pay(buyer_cid).await;
+        if let Some(s) = sold_slot {
+            self.hold_op(trader_cid, InvOp::Slot(s, left));
+        }
+        self.hold_op(trader_cid, InvOp::CoinChange(pay, rand::random()));
+        let sale = self.take_held_saves(true);
+        let got = self.writer.mark(buyer_cid);
+        self.submit_sale(buyer_cid, trader_cid, sale, None).await;
         if !self.writer.landed(&got, "bazaar buy").await {
-            // the buyer's copy is not in the tables: the trader keeps theirs and the coin goes back
+            // not confirmed: memory goes back, and so do the tables behind the sale should it still be
+            // written (nothing is made when it was given up)
+            self.hold_sale(buyer_cid, trader_cid);
             self.unbuy(id, before, on_cursor).await;
+            let short = self.entity.clients.get(&id).map_or([0; 4], |c| c.purse());
             if let Some(c) = self.cl(id) {
                 c.add_money_to_pp(total, true);
+            }
+            self.hold_coin_change(id, short);
+            if let (Some(s), Some(was)) = (sold_slot, was) {
+                self.hold_op(trader_cid, InvOp::Slot(s, Some(was)));
+            }
+            self.hold_op(
+                trader_cid,
+                InvOp::CoinChange(pay.map(|v| -v), rand::random()),
+            );
+            let undo = self.take_held_saves(true);
+            self.submit_sale(buyer_cid, trader_cid, undo, Some(got))
+                .await;
+            if let Some(c) = self.entity.clients.get(&id) {
                 let (cid, pp) = (c.character_id, c.saved_pp());
                 crate::writer::save_currency(&self.writer, cid, &pp).await;
             }
@@ -1368,11 +1398,6 @@ impl Server {
         }
         // `Trader->AddMoneyToPP(.., true)` (trading.cpp:1463), here only once the sale stands: a sale that
         // is taken back has told the trader nothing
-        let before_pay = self
-            .entity
-            .clients
-            .get(&trader)
-            .map_or([0; 4], |c| c.purse());
         if let Some(c) = self.cl(trader) {
             c.add_money_to_pp(total, true);
         }
@@ -1389,17 +1414,11 @@ impl Server {
             )
             .await;
         }
-        self.hold_inventory_saves();
+        // its save of the trader's slot writes again what the sale wrote
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
-        self.hold_coin_change(trader, before_pay);
-        let trader_out = self.take_held_saves(true);
-        // the buyer's copy is saved: what leaves the trader is not dropped however late
-        self.items.moving = true;
-        self.submit_held_saves(trader_cid, trader_out).await;
-        self.items.moving = false;
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
-        // the buyer's alone: the trader's pay commits with what leaves them, or not at all
+        // the buyer's alone: the trader's pay was saved with the sale
         if let Some(cl) = self.entity.clients.get(&id) {
             let (cid, pp) = (cl.character_id, cl.saved_pp());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
@@ -2184,8 +2203,9 @@ impl Server {
         }
         .await;
         let written = ok(r, "CharacterParcelsRepository::InsertOne") != 0;
-        // shortcut: an unreadable COMMIT counts as sold, so nothing is in two places; if it was not made
-        // the buyer is out the coin and the log has it. A durable check would settle it.
+        // shortcut: a COMMIT that cannot be read back goes on as made, but the pay is not saved below: if
+        // it was not made the trader keeps the item unpaid, if it was they are short the coin. The buyer
+        // has paid either way and the log has it. A durable check would settle it.
         if !written && !sender.unknown {
             self.bazaar_answer(d, PURCHASE_REFUSED);
             return;
@@ -2193,7 +2213,8 @@ impl Server {
         if !written {
             log!(
                 Error,
-                "Bazaar sale of trader [{trader_cid}] to [{buyer_cid}] for [{total}] copper may not be saved"
+                "Bazaar sale of item [{}] x [{quantity}] serial [{sn}] of trader [{trader_cid}] to [{buyer_cid}] for [{total}] copper may not be saved",
+                row.item_id
             );
         }
         let customer = self.entity.clients[&trader].bazaar.customer_id;
@@ -2214,7 +2235,8 @@ impl Server {
             c.add_money_to_pp(total, true);
             c.queue(OP_Trader, pod::to_vec(&paid));
             if !written {
-                // they come in again with what the tables say
+                // they come in again with what the tables say: the pay above is not saved over it
+                c.currency_loaded = false;
                 c.world_kick();
             }
         }
@@ -2816,6 +2838,18 @@ mod tests {
         bazaar_parcel_purchase(false, lose, false, |_| {}).await;
     }
 
+    /// The COMMIT is not made and the parcel's row cannot be read: the trader is sent out, and what their
+    /// session saves then leaves them the item and the purse they had.
+    #[tokio::test]
+    async fn a_bazaar_parcel_sale_that_cannot_be_read_back_does_not_save_the_pay() {
+        let gone: fn(&crate::itest::Faults) = |f| {
+            f.down_after_loss
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            *f.cut_before.lock().unwrap() = Some("COMMIT");
+        };
+        bazaar_parcel_purchase(false, gone, false, |_| {}).await;
+    }
+
     /// As the bazaar buy: what left a trader whose session is dropped as late is written all the same.
     #[tokio::test]
     async fn a_bazaar_parcel_takes_the_item_from_a_trader_whose_saves_are_late() {
@@ -2900,8 +2934,32 @@ mod tests {
             d[308..312].copy_from_slice(&991002u32.to_le_bytes());
             lose(&faults);
             s.bazaar_purchase_request(&d, buy, 1).await;
+            // a database that went away comes back for the save of the session that was sent out
+            let unread = faults.down.swap(false, std::sync::atomic::Ordering::SeqCst);
+            if unread {
+                s.cl(id).unwrap().client_data_loaded = true;
+                s.client_save(id, 1).await;
+            }
             let _ = s.writer.hold_all().await;
             let mut c = db.conn().await.unwrap();
+            if unread {
+                let purse: Vec<i64> = c
+                    .query(format!(
+                        "SELECT platinum * 1000 + gold * 100 + silver * 10 + copper FROM {}",
+                        db.t("character_currency")
+                    ))
+                    .await
+                    .unwrap();
+                assert_eq!(purse.iter().sum::<i64>(), 0, "not paid");
+                for (table, rows) in [("inventory", 1), ("trader", 1), ("character_parcels", 0)] {
+                    let n: Option<usize> = c
+                        .query_first(format!("SELECT COUNT(*) FROM {}", db.t(table)))
+                        .await
+                        .unwrap();
+                    assert_eq!(n, Some(rows), "{table}");
+                }
+                return;
+            }
             let parcels: Vec<u32> = c
                 .query(format!("SELECT char_id FROM {}", db.t("character_parcels")))
                 .await
@@ -2998,7 +3056,7 @@ mod tests {
         bazaar_buy_refused_by("character_currency", 991002, refused, false, |_| {}).await;
     }
 
-    /// The trader's pay and the removal are one transaction: unpaid, the trader's row stays.
+    /// Both halves are one transaction: without the trader's pay nothing moves, for either of them.
     #[tokio::test]
     async fn a_trader_keeps_the_item_until_the_pay_for_it_is_saved() {
         let refused = "SIGNAL SQLSTATE '45000'";
@@ -3108,10 +3166,6 @@ mod tests {
                 .query(format!("SELECT character_id FROM {}", db.t("inventory")))
                 .await
                 .unwrap();
-            if of == 991001 {
-                assert!(rows.contains(&991001), "{rows:?}");
-                return;
-            }
             if !matches!(table, "inventory" | "character_currency") || trader_behind {
                 assert_eq!(told, 1, "the trader hears of the sale");
                 assert_eq!(
@@ -3133,6 +3187,14 @@ mod tests {
                     .is_none()
             );
             assert_eq!(rows, [991001]);
+            let paid: Option<Option<i64>> = c
+                .query_first(format!(
+                    "SELECT CAST(SUM(platinum * 1000 + gold * 100 + silver * 10 + copper) AS SIGNED) FROM {} WHERE id = 991001",
+                    db.t("character_currency")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(paid.flatten().unwrap_or(0), 0, "the trader is not paid");
             // the coin is one transaction with the item: a purse short of it was never committed
             if table == "inventory" && fault.starts_with("SIGNAL") {
                 let purses: Vec<String> = c

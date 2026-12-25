@@ -1951,14 +1951,14 @@ impl Server {
         })
     }
 
-    fn hold_sale(&mut self, seller_cid: u32, buyer_cid: u32) {
+    pub(crate) fn hold_sale(&mut self, seller_cid: u32, buyer_cid: u32) {
         self.hold_pay(seller_cid);
         self.items.tx_with = Some(buyer_cid);
     }
 
     /// The held saves of both as one job: after what either has queued, before what either queues next, and
     /// never dropped as late.
-    async fn submit_sale(
+    pub(crate) async fn submit_sale(
         &mut self,
         seller_cid: u32,
         buyer_cid: u32,

@@ -409,6 +409,31 @@ async fn a_bought_rank_without_an_answer_stays_bought() {
     }
 }
 
+/// The database goes away at the points' write: the rank rows are not there without it.
+#[tokio::test]
+async fn a_bought_rank_is_not_stored_without_its_cost() {
+    use crate::aa_tests::{BUYER_TABLES, a_buyer};
+    with_scratch(BUYER_TABLES, |db| async move {
+        let t = db.t("character_data");
+        db.raw(&format!(
+            "INSERT INTO {t} (id, name, aa_points) VALUES (16705, 'Buyer', 3)"
+        ))
+        .await;
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = a_buyer(through);
+        faults.down_after_loss.store(true, Ordering::SeqCst);
+        *faults.cut_before.lock().unwrap() = Some("aa_points_spent =");
+        s.purchase_aa_rank(id, 500).await;
+        assert!(faults.down.load(Ordering::SeqCst), "cut");
+        let r = db
+            .raw(&format!("SELECT aa_points FROM {t} WHERE id = 16705"))
+            .await;
+        assert_eq!(r[0][0].as_deref().unwrap(), b"3");
+        assert_eq!(crate::aa::load_aa_rows(&db, 0x4141).await.len(), 0);
+    })
+    .await;
+}
+
 /// The looter zoned while their save waited: it is still made, so the coin does not leave both rows.
 #[tokio::test]
 async fn coin_looted_from_a_corpse_is_saved_after_the_looter_zoned() {
@@ -924,7 +949,7 @@ async fn a_trade_return_leaves_the_held_saves_of_another_player() {
 /// One parcel to "Friend" (a sword, or the 5 platinum in the window) with the database cut as `arm` says:
 /// (parcels written, what the sender still has saved: swords or platinum beyond the 10 never put in the
 /// window, the sender was kicked). None without a database.
-async fn parcel_send_cut(money: bool, arm: fn(&Faults)) -> Option<(i64, i64, bool)> {
+async fn parcel_send_cut(money: bool, arm: fn(&Faults), behind: bool) -> Option<(i64, i64, bool)> {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
     let out = seen.clone();
     let tables = [
@@ -989,6 +1014,15 @@ async fn parcel_send_cut(money: bool, arm: fn(&Faults)) -> Option<(i64, i64, boo
         p[16..22].copy_from_slice(b"Friend");
 
         arm(&faults);
+        if behind {
+            // a save of the sender that is not done within the queue's patience
+            s.writer = crate::writer::DbWriter::new(s.db.clone());
+            s.writer
+                .submit(CID, |_| {
+                    tokio::time::sleep(std::time::Duration::from_secs(60))
+                })
+                .await;
+        }
         s.handle_shop_send_parcel(id, &p).await;
         faults.down.store(false, Ordering::SeqCst);
 
@@ -1039,9 +1073,18 @@ async fn a_parcel_send_cut_anywhere_keeps_one_of_what_was_sent() {
             ),
         ];
         for (when, cut, want) in cuts {
-            if let Some(got) = parcel_send_cut(money, cut).await {
+            if let Some(got) = parcel_send_cut(money, cut, false).await {
                 assert_eq!(got, want, "money {money}: {when}");
             }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_parcel_is_not_sent_while_the_senders_saves_are_behind() {
+    for (money, what) in [(false, 1), (true, 5)] {
+        if let Some(got) = parcel_send_cut(money, |_| {}, true).await {
+            assert_eq!(got, (0, what, false), "money {money}");
         }
     }
 }

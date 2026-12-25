@@ -18,7 +18,7 @@ use eq_rof2::ops::*;
 use eq_rof2::structs::emu::*;
 
 use crate::chat::CHAN_RAID;
-use crate::pod::{self, Pod, cstr, strcpy, to_vec};
+use crate::pod::{self, cstr, strcpy, to_vec};
 use crate::worldserver::chat;
 use crate::{Server, log};
 
@@ -113,15 +113,55 @@ const _: () = {
     assert!(core::mem::size_of::<ServerRaidMessage_Struct>() == 74);
     assert!(core::mem::size_of::<ServerRaidGroupAction_Struct>() == 72);
 };
-unsafe impl Pod for RaidGeneral_Struct {}
-unsafe impl Pod for RaidAddMember_Struct {}
-unsafe impl Pod for RaidLeadershipUpdate_Struct {}
-unsafe impl Pod for RaidCreate_Struct {}
-unsafe impl Pod for RaidMOTD_Struct {}
-unsafe impl Pod for RaidNote_Struct {}
-unsafe impl Pod for ServerRaidGeneralAction_Struct {}
-unsafe impl Pod for ServerRaidMessage_Struct {}
-unsafe impl Pod for ServerRaidGroupAction_Struct {}
+crate::pod::pod!(RaidLeadershipAA_Struct { ranks });
+crate::pod::pod!(RaidGeneral_Struct {
+    action,
+    player_name,
+    unknown1,
+    leader_name,
+    parameter
+});
+crate::pod::pod!(RaidAddMember_Struct {
+    raidGen,
+    _class,
+    level,
+    isGroupLeader,
+    flags
+});
+crate::pod::pod!(RaidLeadershipUpdate_Struct {
+    action,
+    player_name,
+    leader_name,
+    group,
+    raid,
+    Unknown260
+});
+crate::pod::pod!(RaidCreate_Struct {
+    action,
+    leader_name,
+    leader_id
+});
+crate::pod::pod!(RaidMOTD_Struct { general, motd });
+crate::pod::pod!(RaidNote_Struct { general, note });
+crate::pod::pod!(ServerRaidGeneralAction_Struct {
+    zoneid,
+    instance_id,
+    rid,
+    gid,
+    playername
+});
+crate::pod::pod!(ServerRaidMessage_Struct {
+    rid,
+    gid,
+    language,
+    lang_skill,
+    from
+});
+crate::pod::pod!(ServerRaidGroupAction_Struct {
+    membername,
+    gid,
+    rid
+});
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RaidMember {

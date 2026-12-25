@@ -1,0 +1,28 @@
+# cargo deny check (the deny job of CI and the weekly Dependencies workflow). https://embarkstudios.github.io/cargo-deny/
+[graph]
+all-features = true
+
+[advisories]
+# An accepted advisory: { id = "RUSTSEC-...", reason = "why; look again YYYY-MM-DD", expiry = "YYYY-MM-DD" }
+ignore = []
+
+[licenses]
+# all compatible with the repository's GPL-3.0-or-later (LICENSE.md, README.md "Contributing")
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "GPL-3.0-or-later",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

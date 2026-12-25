@@ -297,8 +297,28 @@ impl Server {
         self.world.send(OP_SET_ZONE, pod::bytes(&s));
     }
 
-    /// Zone::Bootup
+    /// Zone::Bootup. It waits for database connections (nobody is in the zone yet); one refused all the
+    /// same leaves tables empty, so the zone is taken down and the process ends, to be started again.
     pub async fn zone_bootup(&mut self, zone_id: u32, instance_id: u32, is_static: bool) -> bool {
+        let boot = self.boot_zone(zone_id, instance_id, is_static);
+        let (booted, refused) = crate::db::waiting(boot).await;
+        if !refused {
+            return booted;
+        }
+        log!(
+            Error,
+            "Zone boot was refused a database connection, shutting down"
+        );
+        if self.zone.is_some() {
+            self.zone_destroy();
+            self.set_zone_data(0, 0);
+        }
+        self.boot_refused = true;
+        self.running = false;
+        false
+    }
+
+    async fn boot_zone(&mut self, zone_id: u32, instance_id: u32, is_static: bool) -> bool {
         self.asleep = false;
         let Some(name) = self.store.zone_name(zone_id).map(str::to_string) else {
             return false;
@@ -985,5 +1005,17 @@ mod startup_table_tests {
         use eq_db_repos::Entity;
         type T = eq_db_repos::tables::damageshieldtypes::Damageshieldtypes;
         assert!(super::startup_tables().contains(&T::TABLE));
+    }
+}
+
+#[cfg(test)]
+mod refused_boot_tests {
+    /// A boot that was refused a connection does not stay up with empty tables: the process ends.
+    #[tokio::test]
+    async fn a_refused_boot_takes_the_zone_down() {
+        let (db, _) = crate::itest::full_db(1040, usize::MAX).await;
+        let (mut s, _rx) = crate::itest::server(0, db, vec![crate::itest::test_zone_row()]);
+        assert!(!s.zone_bootup(2, 0, true).await);
+        assert!(!s.is_zone_loaded() && !s.running && s.boot_refused);
     }
 }

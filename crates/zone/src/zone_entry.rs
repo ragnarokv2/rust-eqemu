@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use eq_db_repos::tables::character_alt_currency::CharacterAltCurrency;
 use eq_db_repos::tables::character_alternate_abilities::CharacterAlternateAbilities;
 use eq_db_repos::tables::items::Items;
 
@@ -65,6 +66,8 @@ pub struct ZoneEntryReads {
     pub client_max_level: u8,
     /// the heroic scaling buckets of the character (`HeroicBonusBucket`), when the rule is on
     pub heroic_buckets: Vec<(String, String)>,
+    /// `character_alt_currency` (None: the read failed, and is made again when the balances are sent)
+    pub alt_currency: Option<Vec<CharacterAltCurrency>>,
     /// what `complete_connect` reads (None: it reads for itself, as the tests that run the writer inline do)
     pub connect: Option<ConnectReads>,
     /// Why the client is not let in with these reads (None: they are what the tables hold). A query
@@ -349,6 +352,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         client_max_level,
         heroic_buckets,
         adventure_stats,
+        (alt_currency, _),
     ) = tokio::join!(
         read_inventory(&db, cid),
         db.mail_key(cid),
@@ -404,6 +408,8 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         },
         // Load AdventureStats (Database::GetAdventureStats) into the profile
         crate::adventure::load_adventure_stats(&db, cid),
+        // a failure does not refuse the entry: the balances are asked for again where they are used
+        crate::db::unread(crate::alt_currency::load_balances(&db, cid)),
     );
     if let Some(s) = &adventure_stats {
         crate::adventure::apply_adventure_stats(&mut pp, s);
@@ -432,6 +438,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         tasks,
         client_max_level,
         heroic_buckets,
+        alt_currency,
         connect: None,
         refused: None,
     }
@@ -643,8 +650,10 @@ impl Server {
             let _slot = gate.acquire_owned().await;
             // the task's own count of failed queries says whether a read came back empty because its
             // query failed
-            let (mut reads, failed) = crate::db::ENTRY_FAILS
-                .scope(std::cell::Cell::new(0), async {
+            // off the loop, so it may wait for a connection; one refused all the same refuses the entry
+            let (mut reads, failed) = crate::db::waiting(crate::db::ENTRY_FAILS.scope(
+                std::cell::Cell::new(0),
+                async {
                     let mut reads = read_zone_entry(job).await;
                     reads.connect = Some(
                         read_connect(
@@ -660,8 +669,10 @@ impl Server {
                     );
                     let failed = crate::db::ENTRY_FAILS.with(std::cell::Cell::get);
                     (reads, failed)
-                })
-                .await;
+                },
+            ))
+            .await
+            .0;
             reads.refused = reads.why_refused(failed);
             mailbox
                 .lock()
@@ -793,6 +804,57 @@ mod tests {
         .await
         .expect("read");
         assert!(written.load(Ordering::SeqCst), "after the save");
+    }
+
+    /// The balances read with the zone-in's other tables are those the last zone wrote, however long its save
+    /// job waits in the queue.
+    #[tokio::test]
+    async fn the_balances_of_a_zone_in_are_read_after_the_waiting_saves() {
+        crate::itest::with_scratch(&[("character_alt_currency", "1=0")], |db| async move {
+            let (mut s, _rx) = server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+            ));
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.alt_currency_list = Some(vec![(5, 9001)]);
+            let old = s.client_new("127.0.0.1:1".parse().unwrap());
+            let c = s.cl(old).unwrap();
+            (c.character_id, c.alt_currency_loaded) = (7, true);
+            s.writer
+                .submit(7, |_| {
+                    tokio::time::sleep(std::time::Duration::from_millis(300))
+                })
+                .await;
+            s.add_alt_currency(old, 5, 25).await;
+
+            let id = s.client_new("127.0.0.1:2".parse().unwrap());
+            let c = s.cl(id).unwrap();
+            (c.character_id, c.conn_state) = (7, ConnState::ReceivedZoneEntry);
+            let job = ZoneEntryJob {
+                db,
+                rules: s.rules.clone(),
+                spells: s.spells.clone(),
+                cid: 7,
+                accid: 1,
+                name: "Rich".into(),
+            };
+            s.start_zone_entry_reads(id, job, true).await;
+            let reads = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                loop {
+                    if let Some((_, r)) = s.zone_entry_mailbox.lock().unwrap().drain().next() {
+                        break r;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .expect("read");
+            s.alt_currency_zone_in(id, reads.alt_currency).await;
+            let c = s.cl(id).unwrap();
+            assert!(c.alt_currency_loaded);
+            assert_eq!(c.alt_currency.get(&5), Some(&25));
+        })
+        .await;
     }
 
     /// The codex review's question: the client disconnects while its zone-in reads run. The late completion must find

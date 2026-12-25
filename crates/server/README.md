@@ -94,9 +94,11 @@ Set a switch to `false` for a program you keep running on its own: two of them c
   the whole process down, every zone with it. With one process per zone it takes one zone.
 - A Lua script that never returns blocks its zone forever; the host only warns. Restart the server to
   clear it.
-- Every zone still has its own database pool for reads: connections grow with the number of zones
-  (tune per-pool limits via `server.database.pool_min`, `pool_max` and `pool_idle_seconds`, defaults
-  10 / 100 / 120 s; the shared save queue uses the same settings).
+- Every zone still has its own database pool for reads, so connections grow with the number of zones:
+  raise the database's `max_connections` above MariaDB's 151 for more than a few dozen. Limits per pool
+  are `server.database.pool_min`, `pool_max` and `pool_idle_seconds` (a zone thread: 1 / 100 / 10 s when
+  unset). A boot or zone-in the server has no connection for waits up to 5 s; a boot still refused ends
+  the zone, which is started again.
 - The metrics pages are unchanged: world on `server.metrics.port`, each zone on its own port after it.
   With the shared save queue, `zone_db_queue` counts the queued saves of all zones.
 - The loaded character is not passed from zone to zone in memory: the next zone reads it from the

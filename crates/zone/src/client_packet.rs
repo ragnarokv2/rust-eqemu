@@ -889,6 +889,7 @@ impl Server {
             tasks: task_raw,
             client_max_level,
             heroic_buckets,
+            alt_currency,
             connect,
             refused,
         } = r;
@@ -1268,7 +1269,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
         heap(|| self.tribute_zone_in(id)).await;
-        heap(|| self.alt_currency_zone_in(id)).await;
+        heap(|| self.alt_currency_zone_in(id, alt_currency)).await;
         let Some(c) = self.cl(id) else { return };
         // SetGMInventory(pp.gm) (CalcBonuses ran above), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
@@ -1278,7 +1279,7 @@ impl Server {
             self.send_zone_in_inventory(id).await;
             self.refresh_worn_fx(id);
             heap(|| self.apply_weapons_stance(id)).await;
-            tm.step("inventory packets");
+            tm.step("tribute, alt currency and inventory packets");
         }
         // the safe return of this zone's dynamic zone is kept for the character; any other zone clears it
         let safe = self.dz_safe_return_here();

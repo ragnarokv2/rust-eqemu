@@ -388,13 +388,19 @@ async fn flagged_loot_rows_follow_the_current_expansion_and_content_flags() {
         // three drops of one item each, made certain; one is of expansion 1, one behind a flag
         let mut c = db.conn().await.unwrap();
         let e = db.t("lootdrop_entries");
-        for q in [
-            format!("UPDATE {e} SET chance = 100"),
-            format!("UPDATE {e} SET min_expansion = 1 WHERE item_id = 5352"),
-            format!("UPDATE {e} SET content_flags = 'zz_flag' WHERE item_id = 9023"),
-        ] {
-            c.query_drop(q).await.unwrap();
-        }
+        c.query_drop(format!("UPDATE {e} SET chance = 100"))
+            .await
+            .unwrap();
+        c.query_drop(format!(
+            "UPDATE {e} SET min_expansion = 1 WHERE item_id = 5352"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "UPDATE {e} SET content_flags = 'zz_flag' WHERE item_id = 9023"
+        ))
+        .await
+        .unwrap();
         let (mut s, _rx) = server(0, db, vec![crate::itest::test_zone_row()]);
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,

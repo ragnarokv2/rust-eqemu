@@ -517,6 +517,8 @@ pub struct Server {
     pub cleared_opcodes: std::collections::HashSet<eq_rof2::EmuOp>,
     pub events: Events,
     pub running: bool,
+    /// a zone boot went without a database connection: the process ends with an error
+    pub(crate) boot_refused: bool,
     pub world_was_connected: bool,
     pub deferred: Vec<worldserver::Deferred>,
     /// WorldServer::m_reload_queue: a reload type and the unix time it is due (world staggers them)
@@ -785,6 +787,7 @@ impl Server {
             cleared_opcodes: Default::default(),
             events,
             running: true,
+            boot_refused: false,
             world_was_connected: false,
             deferred: vec![],
             reload_queue: Default::default(),
@@ -1468,7 +1471,7 @@ async fn run_with(
         };
     }
     log!(Info, "Connecting to MySQL");
-    if let Err(e) = db.conn().await {
+    if let Err(e) = db::waiting(db.conn()).await.0 {
         log!(Error, "Cannot continue without a database connection: {e}");
         return 1;
     }
@@ -1477,7 +1480,7 @@ async fn run_with(
     if hosted.is_some() {
         // the host loaded the settings; this thread only opens its own log file
         eq_log::instance().start_file_logs("");
-    } else if let Ok(mut c) = db.conn().await {
+    } else if let Ok(mut c) = db::waiting(db.conn()).await.0 {
         let logs = eq_log::resolve_log_path(&cfg.dir, &cfg.logs_dir);
         eq_log::start(eq_log::Platform::Zone, &logs, &mut c, false).await;
     }
@@ -1533,7 +1536,10 @@ async fn run_with(
     s.npc_hooks = hooks.npc;
     s.launcher_name = launcher;
     s.launched_name = launched;
-    if !s.startup().await {
+    // nobody is here yet: the boot waits for database connections, and ends the process when one is
+    // refused all the same (a table read as empty)
+    let (started, refused) = db::waiting(s.startup()).await;
+    if !started || refused {
         return 1;
     }
     // main.cpp: ZoneCLI::CommandHandler runs the `tests:` commands instead of the zone
@@ -1544,9 +1550,14 @@ async fn run_with(
     if args.first().map(String::as_str) == Some("sidecar:serve-http") {
         return s.sidecar_serve_http(&args[1..]).await;
     }
-    s.load_player_event_settings().await;
-    s.load_profanity().await;
-    s.purge_quest_globals().await;
+    let loads = async {
+        s.load_player_event_settings().await;
+        s.load_profanity().await;
+        s.purge_quest_globals().await;
+    };
+    if db::waiting(loads).await.1 {
+        return 1;
+    }
     serve(s, rx, zone_name, instance_id).await
 }
 
@@ -1770,6 +1781,10 @@ pub async fn serve(
         && let Some(lost) = s.writer.unwritten()
     {
         log!(Error, "Saves not written at shutdown, lost: {lost}");
+    }
+    // not Stopped for a refused boot: whoever started the zone counts it as a failure
+    if s.boot_refused {
+        return 1;
     }
     if let Some(st) = &status {
         st.set_state(host::State::Stopped);

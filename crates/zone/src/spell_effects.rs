@@ -1693,6 +1693,12 @@ impl Server {
                     {
                         continue;
                     }
+                    // the C++ forgets the hit points it last sent: the client is told them again, changed or not
+                    if effect == se::CURRENT_HP_ONCE
+                        && let Some(c) = self.entity.clients.get_mut(&target)
+                    {
+                        c.vitals.last_hp = 0;
+                    }
                     // the hard coded Mana Burn and Life Burn take the caster's mana or hit points
                     if effect == se::CURRENT_HP_ONCE
                         && matches!(entry.id, SPELL_MANA_BURN | SPELL_LIFE_BURN)

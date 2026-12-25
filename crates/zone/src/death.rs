@@ -110,6 +110,18 @@ impl crate::client::Client {
 }
 
 impl Server {
+    /// The client moves to a new id so its corpse can take the old one; everything kept for the client by
+    /// id moves with it, and the combat state that names the old id is dropped. The one place for that list.
+    pub(crate) fn client_leaves_id_to_corpse(&mut self, old: u16) -> Option<u16> {
+        let new = self.entity.rekey_client(old)?;
+        self.afk_rekey(old, new);
+        self.quest_client_rekeyed(old, new);
+        self.gm_tools.rekey(old, new);
+        self.container_rekey(old, new);
+        self.clear_combat_target(old);
+        Some(new)
+    }
+
     /// The members in the zone of the raid of client `id`, or of its group: the party whose damage
     /// counts as one for the kill (`GetRaidByClient` before `GetGroupByMob`).
     fn kill_credit_party(&self, id: u16) -> Option<Vec<u16>> {
@@ -1727,13 +1739,8 @@ impl Server {
         let mut id = target;
         if leave_corpse {
             // AddCorpse(corpse, GetID()), SetID(0): the corpse takes the old id
-            if let Some(new_id) = self.entity.rekey_client(target) {
+            if let Some(new_id) = self.client_leaves_id_to_corpse(target) {
                 id = new_id;
-                self.afk_rekey(target, new_id);
-                self.quest_client_rekeyed(target, new_id);
-                self.gm_tools.rekey(target, new_id);
-                self.container_rekey(target, new_id);
-                self.clear_combat_target(target);
                 if let Some(mut corpse) = self
                     .make_player_corpse(id, target, exp_loss, killed_by)
                     .await

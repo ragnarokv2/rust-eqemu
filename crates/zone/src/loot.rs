@@ -17,6 +17,7 @@ use eq_db_repos::tables::loottable::Loottable;
 use eq_db_repos::tables::loottable_entries::LoottableEntries;
 
 use crate::Server;
+use crate::content::WorldContent;
 use crate::db::ok;
 use crate::item_data::ItemData;
 use crate::log;
@@ -104,9 +105,21 @@ pub struct LootCache {
 }
 
 impl LootCache {
-    /// Zone::GetLootTable
+    /// The cached row, filtered or not (Zone::LoadLootTables' "already loaded").
     pub fn table(&self, id: u32) -> Option<&Loottable> {
         self.tables.iter().find(|t| t.id == id)
+    }
+
+    /// Zone::GetLootTable
+    pub fn table_passing(&self, id: u32, content: &WorldContent) -> Option<&Loottable> {
+        self.table(id).filter(|t| {
+            content.does_pass(
+                t.min_expansion,
+                t.max_expansion,
+                &t.content_flags,
+                &t.content_flags_disabled,
+            )
+        })
     }
 
     pub fn table_entries(&self, id: u32) -> Vec<LoottableEntries> {
@@ -118,14 +131,30 @@ impl LootCache {
     }
 
     /// Zone::GetLootdrop (None where the C++ returns an id 0 row)
-    pub fn drop(&self, id: u32) -> Option<&Lootdrop> {
-        self.drops.iter().find(|d| d.id == id)
+    pub fn drop(&self, id: u32, content: &WorldContent) -> Option<&Lootdrop> {
+        self.drops.iter().find(|d| d.id == id).filter(|d| {
+            content.does_pass(
+                d.min_expansion,
+                d.max_expansion,
+                &d.content_flags,
+                &d.content_flags_disabled,
+            )
+        })
     }
 
-    pub fn drop_entries(&self, id: u32) -> Vec<LootdropEntries> {
+    /// Zone::GetLootdropEntries
+    pub fn drop_entries(&self, id: u32, content: &WorldContent) -> Vec<LootdropEntries> {
         self.drop_entries
             .iter()
-            .filter(|e| e.lootdrop_id == id)
+            .filter(|e| {
+                e.lootdrop_id == id
+                    && content.does_pass(
+                        e.min_expansion,
+                        e.max_expansion,
+                        &e.content_flags,
+                        &e.content_flags_disabled,
+                    )
+            })
             .cloned()
             .collect()
     }
@@ -191,8 +220,8 @@ impl LootCache {
 pub struct RollCtx<'a> {
     /// Zone:GlobalLootMultiplier
     pub global_multiplier: u32,
-    /// WorldContentService::DoesPassContentFiltering of the loottable row
-    pub passes_content: bool,
+    /// WorldContentService: the expansion and flags the loot rows are filtered by
+    pub content: &'a WorldContent,
     pub item: &'a dyn Fn(u32) -> Option<Arc<ItemData>>,
     /// `NpcHooks::loot_item`: another item for a drop (the NPC, the item id, the generator)
     #[allow(clippy::type_complexity)]
@@ -365,12 +394,9 @@ pub fn add_loot_table_ex(
     if !is_global {
         n.loot_coin = Coin::default();
     }
-    let Some(l) = cache.table(loottable_id) else {
+    let Some(l) = cache.table_passing(loottable_id, ctx.content) else {
         return;
     };
-    if !ctx.passes_content {
-        return;
-    }
     let (mut min_cash, mut max_cash) = (l.mincash, l.maxcash);
     if min_cash > max_cash {
         std::mem::swap(&mut min_cash, &mut max_cash);
@@ -457,8 +483,12 @@ pub fn add_loot_drop_table(
     rng: &mut dyn ZoneRandom,
     ctx: &RollCtx,
 ) {
-    let le = cache.drop_entries(lootdrop_id);
-    if cache.drop(lootdrop_id).is_none_or(|d| d.id == 0) || le.is_empty() {
+    let le = cache.drop_entries(lootdrop_id, ctx.content);
+    if cache
+        .drop(lootdrop_id, ctx.content)
+        .is_none_or(|d| d.id == 0)
+        || le.is_empty()
+    {
         return;
     }
     if drop_limit == 0 && min_drop == 0 {
@@ -783,7 +813,7 @@ impl Server {
                 cache
                     .table_entries(id)
                     .iter()
-                    .flat_map(|lte| cache.drop_entries(lte.lootdrop_id))
+                    .flat_map(|lte| cache.drop_entries(lte.lootdrop_id, &self.content))
                     .flat_map(|e| hooks.loot_item_candidates(rules, e.item_id as u32))
                     .collect()
             })
@@ -793,14 +823,6 @@ impl Server {
         }
         let Some(z) = self.zone.as_mut() else { return };
         let spawns = &mut *z.spawns;
-        let passes_content = spawns.loot.table(id).is_none_or(|l| {
-            self.content.does_pass(
-                l.min_expansion,
-                l.max_expansion,
-                &l.content_flags,
-                &l.content_flags_disabled,
-            )
-        });
         let items = &self.items;
         let hooks = self.npc_hooks.clone();
         let rules = &self.rules;
@@ -810,7 +832,7 @@ impl Server {
         };
         let ctx = RollCtx {
             global_multiplier: self.rules.i("Zone:GlobalLootMultiplier").max(0) as u32,
-            passes_content,
+            content: &self.content,
             item: &|i| items.source.get_item(i),
             upgrade: Some(&upgrade),
         };
@@ -1023,14 +1045,79 @@ mod tests {
             );
         }
         for id in 10..=13 {
-            assert_eq!(all.drop(id).is_some(), id != 13);
+            assert_eq!(all.drop(id, &Default::default()).is_some(), id != 13);
             assert_eq!(
-                format!("{:?}", all.drop_entries(id)),
-                format!("{:?}", one.drop_entries(id))
+                format!("{:?}", all.drop_entries(id, &Default::default())),
+                format!("{:?}", one.drop_entries(id, &Default::default()))
             );
         }
-        assert_eq!(all.drop_entries(11).len(), 2, "the entry listed twice");
-        assert!(all.drop_entries(13).is_empty(), "no lootdrop row");
+        assert_eq!(
+            all.drop_entries(11, &Default::default()).len(),
+            2,
+            "the entry listed twice"
+        );
+        assert!(
+            all.drop_entries(13, &Default::default()).is_empty(),
+            "no lootdrop row"
+        );
+    }
+
+    /// Zone::GetLootdrop and GetLootdropEntries leave out what the expansion or the flags rule out.
+    #[test]
+    fn lootdrops_and_their_entries_are_content_filtered() {
+        use eq_db_repos::tables::content_flags::ContentFlags;
+        let row = |min_expansion, flags: &str| {
+            let e = LootdropEntries {
+                min_expansion,
+                max_expansion: -1,
+                content_flags: flags.into(),
+                ..lde(1002, 100.0, 1)
+            };
+            cache(
+                table(0, 0, 0),
+                lte(1, 0, 0, 100.0),
+                vec![lde(1001, 100.0, 1), e],
+            )
+        };
+        let dropped = |c: &LootCache, content: &WorldContent| {
+            let all = items();
+            let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
+            let ctx = RollCtx {
+                upgrade: None,
+                global_multiplier: 1,
+                content,
+                item: &lookup,
+            };
+            let mut n = npc(10);
+            add_loot_table(&mut n, c, 1, &mut Scripted::new(&[0.0; 8]), &ctx);
+            ids(&n)
+        };
+        let mut content = WorldContent {
+            current_expansion: 3,
+            ..Default::default()
+        };
+        // an entry of a later expansion, or behind a flag that is off
+        assert_eq!(dropped(&row(4, ""), &content), [1001]);
+        assert_eq!(dropped(&row(-1, "on"), &content), [1001]);
+        // the lootdrop row itself
+        let mut later = row(-1, "");
+        later.drops[0].min_expansion = 4;
+        assert!(dropped(&later, &content).is_empty());
+        let mut flagged = row(-1, "");
+        flagged.drops[0].content_flags = "on".into();
+        assert!(dropped(&flagged, &content).is_empty());
+        // expansion -1 lifts the expansion limits, not the flags
+        content.current_expansion = -1;
+        assert_eq!(dropped(&row(4, ""), &content), [1001, 1002]);
+        assert_eq!(dropped(&later, &content), [1001, 1002]);
+        assert_eq!(dropped(&row(-1, "on"), &content), [1001]);
+        content.content_flags = vec![ContentFlags {
+            flag_name: "on".into(),
+            enabled: 1,
+            ..Default::default()
+        }];
+        assert_eq!(dropped(&row(-1, "on"), &content), [1001, 1002]);
+        assert_eq!(dropped(&flagged, &content), [1001, 1002]);
     }
 
     fn roll(n: &mut Npc, c: &LootCache, mult: u32, script: &[f64]) -> Scripted {
@@ -1039,7 +1126,7 @@ mod tests {
         let ctx = RollCtx {
             upgrade: None,
             global_multiplier: mult,
-            passes_content: true,
+            content: &WorldContent::default(),
             item: &lookup,
         };
         let mut rng = Scripted::new(script);
@@ -1069,7 +1156,7 @@ mod tests {
         let ctx = RollCtx {
             upgrade: Some(&up),
             global_multiplier: 1,
-            passes_content: true,
+            content: &WorldContent::default(),
             item: &lookup,
         };
         let mut n = npc(10);
@@ -1159,7 +1246,7 @@ mod tests {
         let ctx = RollCtx {
             upgrade: None,
             global_multiplier: 1,
-            passes_content: true,
+            content: &WorldContent::default(),
             item: &lookup,
         };
         let mut rng = Scripted::new(&[100.0, 100.0]);
@@ -1425,7 +1512,10 @@ mod tests {
     #[test]
     fn content_filter_and_missing_lootdrops_give_nothing() {
         let c = cache(
-            table(0, 0, 0),
+            Loottable {
+                min_expansion: 1,
+                ..table(5, 5, 0)
+            },
             lte(1, 0, 0, 100.0),
             vec![lde(1001, 100.0, 1)],
         );
@@ -1434,7 +1524,10 @@ mod tests {
         let ctx = RollCtx {
             upgrade: None,
             global_multiplier: 1,
-            passes_content: false,
+            content: &WorldContent {
+                current_expansion: 0,
+                ..Default::default()
+            },
             item: &lookup,
         };
         let mut n = npc(10);

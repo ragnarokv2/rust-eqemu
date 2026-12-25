@@ -2497,6 +2497,78 @@ mod tests {
 
     use std::sync::Arc;
 
+    /// Client::IsValidSlot at the last slot the client has and the first it lacks
+    #[test]
+    fn a_slot_past_what_the_client_has_is_not_valid() {
+        let mut inv = InventoryProfile::new(-1, true, false);
+        inv.lookup.bank = 16;
+        inv.lookup.possessions = 1 << (invslot::GENERAL_BEGIN + 1);
+        let bags = invbag::GENERAL_BAGS_BEGIN as u32;
+        let size = invbag::SLOT_COUNT as u32;
+        let bank = invslot::BANK_BEGIN as u32;
+        let bank_bags = invbag::BANK_BAGS_BEGIN as u32;
+        for (slot, valid) in [
+            (bags + size - 1, false),
+            (bags + size, true),
+            (bags + 2 * size - 1, true),
+            (bags + 2 * size, false),
+            (bank + 15, true),
+            (bank + 16, false),
+            (bank_bags + 16 * size - 1, true),
+            (bank_bags + 16 * size, false),
+        ] {
+            assert_eq!(is_valid_slot(&inv, slot), valid, "slot {slot}");
+        }
+    }
+
+    /// A lore item of its own (group -1) conflicts with a copy of itself, not with another such item
+    #[tokio::test]
+    async fn two_different_lore_items_do_not_conflict() {
+        let (mut s, id) = server_with_client();
+        let lore = |item_id| {
+            test_item(item_id, |d| {
+                d.LoreFlag = 1;
+                d.LoreGroup = -1;
+            })
+        };
+        put(&mut s, id, 23, lore(7702), 1);
+        let inv = &s.cl(id).unwrap().items.inv;
+        for (item_id, clash) in [(7702, true), (7703, false)] {
+            assert_eq!(check_lore_conflict(inv, &lore(item_id)), clash);
+            assert_eq!(cursor_lore_pass(inv, &lore(item_id)), !clash);
+        }
+    }
+
+    /// Client::SummonItem: an augment goes into a socket of its type, and never into an augment
+    #[tokio::test]
+    async fn a_summoned_augment_needs_a_socket_of_its_type() {
+        let (mut s, id) = server_with_client();
+        let mut src = DbItems::default();
+        for (item_id, socket, aug_type) in [(1, 7, 0), (2, 0, 1 << 6), (3, 7, 1)] {
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = item_id;
+            d.AugSlotType[0] = socket;
+            d.AugSlotVisible[0] = 1;
+            d.AugType = aug_type;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        s.rules.set("Inventory:EnforceAugmentWear", "true");
+        let aug = [2, 0, 0, 0, 0, 0];
+        assert!(s.summon_item(id, 1, 1, aug, false, 33, (0, 0, 0)).await);
+        assert!(!s.summon_item(id, 3, 1, aug, false, 33, (0, 0, 0)).await);
+    }
+
+    /// Every serialized item gets a reference of its own, so the encoder finds each one
+    #[tokio::test]
+    async fn serialized_items_do_not_share_a_reference() {
+        let (mut s, id) = server_with_client();
+        let inst = ItemInstance::create_base(test_item(7702, |_| {}), 1, &mut s.items.serials);
+        let items = &mut s.cl(id).unwrap().items;
+        let (a, b) = (items.serialize(&inst, 23), items.serialize(&inst, 24));
+        assert_ne!(a[8..], b[8..]);
+    }
+
     /// An illusion changes `race`, not what the character may wear (C++ SwapItem takes GetBaseRace).
     #[tokio::test]
     async fn an_illusion_does_not_stop_equipping_own_armor() {
@@ -2817,6 +2889,157 @@ mod tests {
             "Kick(\"Inventory desync\")"
         );
         assert!(c.items.inv.get(2000).is_some(), "nothing moved");
+    }
+
+    fn banker(s: &mut Server, pos: [f32; 3]) {
+        let t = crate::npc_types::NpcType {
+            class_: 40,
+            ..Default::default()
+        };
+        let p = [pos[0], pos[1], pos[2], 0.0];
+        s.add_npc(crate::npc::Npc::new(Arc::new(t), 0, p, None));
+    }
+
+    /// The nearest banker decides, and 200 units away is still close enough.
+    #[tokio::test]
+    async fn a_bank_move_reaches_a_banker_at_200_units() {
+        let (mut s, id) = server_with_client();
+        put(&mut s, id, 2000, test_item(5, |_| {}), 0);
+        banker(&mut s, [900.0, 0.0, 0.0]);
+        banker(&mut s, [120.0, 160.0, 0.0]);
+        let mut mi = MoveItem {
+            from_slot: 2000,
+            to_slot: 23,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        assert!(s.cl(id).unwrap().items.inv.get(23).is_some());
+    }
+
+    #[test]
+    fn a_banker_is_close_up_to_the_scan_distance() {
+        for (far, close) in [(0.0, true), (1.0, false)] {
+            let (mut s, id) = server_with_client();
+            let range = s.rules.i("Range:MobCloseScanDistance") as f32;
+            banker(&mut s, [0.0, 0.0, range + far]);
+            assert_eq!(s.close_to_banker(id), close, "{far} past the range");
+        }
+    }
+
+    /// The bank and the shared bank go out once each, jumping the slots between them.
+    #[test]
+    fn a_lazy_loaded_bank_sends_each_item_once() {
+        let (mut s, id) = server_with_client();
+        s.rules.set("Inventory:LazyLoadBank", "true");
+        let slots = [
+            invslot::BANK_BEGIN,
+            invslot::BANK_END,
+            invslot::SHARED_BANK_BEGIN,
+            invslot::SHARED_BANK_END,
+        ];
+        for slot in slots {
+            put(&mut s, id, slot, test_item(5, |_| {}), 0);
+        }
+        let c = s.cl(id).unwrap();
+        c.lazy_load_bank = true;
+        c.outbox.clear();
+        s.lazy_load_bank(id);
+        let c = s.cl(id).unwrap();
+        let sent = c
+            .outbox
+            .iter()
+            .filter(|p| p.0 == eq_rof2::ops::OP_ItemPacket);
+        assert_eq!(sent.count(), slots.len());
+    }
+
+    /// A summoned item that does not stack takes its MaxCharges only for -1 charges.
+    #[tokio::test]
+    async fn summoned_charges_of_minus_one_are_the_items_maximum() {
+        for (asked, got) in [(-1, 5), (1, 1)] {
+            let (mut s, id) = server_with_client();
+            let mut src = DbItems::default();
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1234;
+            d.MaxCharges = 5;
+            src.insert(d);
+            s.items.source = Box::new(src);
+            assert!(
+                s.summon_item(id, 1234, asked, [0; 6], false, 33, (0, 0, 0))
+                    .await
+            );
+            let c = s.cl(id).unwrap();
+            assert_eq!(c.items.inv.cursor_item().map(|i| i.charges), Some(got));
+        }
+    }
+
+    /// A bag slot is checked by the general slot of its bag, not by another one.
+    #[tokio::test]
+    async fn no_rent_removal_skips_the_bags_of_slots_the_client_lacks() {
+        let (mut s, id) = server_with_client();
+        let bag = test_item(1, |d| {
+            d.ItemClass = 1;
+            d.BagSlots = 10;
+            d.BagSize = 4;
+            d.NoRent = 1;
+        });
+        let no_rent = test_item(2, |_| {});
+        let first = invbag::GENERAL_BAGS_BEGIN + 5;
+        let second = first + invbag::SLOT_COUNT;
+        for (slot, item) in [
+            (invslot::GENERAL_BEGIN, &bag),
+            (invslot::GENERAL_BEGIN + 1, &bag),
+            (first, &no_rent),
+            (second, &no_rent),
+        ] {
+            put(&mut s, id, slot, item.clone(), 0);
+        }
+        let all = s.cl(id).unwrap().items.inv.lookup.possessions;
+        s.cl(id).unwrap().items.inv.lookup.possessions = 1 << (invslot::GENERAL_BEGIN + 1);
+        s.remove_no_rent(id, false).await;
+        // a slot the client lacks cannot be read either
+        s.cl(id).unwrap().items.inv.lookup.possessions = all;
+        let inv = &s.cl(id).unwrap().items.inv;
+        assert!(inv.get(first).is_some());
+        assert!(inv.get(second).is_none());
+    }
+
+    /// Lore group -1 is lore by item id: a second copy on the cursor goes, another such item stays.
+    #[tokio::test]
+    async fn duplicate_lore_on_the_cursor_is_by_item_for_group_minus_one() {
+        let (mut s, id) = server_with_client();
+        for item_id in [5, 5, 6] {
+            let item = test_item(item_id, |d| {
+                d.LoreFlag = 1;
+                d.LoreGroup = -1;
+            });
+            let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.push_cursor(inst);
+        }
+        s.remove_duplicate_lore(id).await;
+        let inv = &s.cl(id).unwrap().items.inv;
+        let left: Vec<u32> = inv.cursor.iter().map(|i| i.id()).collect();
+        assert_eq!(left, vec![5, 6]);
+    }
+
+    /// A stack move that leaves one behind keeps the source.
+    #[tokio::test]
+    async fn a_stack_move_that_leaves_one_keeps_the_source() {
+        let (mut s, id) = server_with_client();
+        let arrows = test_item(10, |d| {
+            d.Stackable = 1;
+            d.StackSize = 20;
+        });
+        put(&mut s, id, 23, arrows.clone(), 6);
+        put(&mut s, id, 24, arrows, 10);
+        let mut mi = MoveItem {
+            from_slot: 23,
+            to_slot: 24,
+            number_in_stack: 5,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        let inv = &s.cl(id).unwrap().items.inv;
+        assert_eq!(inv.get(23).map(|i| i.charges), Some(1));
+        assert_eq!(inv.get(24).unwrap().charges, 15);
     }
 
     #[tokio::test]
@@ -3485,6 +3708,20 @@ mod link_tests {
         assert_eq!(quest_saylink(1, false, "x").len(), 2 + 56 + 1);
         assert_eq!(quest_saylink(1, false, ""), "<LINKER ERROR>");
         assert_eq!(quest_saylink(1, false, &"a".repeat(257)), "<LINKER ERROR>");
+        assert_eq!(
+            quest_saylink(1, false, &"a".repeat(256)).len(),
+            2 + 56 + 256
+        );
+    }
+
+    /// `SetTaskUse`: the last 8 characters of the body are the task hash
+    #[test]
+    fn a_task_reward_link_ends_its_body_with_the_task_hash() {
+        let plain = item(13071, 0, "Rat Whiskers");
+        assert_eq!(
+            item_link_task(&plain, None),
+            item_link(Some(&plain)).replace("00000000Rat", "14505DC2Rat")
+        );
     }
 
     /// The links of `EQ::SayLinkEngine` for RoF2: 0x12, the 56 characters of

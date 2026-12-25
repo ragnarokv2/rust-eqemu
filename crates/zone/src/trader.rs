@@ -24,7 +24,7 @@ use eq_rof2::structs::emu::{
 
 use crate::Server;
 use crate::db::ok;
-use crate::inventory::{MoveItem, Save, chat_color, packet_type};
+use crate::inventory::{InvOp, MoveItem, Save, chat_color, packet_type};
 use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invslot};
 use crate::item_data::{ItemDataExt, item as item_const};
 use crate::item_instance::ItemInstance;
@@ -2055,7 +2055,7 @@ impl Server {
         self.world.send(crate::servertalk::OP_BAZAAR_PURCHASE, &m);
     }
 
-    /// The trader's zone: take the item, pay the trader, shrink or delete the row, answer.
+    /// The trader's zone: the parcel, the item off the trader, the pay and the row in one save; answer.
     async fn bazaar_purchase_request(&mut self, d: &[u8], tbs: TraderBuy_Struct, row_id: u32) {
         let (trader_cid, quantity, price) = (tbs.trader_id, tbs.quantity, tbs.price);
         let sn = serial_of(&tbs) as i32;
@@ -2105,8 +2105,8 @@ impl Server {
             self.bazaar_answer(d, PURCHASE_REFUSED);
             return;
         };
-        // the buyer's parcel is written before the item leaves: a full mailbox or a failed write ends the
-        // sale with the item where it was
+        // one transaction: the buyer's parcel, the item off the trader, the pay and the trader's row. A full
+        // mailbox or a refused write ends the sale with nothing changed.
         let buyer_cid = u32le(d, 308);
         let parcel_slot = self.find_next_free_parcel_slot(buyer_cid).await;
         if parcel_slot < 0 {
@@ -2134,15 +2134,67 @@ impl Server {
             id: 0,
             ..Default::default()
         };
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            crate::parcels::write_parcel(&db, &mut c, parcel.clone(), Vec::new(), None).await
-        }
-        .await;
-        if ok(r, "CharacterParcelsRepository::InsertOne") == 0 {
+        // the sale writes the trader's side itself: what they have queued goes first, or nothing is sold
+        if self
+            .writer
+            .wait_at(trader_cid, "bazaar sale")
+            .await
+            .is_err()
+        {
             self.bazaar_answer(d, PURCHASE_REFUSED);
             return;
+        }
+        let Some(c) = self.entity.clients.get(&trader) else {
+            return;
+        };
+        // a purse that was never read cannot be paid into
+        if !c.items.loaded || !c.currency_loaded {
+            self.bazaar_answer(d, PURCHASE_REFUSED);
+            return;
+        }
+        let mut after = c.items.inv.clone();
+        let taken = Self::take_by_serial(&mut after, sn, quantity);
+        let total = price as u64 * quantity as u64;
+        let db = self.db.clone();
+        let sql = if row.item_charges <= quantity as i32 {
+            format!("DELETE FROM `{}` WHERE id = {}", db.t("trader"), row.id)
+        } else {
+            format!(
+                "UPDATE `{}` SET item_charges = item_charges - {quantity}, active_transaction = 0, listing_date = FROM_UNIXTIME({}) WHERE id = {}",
+                db.t("trader"),
+                unix_now(),
+                row.id
+            )
+        };
+        self.hold_pay(trader_cid);
+        for &(slot, _) in &taken {
+            self.hold_op(trader_cid, crate::inventory::slot_save(&after, slot));
+        }
+        self.hold_coin_plus(trader, total);
+        self.hold_op(trader_cid, InvOp::Sql(sql));
+        let mut sender = crate::parcels::Sender {
+            cid: trader_cid,
+            ops: self.take_held_saves(true),
+            unknown: false,
+        };
+        let r = async {
+            let mut c = db.conn().await?;
+            let out = parcel.clone();
+            crate::parcels::write_parcel(&db, &mut c, out, Vec::new(), Some(&mut sender)).await
+        }
+        .await;
+        let written = ok(r, "CharacterParcelsRepository::InsertOne") != 0;
+        // shortcut: an unreadable COMMIT counts as sold, so nothing is in two places; if it was not made
+        // the buyer is out the coin and the log has it. A durable check would settle it.
+        if !written && !sender.unknown {
+            self.bazaar_answer(d, PURCHASE_REFUSED);
+            return;
+        }
+        if !written {
+            log!(
+                Error,
+                "Bazaar sale of trader [{trader_cid}] to [{buyer_cid}] for [{total}] copper may not be saved"
+            );
         }
         let customer = self.entity.clients[&trader].bazaar.customer_id;
         if customer != 0
@@ -2151,39 +2203,21 @@ impl Server {
             // CancelTraderTradeWindow
             c.queue(OP_ShopEnd, vec![]);
         }
-        let (all, row_id) = (row.item_charges <= quantity as i32, row.id);
-        // the item and the pay for it are one transaction: a crash never leaves one without the other
-        self.hold_pay(trader_cid);
-        self.remove_item_by_serial_number(trader, sn, quantity)
-            .await;
-        let total = price as u64 * quantity as u64;
+        // memory follows the tables; the saves above are these
+        for (slot, charges) in taken {
+            self.delete_item_in_inventory(trader, slot, charges, true, false)
+                .await;
+        }
         let mut paid = tbs;
         paid.price = price;
         if let Some(c) = self.cl(trader) {
             c.add_money_to_pp(total, true);
             c.queue(OP_Trader, pod::to_vec(&paid));
+            if !written {
+                // they come in again with what the tables say
+                c.world_kick();
+            }
         }
-        self.hold_coin(trader);
-        // the parcel is written: what leaves the trader is not dropped however late
-        self.items.moving = true;
-        self.commit_pay(trader_cid).await;
-        self.items.moving = false;
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            let sql = if all {
-                format!("DELETE FROM `{}` WHERE id = {row_id}", db.t("trader"))
-            } else {
-                format!(
-                    "UPDATE `{}` SET item_charges = item_charges - {quantity}, active_transaction = 0, listing_date = FROM_UNIXTIME({}) WHERE id = {row_id}",
-                    db.t("trader"),
-                    unix_now()
-                )
-            };
-            eq_db_repos::repo::query_affected(&mut c, &sql).await
-        }
-        .await;
-        ok(r, "TraderRepository::SettlePurchase");
         self.bazaar_answer(d, PURCHASE_DONE);
         // the buyer's mailbox: world tells the zone the parcel is there
         let mut ps: eq_rof2::structs::emu::Parcel_Struct = pod::zeroed();
@@ -2788,9 +2822,9 @@ mod tests {
         bazaar_parcel_purchase(false, |_| {}, true, |_| {}).await;
     }
 
-    /// The trader's pay and the removal are one transaction: unpaid, the trader's row stays.
+    /// The parcel, the removal and the pay are one transaction: a sale the tables refuse changes nothing.
     #[tokio::test]
-    async fn a_parcel_seller_keeps_the_item_until_the_pay_for_it_is_saved() {
+    async fn a_bazaar_parcel_sale_the_tables_refuse_changes_nothing() {
         bazaar_parcel_purchase(true, |_| {}, false, |_| {}).await;
     }
 
@@ -2880,8 +2914,13 @@ mod tests {
                 .unwrap();
             assert!(!trader_behind || sold);
             assert!(!marked || !sold);
-            // unpaid, the removal is not saved either: the row stays beside the parcel
-            assert_eq!(rows.is_empty(), sold && !unpaid);
+            assert!(!unpaid || !sold);
+            assert_eq!(rows.is_empty(), sold);
+            let listed: Vec<u32> = c
+                .query(format!("SELECT item_id FROM {}", db.t("trader")))
+                .await
+                .unwrap();
+            assert_eq!(listed.is_empty(), sold);
         })
         .await;
     }

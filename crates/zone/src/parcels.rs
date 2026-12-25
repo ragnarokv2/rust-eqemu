@@ -111,7 +111,7 @@ pub(crate) struct Sender {
 /// Writes a send: the row, for a bag its contents, and the sender's side in one transaction, so what is
 /// sent is in one place and a parcel never sits in a mailbox without its contents. Returns the row's id.
 /// The reply to a COMMIT can be lost after it was made: then the row says.
-/// shortcut: without a `sender` (the bazaar), a row that cannot be read back counts as not sent
+/// shortcut: without a `sender`, a row that cannot be read back counts as not sent
 pub(crate) async fn write_parcel(
     db: &crate::db::Db,
     c: &mut Conn,
@@ -532,7 +532,11 @@ impl Server {
     }
 
     /// Client::RemoveItemBySerialNumber on `inv`: the slots taken from and the charges taken
-    fn take_by_serial(inv: &mut InventoryProfile, serial: i32, quantity: u32) -> Vec<(i16, i16)> {
+    pub(crate) fn take_by_serial(
+        inv: &mut InventoryProfile,
+        serial: i32,
+        quantity: u32,
+    ) -> Vec<(i16, i16)> {
         let mut taken = vec![];
         let mut removed = 0u32;
         for slot in Self::serial_search_slots() {

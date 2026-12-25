@@ -22,6 +22,7 @@ Repository documentation, grouped by purpose.
 
 ## Running a server
 
+- [SAVE_SAFETY.md](SAVE_SAFETY.md): Which saves can lose or double items, coins or points when the database fails or the server is killed, and their state.
 - [content-audit.md](content-audit.md): `eq-devtools content-audit`, a read-only check of a server's database and maps for broken content.
 
 ## Per crate

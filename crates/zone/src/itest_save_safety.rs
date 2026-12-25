@@ -62,11 +62,6 @@ async fn count(db: &Db, held_in: &str) -> i64 {
         .unwrap()
 }
 
-fn holds(s: &mut Server, id: u16) -> bool {
-    let c = s.cl(id).unwrap();
-    c.items.inv.get(invslot::slotCursor).is_some()
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Cut {
     /// the COMMIT never reaches the server
@@ -95,8 +90,8 @@ fn arm(f: &Faults, cut: Cut) {
 }
 
 /// One guild bank deposit or withdrawal of a sword with the connection cut as `cut`, then a later save of the
-/// cursor from memory: (the sword in the bank, the sword on the saved cursor).
-async fn guild_bank_cut(deposit: bool, cut: Cut) -> (i64, i64) {
+/// cursor from memory: (swords in the bank, swords on the saved cursor). `behind` more swords wait on the cursor.
+async fn guild_bank_cut(deposit: bool, behind: u32, cut: Cut) -> (i64, i64) {
     let seen = std::sync::Arc::new(std::sync::Mutex::new((-1, -1)));
     let out = seen.clone();
     with_scratch(&[("guild_bank", ""), ("inventory", "")], |db| async move {
@@ -110,6 +105,12 @@ async fn guild_bank_cut(deposit: bool, cut: Cut) -> (i64, i64) {
             let item = s.get_item(SWORD).unwrap();
             let inst = crate::item_instance::ItemInstance::create_base(item, 1, &mut s.items.serials);
             s.cl(id).unwrap().items.inv.push_cursor(inst);
+            for _ in 0..behind {
+                let item = s.get_item(SWORD).unwrap();
+                let inst =
+                    crate::item_instance::ItemInstance::create_base(item, 1, &mut s.items.serials);
+                s.cl(id).unwrap().items.inv.push_cursor(inst);
+            }
             s.inv_save(id, Save::Cursor).await;
         } else {
             p[0] = 7;
@@ -130,7 +131,8 @@ async fn guild_bank_cut(deposit: bool, cut: Cut) -> (i64, i64) {
             // the client is dropped and writes nothing more: the database is what it reloads
             assert_eq!(s.cl(id).unwrap().client_state, ClientState::Kicked);
         } else {
-            assert_eq!(holds(&mut s, id), count(&db, "inventory").await == 1);
+            let held = s.cl(id).unwrap().items.inv.cursor.len() as i64;
+            assert_eq!(held, count(&db, "inventory").await);
         }
         s.inv_save(id, Save::Cursor).await;
         *out.lock().unwrap() = (count(&db, "guild_bank").await, count(&db, "inventory").await);
@@ -147,7 +149,7 @@ async fn a_guild_bank_deposit_cut_at_commit_keeps_one_sword() {
         (Cut::CommitReply, (1, 0)),
         (Cut::CommitReplyAndGone, (1, 0)),
     ] {
-        let got = guild_bank_cut(true, cut).await;
+        let got = guild_bank_cut(true, 0, cut).await;
         assert!(got == want || got == (-1, -1), "{cut:?}: {got:?}");
     }
 }
@@ -159,9 +161,16 @@ async fn a_guild_bank_withdrawal_cut_at_commit_keeps_one_sword() {
         (Cut::CommitReply, (0, 1)),
         (Cut::CommitReplyAndGone, (0, 1)),
     ] {
-        let got = guild_bank_cut(false, cut).await;
+        let got = guild_bank_cut(false, 0, cut).await;
         assert!(got == want || got == (-1, -1), "{cut:?}: {got:?}");
     }
+}
+
+/// A cursor long enough to fill the overflow slots is read back whole.
+#[tokio::test]
+async fn a_guild_bank_deposit_from_a_long_cursor_keeps_every_sword() {
+    let got = guild_bank_cut(true, 210, Cut::CommitReply).await;
+    assert!(got == (1, 210) || got == (-1, -1), "{got:?}");
 }
 
 /// One of `amount` sword rewards claimed with the connection cut as `arm` says: (claims left on the

@@ -21,7 +21,7 @@ use crate::Server;
 use crate::guilds::*;
 use crate::inventory::{chat_color, check_lore_conflict, packet_type};
 use crate::inventory_db::{cursor_filter, cursor_rows};
-use crate::inventory_profile::{invbag, invslot};
+use crate::inventory_profile::invslot;
 use crate::item_data::ItemDataExt;
 use crate::item_instance::ItemInstance;
 use crate::log;
@@ -1119,11 +1119,9 @@ async fn cursor_written(
     .await?;
     let found: Vec<(u32, u32)> = tx
         .query(format!(
-            "SELECT `slot_id`, `item_id` FROM {} WHERE `character_id` = {cid} AND (`slot_id` = {} OR `slot_id` BETWEEN {} AND {}) ORDER BY `slot_id`",
+            "SELECT `slot_id`, `item_id` FROM {} WHERE {} ORDER BY `slot_id`",
             db.t("inventory"),
-            invslot::slotCursor,
-            invbag::CURSOR_BAG_BEGIN,
-            invbag::CURSOR_BAG_END
+            cursor_filter(cid)
         ))
         .await?;
     tx.commit().await?;

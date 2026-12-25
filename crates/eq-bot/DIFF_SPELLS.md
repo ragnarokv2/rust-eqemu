@@ -78,6 +78,7 @@ dragon targets.
 - the `tics` of each entry of `OP_BuffCreate` and `OP_TargetBuffs` (`blank_buff_tics`; the buff timer takes one off at a phase of its own);
 - bytes 18..22 of `OP_Action` (`hit_heading`: the caster's heading decoded with another float rounding, 456.5667 and 456.5632);
 - the start and end of `OP_LinkedReuse` (seconds since the zone started): their difference, the timer's length, compares;
+- the entity id of a summoned pet (any id that is not one of the run's mobs) in `OP_Action`, `OP_Damage`, `OP_PetBuffWindow`, `OP_BuffCreate` and `OP_TargetBuffs`: each stack hands ids out its own way;
 - the comparison of damage packets is by count only (`diff_aamelee::COUNT_ONLY`).
 
 ## Rust bugs found and fixed (each with a unit test in `crates/zone`)

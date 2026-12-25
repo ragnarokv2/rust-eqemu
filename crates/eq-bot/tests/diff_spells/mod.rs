@@ -411,7 +411,7 @@ fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
 /// `zone_rx`, less the damage lines of a damage over time tic (YOUR_HIT_DOT 9072, OTHER_HIT_DOT 13327): the buff timer
 /// of a mob runs on its own clock (6 s from the mob's making), so whether the first tic falls in a 2.5 s window is a
 /// roll of the phase.
-fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
+fn rx(t: &[diff::Entry], npc: u16, mobs: &[u16]) -> Vec<diff::Entry> {
     zone_rx(t, npc)
         .into_iter()
         .map(|mut e| {
@@ -434,6 +434,20 @@ fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
                 let left = at(4, &e.body).wrapping_sub(at(8, &e.body));
                 e.body[4..8].copy_from_slice(&left.to_le_bytes());
                 e.body[8..12].fill(0);
+            }
+            // a summoned pet's entity id (any that is not one of the run's mobs): each stack hands ids out its own way
+            let ids: &[usize] = match e.op.as_str() {
+                "OP_Action" | "OP_Damage" => &[0, 2],
+                "OP_PetBuffWindow" | "OP_BuffCreate" | "OP_TargetBuffs" => &[0],
+                _ => &[],
+            };
+            for &at in ids {
+                if let Some(id) = e.body.get_mut(at..at + 2) {
+                    let n = u16::from_le_bytes([id[0], id[1]]);
+                    if n != 0 && !mobs.contains(&n) {
+                        id.copy_from_slice(&u16::MAX.to_le_bytes());
+                    }
+                }
             }
             e
         })
@@ -677,10 +691,10 @@ pub async fn step(
         tokio::time::sleep(Duration::from_millis(if fast() { 450 } else { 800 })).await;
         let end = cap.lock().unwrap().len();
         let (c, cb) = (cap.lock().unwrap(), cap_b.lock().unwrap());
-        let cast = rx(&diff::trace(&c[start..mid]), npc);
+        let cast = rx(&diff::trace(&c[start..mid]), npc, &mobs);
         // the second window is the stats popup: the regen tics (HP, mana and endurance updates) and the damage of a
         // damage over time tic that fall in it are the buff and regen timers' phase, not the effect
-        let stats: Vec<diff::Entry> = rx(&diff::trace(&c[mid..end]), npc)
+        let stats: Vec<diff::Entry> = rx(&diff::trace(&c[mid..end]), npc, &mobs)
             .into_iter()
             .filter(|e| {
                 !matches!(
@@ -693,7 +707,7 @@ pub async fn step(
                 )
             })
             .collect();
-        let member = rx(&diff::trace(&cb[start_b..mid_b]), npc);
+        let member = rx(&diff::trace(&cb[start_b..mid_b]), npc, &mobs);
         let mut timeline = vec![format!(
             "marks: second cast {t_second} ms, #showstats {t_stats} ms, end {} ms",
             t0.elapsed().as_millis()

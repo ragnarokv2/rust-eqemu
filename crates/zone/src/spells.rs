@@ -496,6 +496,14 @@ impl Server {
         self.buff_caster_mob(id)
     }
 
+    /// `spell_mob(id).is_some()` without the bonus pass.
+    pub(crate) fn has_spell_mob(&self, id: u16) -> bool {
+        match self.entity.clients.get(&id) {
+            Some(c) => !c.combat.dead,
+            None => self.entity.npcs.get(&id).is_some_and(|n| !n.p_depop),
+        }
+    }
+
     /// `spell_mob` for the caster of a buff: `GetMob` still finds a dead client.
     pub(crate) fn buff_caster_mob(&self, id: u16) -> Option<Mob> {
         let mut m = if let Some(c) = self.entity.clients.get(&id) {

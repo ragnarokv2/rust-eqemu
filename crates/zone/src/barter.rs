@@ -43,6 +43,9 @@ use crate::inventory_profile::{INVALID_INDEX, invbag, invslot};
 use crate::item_instance::ItemInstance;
 use crate::servertalk::OP_BUYER_MESSAGING;
 
+#[cfg(test)]
+mod save_tests;
+
 /// `BarterBuyerActions`
 mod act {
     pub const BUYER_SEARCH: u32 = 0;
@@ -1841,11 +1844,11 @@ impl Server {
             return Err(Refused::SellerCannotSell);
         }
         let (snap_seller, snap_buyer) = (self.barter_snapshot(seller), self.barter_snapshot(buyer));
-        // the items out; their saves are held until what each side receives is saved (the two characters' saves
-        // run on separate queues), so a crash duplicates at worst and never loses
-        self.hold_inventory_saves();
+        // one transaction for both characters: the items and the coin of a sale are written whole or not at all
+        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
+        self.hold_sale(seller_cid, buyer_cid);
         let taken = self.barter_take(seller, item_id, quantity).await;
-        let seller_out = self.take_held_saves(false);
         if taken.is_none() {
             self.take_held_saves(true);
             return Err(Refused::SellerLacksItem);
@@ -1861,9 +1864,9 @@ impl Server {
                 break;
             }
         }
-        let buyer_out = self.take_held_saves(true);
         // nothing taken was written: the rollback puts the slots back in memory (and saves them as they were)
         if buyer_short {
+            self.take_held_saves(true);
             self.barter_rollback(buyer, snap_buyer).await;
             self.barter_rollback(seller, snap_seller).await;
             return Err(Refused::BuyerLacksCompensation);
@@ -1877,6 +1880,7 @@ impl Server {
             .collect();
         let room_seller = self.barter_room_all(seller, &comp);
         if !room_buyer || !room_seller {
+            self.take_held_saves(true);
             self.barter_rollback(buyer, snap_buyer).await;
             self.barter_rollback(seller, snap_seller).await;
             return Err(if room_buyer {
@@ -1885,11 +1889,6 @@ impl Server {
                 Refused::NoRoomBuyer
             });
         }
-        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
-        let (buyer_got, seller_got) = (
-            self.writer.mark(cid(self, buyer)),
-            self.writer.mark(cid(self, seller)),
-        );
         // the items in; should one not fit after all, every slot written is put back as it was
         let mut ok_ = self.barter_give(buyer, item_id, quantity).await;
         for t in &line.trade_items {
@@ -1905,35 +1904,15 @@ impl Server {
                 Error,
                 "barter: delivery failed after the room check, rolling back"
             );
+            self.take_held_saves(true);
             self.barter_rollback(buyer, snap_buyer).await;
             self.barter_rollback(seller, snap_seller).await;
             return Err(Refused::NoRoomBuyer);
         }
-        // what each side received is in the tables before what left either side is written: a save that is given
-        // up (or not made in time: the rollback's saves run after it) undoes the sale
-        if !(self.writer.landed(&buyer_got, "barter").await
-            && self.writer.landed(&seller_got, "barter").await)
-        {
-            self.barter_rollback(buyer, snap_buyer).await;
-            self.barter_rollback(seller, snap_seller).await;
-            return Err(Refused::NotSaved);
-        }
-        let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
-        // the incoming items reuse slots just emptied
-        // what each side received is saved: what left the other is not dropped however late
-        self.items.moving = true;
-        for (id, character, mut out) in [
-            (seller, seller_cid, seller_out),
-            (buyer, buyer_cid, buyer_out),
-        ] {
-            if let Some(c) = self.entity.clients.get(&id) {
-                crate::inventory::as_it_stands(&mut out, &c.items.inv);
-            }
-            self.submit_held_saves(character, out).await;
-        }
-        self.items.moving = false;
-        // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
+        // `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
         // neither tells the client
+        let purse = |s: &Self, id: u16| s.entity.clients.get(&id).map_or([0; 4], |c| c.purse());
+        let before = [purse(self, seller), purse(self, buyer)];
         if let Some(b) = self.cl(buyer) {
             b.take_money_from_pp(total, false);
         }
@@ -1942,10 +1921,55 @@ impl Server {
             let unpaid = s.add_money_what_fits(total, false);
             debug_assert_eq!(unpaid, 0);
         }
+        self.hold_coin_change(seller, before[0]);
+        self.hold_coin_change(buyer, before[1]);
+        let ops = self.take_held_saves(true);
+        let sold = self.writer.mark(seller_cid);
+        self.submit_sale(seller_cid, buyer_cid, ops, None).await;
+        // a sale that is given up (or not made in time) is undone
+        if !self.writer.landed(&sold, "barter").await {
+            self.hold_sale(seller_cid, buyer_cid);
+            for (id, before) in [(seller, before[0]), (buyer, before[1])] {
+                let now = purse(self, id);
+                if let Some(c) = self.cl(id) {
+                    (c.pp.copper, c.pp.silver, c.pp.gold, c.pp.platinum) =
+                        (before[0], before[1], before[2], before[3]);
+                }
+                self.hold_coin_change(id, now);
+            }
+            self.barter_rollback(buyer, snap_buyer).await;
+            self.barter_rollback(seller, snap_seller).await;
+            let undo = self.take_held_saves(true);
+            // behind the sale: not made if that was given up, when the tables still hold what memory is back to
+            self.submit_sale(seller_cid, buyer_cid, undo, Some(sold))
+                .await;
+            return Err(Refused::NotSaved);
+        }
         Ok(Sale {
             line: line_at,
             quantity,
         })
+    }
+
+    pub(crate) fn hold_sale(&mut self, seller_cid: u32, buyer_cid: u32) {
+        self.hold_pay(seller_cid);
+        self.items.tx_with = Some(buyer_cid);
+    }
+
+    /// The held saves of both as one job: after what either has queued, before what either queues next, and
+    /// never dropped as late.
+    pub(crate) async fn submit_sale(
+        &mut self,
+        seller_cid: u32,
+        buyer_cid: u32,
+        ops: Vec<crate::inventory::InvOp>,
+        behind: Option<crate::writer::Mark>,
+    ) {
+        self.writer.order(buyer_cid, seller_cid).await;
+        self.items.moving = true;
+        self.submit_held_behind(seller_cid, ops, behind).await;
+        self.items.moving = false;
+        self.writer.order(seller_cid, buyer_cid).await;
     }
 
     /// after a sale in this zone: the line, both windows, the saves

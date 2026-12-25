@@ -1315,37 +1315,48 @@ impl Server {
                 continue;
             };
             corpse.decay = Timer::new(self.rules.i("Character:CorpseDecayTime").max(1) as u32);
-            let id = self.add_player_corpse(corpse, None);
-            if let Some(c) = self.entity.corpses.get(&id) {
-                let spawn = c.spawn;
-                self.entity
-                    .queue_clients(None, false, OP_NewSpawn, pod::bytes(&spawn));
-            }
+            // Fixed vs C++: unburied first. Spawned first, a write that failed left the row buried beside a
+            // lootable corpse, and the next summon gave its items again.
             let Ok(mut conn) = db.conn().await else {
                 return;
             };
-            let unburied = crate::db::ok(
-                db.repo::<CharacterCorpses>()
-                    .unbury_corpse(
-                        &mut conn,
-                        cc.id,
-                        zone_id as i16,
-                        instance_id as u16,
-                        pos[0],
-                        pos[1],
-                        pos[2],
-                        pos[3],
-                        None,
-                    )
-                    .await,
+            let repo = db.repo::<CharacterCorpses>();
+            let mut unburied = crate::db::ok(
+                repo.unbury_corpse(
+                    &mut conn,
+                    cc.id,
+                    zone_id as i16,
+                    instance_id as u16,
+                    pos[0],
+                    pos[1],
+                    pos[2],
+                    pos[3],
+                    None,
+                )
+                .await,
                 "UnburyCharacterCorpse",
-            );
-            if unburied == 0 {
+            ) > 0;
+            // a lost reply: the row says whether it was done
+            if !unburied && let Ok(mut conn) = db.conn().await {
+                unburied = repo.find_one(&mut conn, cc.id).await.is_ok_and(|r| {
+                    r.id == cc.id
+                        && r.is_buried == 0
+                        && (r.zone_id, r.instance_id) == (zone_id as i16, instance_id as u16)
+                });
+            }
+            if !unburied {
                 log!(
                     Error,
                     "Unable to unbury a summoned player corpse_id [{}] for character_id [{char_id}]",
                     cc.id
                 );
+                continue;
+            }
+            let id = self.add_player_corpse(corpse, None);
+            if let Some(c) = self.entity.corpses.get(&id) {
+                let spawn = c.spawn;
+                self.entity
+                    .queue_clients(None, false, OP_NewSpawn, pod::bytes(&spawn));
             }
         }
     }
@@ -2652,21 +2663,12 @@ async fn write_new_corpse(
     Ok(id)
 }
 
-/// ZoneDatabase::DeleteItemOffCharacterCorpse: the stored item of a player corpse; a failure is counted (a job of the save queue runs again).
-pub(crate) async fn delete_corpse_item_row(db: &Db, db_id: u32, equip_slot: i16, item_id: u32) {
-    let r = async {
-        let mut conn = db.conn().await?;
-        db.repo::<CharacterCorpseItems>()
-            .delete_where(
-                &mut conn,
-                &format!(
-                    "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
-                ),
-            )
-            .await
-    }
-    .await;
-    crate::db::ok(r, "DeleteItemOffCharacterCorpse");
+/// ZoneDatabase::DeleteItemOffCharacterCorpse: the statement for the stored item of a player corpse
+pub(crate) fn delete_corpse_item_row(db: &Db, db_id: u32, equip_slot: i16, item_id: u32) -> String {
+    format!(
+        "DELETE FROM {} WHERE `corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1",
+        db.t("character_corpse_items")
+    )
 }
 
 #[cfg(test)]

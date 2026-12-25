@@ -58,18 +58,25 @@ pub struct Items {
     pub serials: Serials,
     /// Handle_OP_MoveItem's TransactionBegin .. TransactionCommit: the saves made in between are
     /// collected and written as one transaction by the write-behind queue.
-    tx_ops: Vec<InvOp>,
-    tx_open: bool,
+    pub(crate) tx_ops: Vec<InvOp>,
+    pub(crate) tx_open: bool,
     /// what each transaction held when it was submitted
     #[cfg(test)]
     pub(crate) batches: Vec<Vec<String>>,
     /// the saves made now move something to somebody else who has it written: they are not dropped for
     /// being late
     pub(crate) moving: bool,
-    /// as `moving`, and not made when a save of the receiver was lost since the mark
-    pub(crate) behind: Option<crate::writer::Mark>,
+    /// the second character of a trade: their saves are held beside those of `tx_only`, as `InvOp::Of`
+    pub(crate) tx_with: Option<u32>,
     /// only this character's saves are held (`hold_pay`): a script run meanwhile may touch another's
-    tx_only: Option<u32>,
+    pub(crate) tx_only: Option<u32>,
+}
+
+impl Items {
+    /// whether `hold_pay(cid)` is open
+    pub(crate) fn holds_for(&self, cid: u32) -> bool {
+        self.tx_open && self.tx_only == Some(cid)
+    }
 }
 
 /// One queued inventory write.
@@ -83,6 +90,12 @@ pub(crate) enum InvOp {
     /// The coin and a currency balance that pay for, or are paid for, the items beside them
     Coin(Box<CharacterCurrency>),
     Balance(CharacterAltCurrency),
+    /// Coin added to the purse row as it stands (copper, silver, gold, platinum; negative: taken), for a
+    /// job that may be written after the character has saved a later purse; with the id that makes a second
+    /// run change nothing
+    CoinChange([i64; 4], u64),
+    /// An op of another character than the job's
+    Of(u32, Box<InvOp>),
 }
 
 /// The held inventory saves as `inv` has those slots now, for saves made late: what has arrived in
@@ -92,7 +105,11 @@ pub(crate) fn as_it_stands(ops: &mut [InvOp], inv: &InventoryProfile) {
         match op {
             InvOp::Slot(s, inst) => *inst = inv.get(*s).cloned(),
             InvOp::Cursor(cur) => *cur = inv.cursor.clone(),
-            InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) => {}
+            InvOp::Sql(_)
+            | InvOp::Coin(_)
+            | InvOp::Balance(_)
+            | InvOp::CoinChange(..)
+            | InvOp::Of(..) => {}
         }
     }
 }
@@ -107,7 +124,7 @@ impl Default for Items {
             #[cfg(test)]
             batches: vec![],
             moving: false,
-            behind: None,
+            tx_with: None,
             tx_only: None,
         }
     }
@@ -422,29 +439,23 @@ impl Server {
                 self.writer.journal.lock().unwrap().push("flour saved");
             }
         }
-        // The cursor's rows are not by slot number (`cursor_rows`: a queued item may take the row of a
-        // front bag's content), so a save of any of them writes the queue as memory has it now.
-        let by_queue = |s: i16| {
-            s == invslot::slotCursor
-                || (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).contains(&s)
-        };
         let op = match what {
             Save::Slot(s) | Save::Clear(s) | Save::Inst(_, s) if by_queue(s) => {
                 InvOp::Cursor(inv.cursor.clone())
             }
-            Save::Slot(s) => InvOp::Slot(s, inv.get(s).cloned()),
+            Save::Slot(s) => slot_save(inv, s),
             Save::Clear(s) => InvOp::Slot(s, None),
             Save::Inst(i, s) => InvOp::Slot(s, Some(i.clone())),
             Save::Cursor => InvOp::Cursor(inv.cursor.clone()),
         };
         if self.saves_held(cid) {
-            self.items.tx_ops.push(op);
+            self.hold_op(cid, op);
         } else {
             let ops = std::sync::Arc::new(vec![op]);
             let job = move |db| write_inventory(db, cid, ops.clone(), false);
-            let (moving, behind) = (self.items.moving, self.items.behind.clone());
+            let moving = self.items.moving;
             // boxed: a save deep in a quest or a death adds nothing to the frames above it
-            Box::pin(self.writer.submit_item(cid, job, moving, behind)).await;
+            Box::pin(self.writer.submit_item(cid, job, moving, None)).await;
         }
         true
     }
@@ -1381,10 +1392,21 @@ impl Server {
         self.items.tx_ops.clear();
         self.items.tx_open = true;
         self.items.tx_only = None;
+        self.items.tx_with = None;
     }
 
     pub(crate) fn saves_held(&self, cid: u32) -> bool {
-        self.items.tx_open && self.items.tx_only.is_none_or(|c| c == cid)
+        let with = self.items.tx_with == Some(cid);
+        self.items.tx_open && self.items.tx_only.is_none_or(|c| c == cid || with)
+    }
+
+    pub(crate) fn hold_op(&mut self, cid: u32, op: InvOp) {
+        let other = self.items.tx_with == Some(cid);
+        self.items.tx_ops.push(if other {
+            InvOp::Of(cid, Box::new(op))
+        } else {
+            op
+        });
     }
 
     /// What a player pays and what they get are one job of the save queue and one transaction: the
@@ -1414,16 +1436,29 @@ impl Server {
         if !c.currency_loaded || !c.items.loaded {
             return;
         }
-        let (cid, mut pp) = (c.character_id, Box::new(c.pp.clone()));
+        let (cid, mut pp) = (c.character_id, c.saved_pp());
         crate::merchant::add_copper(&mut pp, copper);
         let row = crate::db::Db::currency_row(cid, &mut pp);
-        self.items.tx_ops.push(InvOp::Coin(Box::new(row)));
+        self.hold_op(cid, InvOp::Coin(Box::new(row)));
+    }
+
+    /// What `id`'s purse changed by since it held `before`, as part of the held transaction: a `moving` job
+    /// is never dropped as late, so it must not carry a whole row.
+    pub(crate) fn hold_coin_change(&mut self, id: u16, before: [i32; 4]) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (cid, now) = (c.character_id, c.purse());
+        let change = std::array::from_fn(|i| i64::from(now[i]) - i64::from(before[i]));
+        if change != [0; 4] {
+            self.hold_op(cid, InvOp::CoinChange(change, rand::random()));
+        }
     }
 
     /// A save of `cid` that is no inventory slot: part of the held transaction, else a job of its own
     pub(crate) async fn save_op(&mut self, cid: u32, op: InvOp) {
         if self.saves_held(cid) {
-            self.items.tx_ops.push(op);
+            self.hold_op(cid, op);
         } else {
             let ops = std::sync::Arc::new(vec![op]);
             self.writer
@@ -1437,12 +1472,23 @@ impl Server {
         if release {
             self.items.tx_open = false;
             self.items.tx_only = None;
+            self.items.tx_with = None;
         }
         std::mem::take(&mut self.items.tx_ops)
     }
 
     /// Writes held saves of character `cid` as one transaction (queued).
     pub(crate) async fn submit_held_saves(&mut self, cid: u32, ops: Vec<InvOp>) {
+        self.submit_held_behind(cid, ops, None).await
+    }
+
+    /// `behind`: see `DbWriter::submit_item`.
+    pub(crate) async fn submit_held_behind(
+        &mut self,
+        cid: u32,
+        ops: Vec<InvOp>,
+        behind: Option<crate::writer::Mark>,
+    ) {
         if ops.is_empty() {
             return;
         }
@@ -1453,14 +1499,15 @@ impl Server {
                     InvOp::Slot(s, _) => format!("slot {s}"),
                     InvOp::Cursor(_) => "cursor".to_string(),
                     InvOp::Sql(sql) => sql.clone(),
-                    InvOp::Coin(_) => "coin".to_string(),
+                    InvOp::Coin(_) | InvOp::CoinChange(..) => "coin".to_string(),
                     InvOp::Balance(_) => "balance".to_string(),
+                    InvOp::Of(c, _) => format!("of {c}"),
                 })
                 .collect(),
         );
-        let (moving, behind) = (self.items.moving, self.items.behind.clone());
         let ops = std::sync::Arc::new(ops);
         let job = move |db| write_inventory(db, cid, ops.clone(), true);
+        let moving = self.items.moving;
         self.writer.submit_item(cid, job, moving, behind).await;
     }
 
@@ -1468,7 +1515,9 @@ impl Server {
     /// their own.
     pub(crate) async fn save_in_transaction(&mut self, cid: u32, ops: Vec<InvOp>) {
         if self.items.tx_open {
-            self.items.tx_ops.extend(ops);
+            for op in ops {
+                self.hold_op(cid, op);
+            }
         } else {
             self.submit_held_saves(cid, ops).await;
         }
@@ -2278,6 +2327,21 @@ pub fn possessions_slot_name(slot: i16) -> &'static str {
         .unwrap_or("Unknown Slot")
 }
 
+/// The cursor's rows are not by slot number (`cursor_rows`: a queued item may take the row of a front
+/// bag's content), so a save of any of them writes the queue as memory has it now.
+fn by_queue(s: i16) -> bool {
+    s == invslot::slotCursor || (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).contains(&s)
+}
+
+/// What saves `slot` as `inv` has it.
+pub(crate) fn slot_save(inv: &InventoryProfile, slot: i16) -> InvOp {
+    if by_queue(slot) {
+        InvOp::Cursor(inv.cursor.clone())
+    } else {
+        InvOp::Slot(slot, inv.get(slot).cloned())
+    }
+}
+
 /// The queued form of the inventory saves: one connection, a transaction when asked or when one save
 /// is several statements (a bag's slot is cleared, then written with its contents; the cursor rows are
 /// deleted, then written): a crash between them must not lose the bag or the cursor.
@@ -2301,12 +2365,30 @@ pub(crate) async fn write_inventory(
     };
     let slots = ops.iter().filter_map(|op| match op {
         InvOp::Slot(s, _) => Some(*s),
-        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) => None,
+        InvOp::Cursor(_)
+        | InvOp::Sql(_)
+        | InvOp::Coin(_)
+        | InvOp::Balance(_)
+        | InvOp::CoinChange(..)
+        | InvOp::Of(..) => None,
     });
     match db.shared_bank_moved_on(&mut c, cid, slots).await {
         Ok(false) => {}
         Ok(true) => return,
         Err(e) => return crate::db::ok::<()>(Err(e), "a late save's last login"),
+    }
+    // late, the writer has asked about `cid` alone: not over what the other of a trade has read since
+    let other = ops.iter().find_map(|op| match op {
+        InvOp::Of(c, _) => Some(*c),
+        _ => None,
+    });
+    if let (Some(other), Ok(since)) = (other, crate::db::LATE_SINCE.try_with(|s| *s)) {
+        match db.entered_a_zone_since(&mut c, other, since, false).await {
+            Ok(false) => {}
+            Ok(true) => return crate::db::note_dropped(),
+            Err(e) if crate::db::is_missing_table(&e) => {}
+            Err(e) => return crate::db::ok::<()>(Err(e), "a late save's last login"),
+        }
     }
     let tx = tx || ops.iter().any(op_is_several_statements);
     if tx {
@@ -2334,10 +2416,24 @@ pub(crate) async fn write_inventory(
         // or move must not be committed in between
         let sql = if failed { "ROLLBACK" } else { "COMMIT" };
         let r = eq_db_repos::repo::query_affected(&mut c, sql).await;
+        let committed = !failed && r.is_ok();
         if r.is_ok() {
             c.reset_connection(false);
         }
         crate::db::ok(r.map(|_| ()), "TransactionCommit");
+        // a coin change's id has done its work once the reply to COMMIT is here
+        let ids: Vec<String> = ops
+            .iter()
+            .filter_map(|op| match op {
+                InvOp::CoinChange(_, id) => Some(format!("'rust-coin-{id}'")),
+                _ => None,
+            })
+            .collect();
+        if committed && !ids.is_empty() {
+            let (buckets, ids) = (db.t("data_buckets"), ids.join(","));
+            let sql = format!("DELETE FROM {buckets} WHERE `key` IN ({ids})");
+            crate::zonedb::forget_later(c, sql);
+        }
     }
 }
 
@@ -2347,6 +2443,10 @@ pub(crate) async fn write_op(
     cid: u32,
     op: &InvOp,
 ) -> eq_db_repos::repo::R<()> {
+    let (cid, op) = match op {
+        InvOp::Of(other, op) => (*other, &**op),
+        op => (cid, op),
+    };
     match op {
         InvOp::Slot(s, inst) => db
             .save_inventory(c, cid, inst.as_ref(), *s)
@@ -2365,13 +2465,16 @@ pub(crate) async fn write_op(
             .replace_many(c, std::slice::from_ref(row))
             .await
             .map(|_| ()),
+        InvOp::CoinChange(change, move_id) => db.change_purse(c, cid, *change, *move_id).await,
+        // `hold_op` wraps once
+        InvOp::Of(..) => Ok(()),
     }
 }
 
 /// Whether saving the op is more than one statement (see `write_inventory`).
 fn op_is_several_statements(op: &InvOp) -> bool {
     match op {
-        InvOp::Cursor(_) | InvOp::Sql(_) => true,
+        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::CoinChange(..) | InvOp::Of(..) => true,
         InvOp::Coin(_) | InvOp::Balance(_) => false,
         InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }

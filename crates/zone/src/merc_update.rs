@@ -247,6 +247,12 @@ mod tests {
         assert!(is_sitting(n) && !is_standing(n));
         n.moving = true;
         assert!(!is_sitting(n));
+        // what a script's IsSitting reads
+        assert_ne!(s.npc_info(&s.entity.npcs[&m]).posture, 1);
+        let n = s.entity.npcs.get_mut(&m).unwrap();
+        n.moving = false;
+        assert_eq!(s.npc_info(&s.entity.npcs[&m]).posture, 1);
+        let n = s.entity.npcs.get_mut(&m).unwrap();
         n.appearance = EA_STANDING;
         assert!(is_standing(n));
     }

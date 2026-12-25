@@ -535,6 +535,10 @@ pub struct Faults {
     pub lose_commit_reply: AtomicBool,
     /// as `lose_commit_reply`, for the next packet to the server that holds these bytes
     pub lose_reply_to: std::sync::Mutex<Option<&'static str>>,
+    /// the next packet to the server that holds these bytes is not passed on, and its connection closes
+    pub cut_before: std::sync::Mutex<Option<&'static str>>,
+    /// once a reply was lost or a packet cut, the server is `down`
+    pub down_after_loss: AtomicBool,
     /// nothing is passed on any more, and every connection stays open (a host that went silent)
     pub silent: AtomicBool,
     /// the server is down: connections close at their next use, new ones at once
@@ -609,6 +613,14 @@ pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
                         std::future::pending::<()>().await;
                     }
                     let sent = if to_server {
+                        let has =
+                            |w: &mut &str| buf[..n].windows(w.len()).any(|b| b == w.as_bytes());
+                        if f.cut_before.lock().unwrap().take_if(has).is_some() {
+                            if f.down_after_loss.load(Ordering::SeqCst) {
+                                f.down.store(true, Ordering::SeqCst);
+                            }
+                            return;
+                        }
                         lose |= buf[..n].windows(6).any(|w| w == b"COMMIT")
                             && f.lose_commit_reply.swap(false, Ordering::SeqCst);
                         lose |= f
@@ -619,6 +631,9 @@ pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
                             .is_some();
                         sw.write_all(&buf[..n]).await
                     } else if lose {
+                        if f.down_after_loss.load(Ordering::SeqCst) {
+                            f.down.store(true, Ordering::SeqCst);
+                        }
                         return;
                     } else {
                         cw.write_all(&buf[..n]).await

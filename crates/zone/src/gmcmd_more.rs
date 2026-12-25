@@ -163,7 +163,7 @@ impl Server {
             // the hand-in's note (client.cpp:2871)
             self.handin_money_noted.insert(t);
             // AddMoneyToPP's SaveCurrency
-            let (cid, pp) = (cl.character_id, cl.pp.clone());
+            let (cid, pp) = (cl.character_id, cl.saved_pp());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         let d = self.target_desc(id, Tgt::Client(t), false);
@@ -203,7 +203,7 @@ impl Server {
         let m = Self::money_text(plat, 0, 0, 0);
         if ok && let Some(c) = self.entity.clients.get(&t) {
             // TakeMoneyFromPP's SaveCurrency
-            let (cid, pp) = (c.character_id, c.pp.clone());
+            let (cid, pp) = (c.character_id, c.saved_pp());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         if ok {

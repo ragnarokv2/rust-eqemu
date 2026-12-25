@@ -181,7 +181,12 @@ impl Server {
                 0
             },
             appearance: n.appearance,
-            posture: n.appearance,
+            // `Merc::IsSitting` (merc.cpp:3914): a moving merc is neither sitting nor standing
+            posture: if n.merc.is_some() && n.moving && n.appearance == crate::npc::EA_SITTING {
+                u8::MAX
+            } else {
+                n.appearance
+            },
             // `Mob::GetOwnerID` (`ownerid`): a pet's, charmed NPC's or merc's owner, while it is there. A swarm
             // pet has none (`GetOwner` asks its swarm info).
             owner: n
@@ -2482,9 +2487,8 @@ impl Server {
                 };
                 if c.take_money_from_pp(copper, update_client) {
                     // SaveCurrency (RecalcWeight: RoF2 coin has no weight)
-                    let (cid, loaded, pp) = (c.character_id, c.currency_loaded, c.pp.clone());
-                    if loaded {
-                        crate::writer::save_currency(&self.writer, cid, &pp).await;
+                    if c.currency_loaded {
+                        self.save_coin(client as u16).await;
                     }
                 }
             }

@@ -32,6 +32,7 @@ Repository documentation, grouped by purpose.
 - [event-feed.md](event-feed.md): Player events as a live HTTP feed.
 - [bazaar-pages.md](bazaar-pages.md): Read-only JSON of bazaar listings, buy lines and sales.
 - [hot-reload.md](hot-reload.md): What reloads without a restart.
+- [SAVE_SAFETY.md](SAVE_SAFETY.md): Which saves of items, coins and points hold when the database fails or the server is killed.
 - [content-audit.md](content-audit.md): `eq-devtools content-audit`, a read-only check of a server's database and maps for broken content.
 
 ## Per crate

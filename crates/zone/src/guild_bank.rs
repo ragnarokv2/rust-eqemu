@@ -542,12 +542,15 @@ impl Server {
     /// Run the steps as one transaction after taking a lock on the guild's bank rows (`FOR UPDATE`), so two
     /// zones writing the same bank take turns. A step that changes fewer rows than it must (the row is not
     /// what this zone cached) rolls everything back: `Stale`. `Done` carries the last insert id of the run;
-    /// `Failed` is a database error (the zone's copy is still right).
+    /// `Failed` is a database error that changed nothing (the zone's copy is still right). A lost reply to
+    /// COMMIT does not say which: the cursor rows are read back, and `Unknown` is when that fails too.
     async fn bank_txn(&self, gid: u32, steps: Vec<Step>) -> Txn {
         use mysql_async::prelude::Queryable;
         let db = self.db.clone();
         let bank = db.t("guild_bank");
         let inv = db.t("inventory");
+        // the insert id, once COMMIT has been sent
+        let mut committing = None;
         let r = async {
             let mut c = db.conn().await?;
             let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
@@ -575,8 +578,10 @@ impl Server {
                 }
             }
             let id: Option<u64> = tx.query_first("SELECT LAST_INSERT_ID()").await?;
+            let id = id.unwrap_or(0);
+            committing = Some(id);
             tx.commit().await?;
-            Ok(Some(id.unwrap_or(0)))
+            Ok(Some(id))
         }
         .await;
         match r {
@@ -584,13 +589,36 @@ impl Server {
             Ok(None) => Txn::Stale,
             Err(e) => {
                 log!(Error, "Guild bank transaction failed: {e}");
-                Txn::Failed
+                let cursor = steps.iter().find_map(|s| match s {
+                    Step::Cursor(cid, rows) => Some((*cid, rows)),
+                    Step::Sql(..) => None,
+                });
+                // without a cursor step only the bank changes: its row guards catch a stale copy
+                let (Some(id), Some((cid, rows))) = (committing, cursor) else {
+                    return Txn::Failed;
+                };
+                match cursor_written(&db, gid, cid, rows).await {
+                    Ok(true) => Txn::Done(id),
+                    Ok(false) => Txn::Failed,
+                    Err(e) => {
+                        log!(Error, "Guild bank transaction: outcome unknown: {e}");
+                        Txn::Unknown
+                    }
+                }
             }
         }
     }
 
     /// A transaction that did not commit: a stale copy is dropped and replaced, a database error changes nothing.
     async fn bank_refused(&mut self, id: u16, gid: u32, t: &Txn) {
+        if matches!(t, Txn::Unknown) {
+            // nothing more is written from this client's memory: it reloads what the database holds
+            self.guilds.banks.remove(&gid);
+            if let Some(c) = self.cl(id) {
+                c.items.loaded = false;
+                c.kick("Guild bank save not confirmed");
+            }
+        }
         if matches!(t, Txn::Stale) {
             self.bank_stale(id, gid).await;
         }
@@ -1070,6 +1098,36 @@ enum Txn {
     Done(u64),
     Stale,
     Failed,
+    Unknown,
+}
+
+/// Are the character's cursor rows the ones `rows` wrote? Taking the bank's lock first waits until the
+/// transaction in doubt has ended, one way or the other.
+async fn cursor_written(
+    db: &crate::db::Db,
+    gid: u32,
+    cid: u32,
+    rows: &[Inventory],
+) -> Result<bool, mysql_async::Error> {
+    use mysql_async::prelude::Queryable;
+    let mut c = db.conn().await?;
+    let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+    tx.query_drop(format!(
+        "SELECT `id` FROM {} WHERE `guild_id` = {gid} FOR UPDATE",
+        db.t("guild_bank")
+    ))
+    .await?;
+    let found: Vec<(u32, u32)> = tx
+        .query(format!(
+            "SELECT `slot_id`, `item_id` FROM {} WHERE {} ORDER BY `slot_id`",
+            db.t("inventory"),
+            cursor_filter(cid)
+        ))
+        .await?;
+    tx.commit().await?;
+    let mut wrote: Vec<(u32, u32)> = rows.iter().map(|r| (r.slot_id, r.item_id)).collect();
+    wrote.sort_unstable();
+    Ok(found == wrote)
 }
 
 /// One step of a bank transaction.

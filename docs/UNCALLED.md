@@ -76,15 +76,11 @@ may use it, so it was not removed.
 | world ops `UpdateGM`, `ZAAuthFailed`, `WebInterfaceSubscribe` / `Unsubscribe`, `WhoAll`, `LSInfo`, `ListWorlds`, `PeerConnect`, `EncapPacket`, `WorldListUpdate` / `Remove`, `TriggerWorldListRefresh`, `LSZoneShutdown`, `DoZoneCommand` | no `.cpp` reads them | nothing to handle |
 | world ops `ZoneReboot`, `WebInterfaceEvent`, `QSSendQuery`, `SendPlayerEventSettings` | world/zonelist.cpp:696 (`RebootZone`, never called), web_interface.cpp:134, zone/queryserv.cpp:38-108 | no caller, web API not ported, or between zone and queryserv |
 | eq-rof2 `ops.rs` (231 generated opcode constants), `from_name`, `NONE`, `register`, `decode_stock`, `has_encoder`, `has_decoder`, `DECODERS`, `ENCODERS`, buf and cereal helpers, item `serialize` | | generated table and library surface |
-| eq-map detour and pathfinder constants and helpers, grid pathfinder (`PathfinderWaypoint`, `DaryHeap`), `position.rs` distance / equality helpers, `raycast.rs` accessors, `water.rs` region constants, `in_pvp`, `in_zone_line` | zone/zone.cpp:2068, mob_movement_manager.cpp:782, waypoints.cpp:587 | library surface; upstream does not compile the grid pathfinder |
+| eq-map detour and pathfinder constants and helpers, grid pathfinder (`PathfinderWaypoint`, `DaryHeap`), `position.rs` distance / equality helpers, `raycast.rs` accessors, `water.rs` region constants, `in_pvp` | mob_movement_manager.cpp:782, waypoints.cpp:587 | library surface; upstream does not compile the grid pathfinder |
 
 ## Open: seen on the way, not changed
 
-- The zoning closest-zone-point warning has no water `in_zone_line` check and no `MQZoneUnknownDest` cheat report
-  (zone/zone.cpp:2068).
 - `GetHateDamageTop` ignores its `other` argument (zone/hate_list.cpp:135-143).
-- api_service `account_age` / `account_creation` return 0 (zone/api_service.cpp:608).
-- Unverified: Lua `IsSitting` of a moving merc (zone/merc.cpp:3914-3921).
 
 ## Fixed from this list
 
@@ -94,6 +90,18 @@ may use it, so it was not removed.
 | Leaving from the respawn window saves the bind point | zone/client.cpp:771 (`~Client`) | connected in `client_destroy` |
 | `#set haste` on a bot target saves the bot's haste | zone/gm_commands/set/set_haste.cpp:30 | connected |
 | A bot's feigning owner goes to the feign memory | zone/attack.cpp:3204 | connected |
+| Lua `IsSitting` of a walking merc is false | zone/merc.cpp:3914-3921 | script info follows `Merc::IsSitting` |
+| API `account_age` / `account_creation` | zone/api_service.cpp:607-608 | filled from `account.time_creation` |
+| Zone-line warning: `in_zone_line` and the Unknown Destination cheat report | zone/zone.cpp:2066-2075 | ported in `closest_zone_point` |
 
-Compared and already matching: the rest of `LinkDead()` (zone/client.cpp:718), the feigned-owner branch of a merc
+Compared and already matching: the rest of `LinkDead()` (zone/client.cpp:4073), the feigned-owner branch of a merc
 (zone/attack.cpp:3217-3225, `merc_owner_joins_hate`), the bot follow reset on leaving a group (zone/bot.cpp:4215-4241).
+
+## Not looked at
+
+- Crates outside `zone`, `world`, `ucs`, `loginserver`, `queryserv`, `server`, `eq-rof2` and `eq-map` (such as
+  `eq-quest-lua` and `eq-db-repos`) were not scanned.
+- The pass covered functions, constants and structs, not unused fields, enum variants or statics as such.
+- The fixes above have not been run against the C++ servers (the differential tests).
+- A feared levitating player is tested in the flymode path only; the LDoN hail paths for a follower pet and a kept
+  buff have unit tests only.

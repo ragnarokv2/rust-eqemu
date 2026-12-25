@@ -1656,6 +1656,7 @@ async fn a_purchase_that_cannot_be_stored_keeps_the_points() {
             .await
             .unwrap();
             s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
             s.purchase_aa_rank(id, 500).await;
             let c = &s.entity.clients[&id];
             assert_eq!({ c.pp.aapoints }, 3, "the points stay");
@@ -2152,7 +2153,7 @@ async fn a_rank_not_bought_is_not_activated() {
 }
 
 /// A level 20 warrior with 3 points and ability 50 (one rank, cost 1), on a server of `db`.
-fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
+pub(crate) fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
     use crate::client::{ClientState, ConnState};
     crate::timer::set_for_test(0);
     let (mut s, _) = crate::itest::server(
@@ -2160,6 +2161,7 @@ fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
         crate::itest::dead_db(),
         vec![crate::itest::test_zone_row()],
     );
+    s.writer = crate::writer::DbWriter::new(db.clone());
     s.db = db;
     s.zone = Some(crate::zone::Zone::new(
         &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
@@ -2188,7 +2190,7 @@ fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
     (s, id)
 }
 
-const BUYER_TABLES: &[(&str, &str)] = &[
+pub(crate) const BUYER_TABLES: &[(&str, &str)] = &[
     ("character_alternate_abilities", ""),
     ("aa_ability", ""),
     ("character_data", ""),

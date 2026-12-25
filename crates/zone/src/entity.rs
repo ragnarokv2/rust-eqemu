@@ -744,6 +744,7 @@ impl Server {
             self.do_parcel_cancel(id).await;
             // (the C++ closes an open container in ~Client; here its writes go with the save)
             self.close_object_of(id).await;
+            self.hover_to_bind(id);
             self.client_save(id, 0).await;
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.world_kick();

@@ -11,3 +11,4 @@ dynamic_zone_members_table	dynamic_zone_members
 bot_data_table	bot_data
 queryserv/src/lfguild.rs:t	lfguild
 zone/src/gmcmd_gearup.rs:table	tool_gearup_armor_sets
+zone/src/itest_save_safety.rs:held	inventory

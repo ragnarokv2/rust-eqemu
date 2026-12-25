@@ -3052,11 +3052,13 @@ mod tests {
             s.buy_trader_item(buyer, &mut buy, trader).await;
             let _ = s.writer.hold_all().await;
             let mut c = db.conn().await.unwrap();
-            let owners = format!("SELECT character_id FROM {}", db.t("inventory"));
             let told = s.cl(trader).unwrap().outbox.iter();
             let told = told.filter(|(op, _)| *op == eq_rof2::ops::OP_MoneyUpdate).count();
+            let rows: Vec<u32> = c
+                .query(format!("SELECT character_id FROM {}", db.t("inventory")))
+                .await
+                .unwrap();
             if of == 991001 {
-                let rows: Vec<u32> = c.query(owners).await.unwrap();
                 assert!(rows.contains(&991001), "{rows:?}");
                 return;
             }
@@ -3066,7 +3068,6 @@ mod tests {
                     (coin(&mut s, trader), coin(&mut s, buyer)),
                     (before.0 + 100, before.1 - 100)
                 );
-                let rows: Vec<u32> = c.query(owners).await.unwrap();
                 assert_eq!(rows, [991002]);
                 return;
             }
@@ -3081,7 +3082,6 @@ mod tests {
                     .get(invslot::GENERAL_BEGIN)
                     .is_none()
             );
-            let rows: Vec<u32> = c.query(owners).await.unwrap();
             assert_eq!(rows, [991001]);
         })
         .await;

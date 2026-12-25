@@ -53,13 +53,10 @@ fn zone_on(db: &Db) -> (Server, u16) {
     (s, id)
 }
 
-async fn count(db: &Db, table: &str) -> i64 {
-    let r = db
-        .raw(&format!(
-            "SELECT COUNT(*) FROM {} WHERE item_id = {SWORD}",
-            db.t(table)
-        ))
-        .await;
+async fn count(db: &Db, held_in: &str) -> i64 {
+    let held = db.t(held_in);
+    let q = format!("SELECT COUNT(*) FROM {held} WHERE item_id = {SWORD}");
+    let r = db.raw(&q).await;
     String::from_utf8_lossy(r[0][0].as_ref().unwrap())
         .parse()
         .unwrap()
@@ -205,7 +202,7 @@ type Arm = fn(&Faults);
 #[tokio::test]
 async fn a_reward_claim_cut_anywhere_gives_one_item_for_one_claim() {
     let cuts: [(u32, Arm); 4] = [
-        (1, |f| *f.cut_before.lock().unwrap() = Some("DELETE FROM")),
+        (1, |f| *f.cut_before.lock().unwrap() = Some("DELETE")),
         (1, |f| arm(f, Cut::BeforeCommit)),
         (1, |f| arm(f, Cut::CommitReply)),
         (2, |f| arm(f, Cut::CommitReply)),
@@ -370,7 +367,7 @@ async fn a_tribute_save_cut_after_its_delete_keeps_the_rows() {
             i.tribute = u32::MAX;
         }
         pp.tributes[0].tribute = 7;
-        *faults.cut_before.lock().unwrap() = Some("INSERT INTO");
+        *faults.cut_before.lock().unwrap() = Some("INSERT");
         through.save_character_tribute(CID, &pp).await;
         let r = db.raw(&format!("SELECT tribute FROM {t}")).await;
         assert_eq!(r.len(), 1, "the old row is kept");
@@ -478,14 +475,16 @@ async fn a_character_with_no_inventory_rows_keeps_the_shared_bank() {
         s.handle_move_item(id, &mv).await;
         assert_eq!(seen(&mut s, slot), Some(OTHER));
         for item in [SWORD, OTHER] {
-            let mut n = 0;
-            for t in ["inventory", "sharedbank"] {
-                let q = format!("SELECT COUNT(*) FROM {} WHERE item_id = {item}", db.t(t));
-                let r = db.raw(&q).await;
-                n += String::from_utf8_lossy(r[0][0].as_ref().unwrap())
-                    .parse::<i64>()
-                    .unwrap();
-            }
+            let q = format!(
+                "SELECT (SELECT COUNT(*) FROM {} WHERE item_id = {item}) \
+                 + (SELECT COUNT(*) FROM {} WHERE item_id = {item})",
+                db.t("inventory"),
+                db.t("sharedbank")
+            );
+            let r = db.raw(&q).await;
+            let n: i64 = String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+                .parse()
+                .unwrap();
             assert_eq!(n, 1, "item {item}");
         }
     })

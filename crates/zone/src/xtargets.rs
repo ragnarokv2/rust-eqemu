@@ -316,6 +316,14 @@ impl Server {
         self.send_xtarget_bulk(client, &dirty);
     }
 
+    /// The C++ tells a client of a new hater as the hate entry is made (`Client::IncrementAggroCount`,
+    /// `Client::AddAutoXTarget`); the zone works it out once a tick, so this comes before anything that takes
+    /// an entry off again in the same tick (a charm, a memory blur, the death of either).
+    pub(crate) fn announce_haters(&mut self) {
+        self.sync_aggro();
+        self.process_xtargets();
+    }
+
     /// The once a second pass for every client, and on this tick for those a hate list changed for
     /// (`m_dirtyautohaters`).
     pub(crate) fn process_xtargets(&mut self) {
@@ -725,6 +733,41 @@ mod tests {
         let p = packets(&mut s, me);
         assert_eq!(p.len(), 1, "one packet");
         assert_eq!(u32::from_le_bytes(p[0][4..8].try_into().unwrap()), 2);
+    }
+
+    /// A charm puts the caster on the mob's list and wipes it in one cast: the C++ calls
+    /// `Client::IncrementAggroCount` and `Client::AddAutoXTarget` as the entry is added
+    /// (hate_list.cpp:250, attack.cpp:3185) and `HateList::WipeHateList` (hate_list.cpp:43) takes both back.
+    /// Before, the passes of the next tick saw no change and the client was told nothing.
+    #[test]
+    fn a_hater_wiped_in_the_same_tick_is_still_announced() {
+        use eq_rof2::{EmuOp, ops::OP_RestState};
+        crate::timer::set_for_test(10_000);
+        let (mut s, me, orcs) = fixture();
+        s.process_xtargets();
+        s.entity.clients.get_mut(&me).unwrap().outbox.clear();
+        s.entity
+            .npcs
+            .get_mut(&orcs[0])
+            .unwrap()
+            .combat
+            .hate
+            .add(me, 5, 0);
+        s.npc_wipe_hate_list(orcs[0]);
+        s.sync_aggro();
+        s.process_xtargets();
+        let p: Vec<(EmuOp, u8)> = s.entity.clients[&me]
+            .outbox
+            .iter()
+            .filter(|(op, _)| [OP_RestState, OP_XTargetResponse].contains(op))
+            // the rest state, or the state byte of the first slot sent
+            .map(|(op, d)| (*op, d[if *op == OP_RestState { 0 } else { 12 }]))
+            .collect();
+        assert_eq!(p.len(), 4, "{p:?}");
+        assert_eq!(p[0], (OP_RestState, 1));
+        assert_eq!(p[1].0, OP_XTargetResponse);
+        assert_eq!(p[2], (OP_RestState, 0));
+        assert_eq!(p[3].0, OP_XTargetResponse);
     }
 
     #[test]

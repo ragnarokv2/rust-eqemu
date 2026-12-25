@@ -105,3 +105,18 @@ the wall clock.
 - `SET @@timestamp` per connection: the pool resets it, and it freezes time.
 - Re-exporting the std and tokio functions in a normal build: clippy resolves them to the banned paths, and the
   `std::time::Instant` type would mix with game time without an error.
+
+## Bringing this up to a newer main
+
+Merge main into the branch with `tools/clock-merge.py` as the merge driver, run from a copy outside the tree:
+
+```
+cp tools/clock-merge.py ../clock-merge.py
+echo '*.rs merge=clock' >> .git/info/attributes
+git -c merge.ledger.driver=true -c merge.clock.driver='python3 ../clock-merge.py %O %A %B %P' merge origin/main
+```
+
+Remove that line from `.git/info/attributes` again. The log names each file where a call main added was rewritten:
+read those. `cargo clippy --workspace --all-targets` then names the direct clock calls in files only main changed;
+convert them by the sorting above. Finish with `cargo run -p eq-ledger -- write`, the commands of `AGENTS.md`, and
+one bot bundle at 5x.

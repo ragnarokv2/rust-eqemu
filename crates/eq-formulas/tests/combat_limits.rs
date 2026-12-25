@@ -110,3 +110,113 @@ fn ten_thousand_percent_from_any_source_is_certain() {
     let attacker = Mob::default();
     assert!(!Vanilla.check_hit_chance(&evasive, &r, &attacker, &hit, &mut Low));
 }
+
+/// every `int` draw returns this value
+struct Draw(i32);
+impl EqRandom for Draw {
+    fn int_range(&mut self, _low: i32, _high: i32) -> i32 {
+        self.0
+    }
+    fn real_range(&mut self, low: f64, _high: f64) -> f64 {
+        low
+    }
+}
+
+fn client(c: u8, level: u8) -> Mob {
+    Mob {
+        is_client: true,
+        class: c,
+        level,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn ac_sum_edges() {
+    let r = Rules::default();
+    let sum = |m: &Mob| Vanilla.ac_sum(m, &r, false);
+    // a shield at exactly its recommended level counts in full, as one with none
+    let mut full = client(class::WARRIOR, 65);
+    full.itembonuses.ac = 600;
+    full.shield = true;
+    full.has_shield_item = true;
+    full.shield_item.ac = 100;
+    let mut exact = full.clone();
+    exact.shield_item.rec_level = 65;
+    assert_eq!(sum(&exact), sum(&full));
+    // AGI counts only over 70
+    let mut m = client(class::WARRIOR, 65);
+    m.agi = 70;
+    let at_70 = sum(&m);
+    m.agi = 0;
+    assert_eq!(at_70, sum(&m));
+    // never under 0
+    let npc = Mob {
+        is_npc: true,
+        ac: -100,
+        ..Default::default()
+    };
+    assert_eq!(sum(&npc), 0);
+}
+
+#[test]
+fn a_monk_one_stone_over_the_hardcap_has_no_penalty() {
+    // level 1: hardcap 30, weight counted in tenths
+    let mut m = client(class::MONK, 1);
+    m.weight = 310;
+    assert_eq!(Vanilla.class_race_ac_bonus(&m, &Rules::default()), 0);
+}
+
+#[test]
+fn level_difference_roll_bonus_needs_more_than_the_check() {
+    let r = Rules {
+        combat_level_difference_roll_check: 5,
+        ..Default::default()
+    };
+    let defender = Mob {
+        level: 50,
+        mitigation_ac: 100,
+        ..Default::default()
+    };
+    // equal draws: the middle of the d20 table, x1.0; over the check, +0.5
+    for (level, damage) in [(55, 100), (56, 150), (45, 100), (44, 50)] {
+        let attacker = Mob {
+            level,
+            ..Default::default()
+        };
+        let mut hit = DamageHitInfo {
+            offense: 100,
+            base_damage: 100,
+            damage_done: 100,
+            ..Default::default()
+        };
+        Vanilla.melee_mitigation(&defender, &r, &attacker, &mut hit, None, &mut Draw(0));
+        assert_eq!(hit.damage_done, damage, "attacker level {level}");
+    }
+}
+
+#[test]
+fn damage_table_edges() {
+    let r = Rules::default();
+    // monks change table rows at 51, not after it
+    let m = client(class::MONK, 51);
+    assert_eq!(Vanilla.damage_table(&m, &r).chance, 35);
+
+    let roll = |level: u8, offense: i32, damage: i64| {
+        let mut hit = DamageHitInfo {
+            offense,
+            damage_done: damage,
+            ..Default::default()
+        };
+        let m = client(class::WARRIOR, level);
+        Vanilla.apply_damage_table(&m, &r, &mut hit, &mut Draw(99));
+        hit.damage_done
+    };
+    // the table applies from offense 115 and damage 2: the roll of 99 is +99%
+    assert_eq!(roll(30, 115, 100), 199);
+    assert_eq!(roll(30, 114, 100), 100);
+    assert_eq!(roll(30, 115, 2), 3);
+    // the warrior classes' +1 starts after level 54
+    assert_eq!(roll(54, 200, 100), 199);
+    assert_eq!(roll(55, 200, 100), 200);
+}

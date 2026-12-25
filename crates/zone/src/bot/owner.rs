@@ -42,7 +42,6 @@ impl Server {
     }
 
     /// `EntityList::GetBotOwnerByBotEntityID(entity_id)`: the owning client of the bot with this entity id.
-    #[allow(dead_code)] // the Lua entity list (GetBotOwnerBy*), `GetOwnerOrSelf` and the AI (ai.rs: SetFollowMob, SetLeashOwner): no caller here yet
     pub(crate) fn bot_owner_by_entity_id(&self, entity_id: u16) -> Option<u16> {
         if entity_id == 0
             || !self

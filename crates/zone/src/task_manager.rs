@@ -3240,7 +3240,7 @@ mod accept_tests {
         assert_eq!(done(&s), 0);
         s.update_task_activity(id, TASK, 0, 1).await;
         assert_eq!(done(&s), 1);
-        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

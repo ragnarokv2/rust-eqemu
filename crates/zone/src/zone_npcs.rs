@@ -1408,28 +1408,24 @@ impl Server {
         let non_pets = self.rules.b("NPC:UseItemBonusesForNonPets");
         let mut bot_ids = vec![];
         let mut merc_ids = vec![];
-        let item_key = |n: &Npc| {
-            let takes = n.pet.is_some() || non_pets || n.bot.is_some() || n.merc.is_some();
-            let mut key = (u64::from(n.level) ^ (u64::from(takes) << 8)) | (1 << 9);
-            for (i, it) in n.item_source().iter().enumerate() {
-                if let Some(it) = it {
-                    key = key.rotate_left(7) ^ (u64::from(it.ID) + (i as u64 + 1) * 0x9E37_79B9);
-                }
-            }
-            key
-        };
-        let changed: Vec<(u16, u64)> = self
-            .entity
-            .npcs
-            .iter()
-            .filter_map(|(&id, n)| Some((id, item_key(n))).filter(|&(_, key)| key != n.item_key))
-            .collect();
-        for (id, key) in changed {
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        for id in ids {
             let Some(n) = self.entity.npcs.get(&id) else {
                 continue;
             };
             let is_pet = n.pet.is_some();
-            let equipment = n.item_source().into_owned();
+            let mut key = (u64::from(n.level)
+                ^ (u64::from(is_pet || non_pets || n.bot.is_some() || n.merc.is_some()) << 8))
+                | (1 << 9);
+            let equipment = n.item_source();
+            for (i, it) in equipment.iter().enumerate() {
+                if let Some(it) = it {
+                    key = key.rotate_left(7) ^ (u64::from(it.ID) + (i as u64 + 1) * 0x9E37_79B9);
+                }
+            }
+            if key == n.item_key {
+                continue;
+            }
             let wears = equipment.iter().any(Option::is_some);
             let level = n.level;
             let is_bot = n.bot.is_some();

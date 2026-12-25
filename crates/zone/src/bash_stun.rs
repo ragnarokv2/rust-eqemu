@@ -176,13 +176,10 @@ impl Server {
     /// `Mob::Stun` sends PlayerState::Stunned to every client when a stun starts (spells.cpp:5788) and `Mob::UnStun` removes it
     /// when it runs out (:5796). Here the stun is a timer, so each pass of a mob compares it with the state it announced.
     pub(crate) fn sync_stun_state(&mut self, id: u16) {
-        // PlayerState::Stunned (zone/common.h)
-        const STUNNED: u32 = 32;
-        let active = self.mob_ref(id).is_some_and(|m| m.combat.stun.is_active());
-        let state = if let Some(c) = self.entity.clients.get_mut(&id) {
-            &mut c.player_state
+        let (active, state) = if let Some(c) = self.entity.clients.get_mut(&id) {
+            (c.mob.combat.stun.is_active(), &mut c.player_state)
         } else if let Some(n) = self.entity.npcs.get_mut(&id) {
-            &mut n.player_state
+            (n.mob.combat.stun.is_active(), &mut n.player_state)
         } else {
             return;
         };
@@ -206,6 +203,9 @@ impl Server {
         self.spell_stun(id, i64::from(duration), i32::MAX, false);
     }
 }
+
+/// PlayerState::Stunned (zone/common.h)
+pub(crate) const STUNNED: u32 = 32;
 
 fn is_player_class(c: u8) -> bool {
     (1..=16).contains(&c)
@@ -309,6 +309,13 @@ mod tests {
         assert_eq!(count(&mut s, eq_rof2::ops::OP_PlayerStateAdd), 1);
         s.mob_mut(npc).unwrap().combat.stun.stop();
         s.sync_stun_state(npc);
+        assert_eq!(count(&mut s, eq_rof2::ops::OP_PlayerStateRemove), 1);
+        // the AI pass of an idle NPC takes its short way, which still announces both
+        s.mob_mut(npc).unwrap().combat.stun.start(3000);
+        s.ai_events();
+        assert_eq!(count(&mut s, eq_rof2::ops::OP_PlayerStateAdd), 1);
+        s.mob_mut(npc).unwrap().combat.stun.stop();
+        s.ai_events();
         assert_eq!(count(&mut s, eq_rof2::ops::OP_PlayerStateRemove), 1);
     }
 

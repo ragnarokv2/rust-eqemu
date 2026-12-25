@@ -21,15 +21,41 @@ fight; wall time includes the boot). Two runs where two figures are given.
 At 10x hit rates and mean damage are within noise of 1x. The lower swing rates (warrior 60 most) are probably the
 tick jitter below: a timer restarts from the tick that saw it expire.
 
-Regeneration and one player's casting, release build, the Rust server at 1x against 10x (not against C++):
+Regeneration and one player's casting, release build, the Rust server at 1x, 5x and 10x (not against C++), level 50.
+All three speeds gave the same figures:
 
-| | 1x | 10x |
-|---|---|---|
-| hp per tick over 10 game minutes: standing warrior, the same buffed, sitting cleric, sitting shaman | 7, 37, 54, 60 | the same |
-| mana per tick: sitting cleric, sitting shaman | 42, 36 | the same |
-| game seconds between ticks, at most | 6.02 | 6.04 |
-| 5 s cast, from the cast bar to its end | 5.02-5.03 | 5.00-5.05 |
-| 10 s recast: a cast ending 8.5-8.7 s after the last one / 11.5-11.7 s after | refused / taken | the same |
+| | 1x, 5x and 10x |
+|---|---|
+| hp per tick, standing / sitting | warrior 7 / 60 (buffed, standing: 37), cleric 7 / 54, troll shaman 16 / 54 |
+| mana per tick, standing / sitting | cleric 0 / 42, shaman 0 / 36 |
+| endurance per tick, standing / sitting | warrior 19 / 61 (buffed, standing: 22), cleric 19 / 55, shaman 19 / 61 |
+| game seconds between ticks, at most | 6.02 to 6.05 |
+| 5 s cast, from the cast bar to its end | 5.01 to 5.05 s |
+| 10 s recast: a cast ending 8.6-8.7 s after the last one / 11.5-11.7 s after | refused / taken |
+| a second spell pressed as the first ends (global cooldown) | taken: the server has none |
+
+The server does refuse a cast, without a word, for 10 ms after one ends: one press at 1x fell in it. The bot's round
+trip counts `speed` times in game time (0.02-0.03 s at 1x, 0.1-0.2 s at 10x), so anything that depends on how soon a
+client reacts differs between speeds.
+
+The bot bundles as written, no wait changed, release build (without LTO), default test threads, 4 cores. All 327
+passed at 5x and at 10x, and no zone fell behind. At 1x one test failed once on a 20 s login timeout and passed when
+run alone. The 1x runs shared the machine with the fast ones, so their times, and the gain, are somewhat high.
+
+| bundle | tests | 1x | 5x | 10x |
+|---|---|---|---|---|
+| `bundle_g7c` | 35 | 668 s | 251 s | 204 s |
+| `bundle_gm_events` | 34 | 447 s | 195 s | 165 s |
+| `bundle_misc` | 183 | 2200 s | 1076 s | 1004 s |
+| `bundle_ops_eq` | 75 | 862 s | 385 s | 357 s |
+| all | 327 | 4177 s | 1907 s (2.2 times as fast) | 1730 s (2.4) |
+
+5x gets most of the gain: what is left is real work (zone boots, table copies, packets).
+
+These never run fast, or gain nothing: a comparison with the C++ server (`diff_cpp`, `compare_cpp`; the C++ reads the
+real clock and the harness refuses), a run whose result is a real-time figure (latency, load, a soak's memory per
+hour), a scenario that waits on a quest script's `os.time` or on a `DEFAULT CURRENT_TIMESTAMP` column, and a database
+that is kept.
 
 ## Context
 A bot run waits most of its life: cast times, recasts, regeneration tics, respawns, sleeps in the scenarios. The C++

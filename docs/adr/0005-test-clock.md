@@ -19,9 +19,9 @@ the wall clock.
   connection limits, reconnect backoff, log stamps, metrics, latency probes, file times.
 - **In the bots** (`eq-bot/fast`): a sleep is game time, but one longer than 20 ms is never cut below 20 ms, the
   real work behind it (`eq_bot::time::sleep`). A limit on a wait is not scaled (reaching it is the failure); a
-  deadline that waits for a game event is. Latency and load measurements and the bot's side of the stream are real.
-  Captured packets carry game time, so a fight statistic is per game second. A comparison with the C++ server
-  refuses any speed but 1.
+  deadline that waits for a game event is, and so is a window that watches what happens for N seconds. Latency and
+  load measurements and the bot's side of the stream are real. Captured packets carry game time, so a fight
+  statistic is per game second. A comparison with the C++ server refuses any speed but 1.
 - The date is `anchor + (wall - anchor) * speed`, a function of the wall date alone: every process agrees, and a
   restart with the same setting continues the date (the downtime counted at speed, so no saved time is in the
   future).

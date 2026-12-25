@@ -420,9 +420,11 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .unwrap()
             .unwrap_or(0.0),
     };
+    // the east edge keeps the instance's safe point out: a member waiting there must not complete the walk
     c.query_drop(format!(
-        "UPDATE {prefix}task_activities SET min_x = {} WHERE taskid = 9001",
-        start_x + 8.0
+        "UPDATE {prefix}task_activities SET min_x = {}, max_x = {} WHERE taskid = 9001",
+        start_x + 8.0,
+        start_x + 100.0
     ))
     .await
     .unwrap();
@@ -1115,8 +1117,8 @@ end
             }
             // everything the zone says for the next four seconds
             let (mut began, mut interrupted) = (false, false);
-            let end = eq_clock::real::now() + Duration::from_secs(4);
-            while let Ok(Some(e)) = eq_clock::real::timeout_at(end, ev2.next()).await {
+            let end = eq_clock::Instant::now() + Duration::from_secs(4);
+            while let Ok(Some(e)) = eq_clock::timeout_at(end, ev2.next()).await {
                 match e {
                     Event::Other(o) if o == eq_rof2::ops::OP_BeginCast.0 => began = true,
                     Event::Other(o) if o == eq_rof2::ops::OP_InterruptCast.0 => interrupted = true,
@@ -2177,9 +2179,9 @@ end
         eq_bot::scenario::gm_say(&gm, "version", "script v1")
             .await
             .expect("the script answers");
-        eq_bot::time::sleep(Duration::from_millis(1500)).await; // the watcher has seen the file
+        eq_clock::real::sleep(Duration::from_millis(1500)).await; // the watcher polls in real time
         std::fs::write(&player, script("v2")).unwrap();
-        eq_bot::time::sleep(Duration::from_millis(2500)).await;
+        eq_clock::real::sleep(Duration::from_millis(2500)).await;
         eq_bot::scenario::gm_say(&gm, "version", "script v2")
             .await
             .expect("the watcher reloaded the edited script");

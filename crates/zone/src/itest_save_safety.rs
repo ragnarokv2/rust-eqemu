@@ -617,6 +617,79 @@ async fn an_augment_action_is_one_transaction() {
     assert!(insert.iter().any(|o| o == "cursor"), "{insert:?}");
 }
 
+/// One augment insert or crystal creation with either of its two writes refused: neither is saved.
+#[tokio::test]
+async fn an_augment_or_crystal_action_with_a_refused_write_saves_nothing() {
+    use crate::augments::tests::{AUG, SWORD, act, le, put, world};
+    let tables = [
+        ("inventory", ""),
+        ("character_currency", ""),
+        ("data_buckets", ""),
+    ];
+    // (the refused write, augment insert or else crystal creation)
+    let refused = [
+        ("INSERT", "inventory", "NEW.augment_one = 7002", true),
+        ("DELETE", "inventory", "OLD.slot_id = 33", true),
+        ("INSERT", "inventory", "NEW.item_id = 7100", false),
+        ("INSERT", "character_currency", "NEW.id = 9", false),
+        // nothing refused: both actions do change the rows
+        ("INSERT", "inventory", "FALSE", true),
+        ("INSERT", "inventory", "FALSE", false),
+    ];
+    for (event, table, when, augment) in refused {
+        with_scratch(&tables, move |db| async move {
+            let (inv, money) = (db.t("inventory"), db.t("character_currency"));
+            let t = db.t(table);
+            for q in [
+                format!(
+                    "INSERT INTO {inv} (character_id, slot_id, item_id, charges) \
+                     VALUES (9, 23, {SWORD}, 1), (9, 33, {AUG}, 1)"
+                ),
+                format!("INSERT INTO {money} (id, ebon_crystals) VALUES (9, 50)"),
+                format!(
+                    "CREATE TRIGGER {t}_full BEFORE {event} ON {t} FOR EACH ROW BEGIN IF {when} \
+                     THEN SIGNAL SQLSTATE '45000'; END IF; END"
+                ),
+            ] {
+                db.raw_ok(&q).await.unwrap();
+            }
+            let (mut s, id) = world();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            put(&mut s, id, 23, SWORD, 1);
+            put(&mut s, id, invslot::slotCursor, AUG, 1);
+            let c = s.cl(id).unwrap();
+            (c.currency_loaded, c.pp.currentEbonCrystals) = (true, 50);
+            if augment {
+                s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+            } else {
+                s.handle_crystal_create(id, &le(&[5, 20])).await;
+            }
+            let rows = db
+                .raw(&format!(
+                    "SELECT slot_id, item_id, augment_one, \
+                     (SELECT ebon_crystals FROM {money} WHERE id = 9) FROM {inv} ORDER BY slot_id"
+                ))
+                .await;
+            let rows: Vec<Vec<String>> = rows
+                .iter()
+                .map(|r| {
+                    r.iter()
+                        .map(|v| String::from_utf8_lossy(v.as_deref().unwrap()).into_owned())
+                        .collect()
+                })
+                .collect();
+            let before = [["23", "7001", "0", "50"], ["33", "7002", "0", "50"]];
+            assert_eq!(
+                rows == before,
+                when != "FALSE",
+                "{event} on {table} when {when}: {rows:?}"
+            );
+        })
+        .await;
+    }
+}
+
 /// A character with no `inventory` rows still has the account's shared bank: left unread, a put into its
 /// slot replaced the item it hid.
 #[tokio::test]

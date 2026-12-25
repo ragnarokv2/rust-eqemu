@@ -107,7 +107,6 @@ impl XTargets {
             s.id = 0;
             if s.kind == kind::CURRENT_TARGET_NPC {
                 s.kind = kind::AUTO;
-                s.name.clear();
             }
             changed = true;
         }
@@ -261,7 +260,11 @@ impl Server {
     /// Client::ProcessXTargetAutoHaters: drop auto slots whose mob no longer hates, close the gaps, fill the
     /// empty slots with new haters; the client hears about the slots that changed.
     pub(crate) fn process_xtarget_auto_haters(&mut self, client: u16) {
-        let haters = self.xtarget_haters(client);
+        let haters: Vec<(u16, Vec<u8>)> = self
+            .xtarget_haters(client)
+            .into_iter()
+            .map(|h| (h, self.mob_clean_name_bytes(h).unwrap_or_default()))
+            .collect();
         let enabled = self.xtarget_available();
         let Some(c) = self.entity.clients.get_mut(&client) else {
             return;
@@ -277,9 +280,9 @@ impl Server {
             if c.xt.slots[i].kind != kind::AUTO {
                 continue;
             }
-            if c.xt.slots[i].id != 0 && !haters.contains(&c.xt.slots[i].id) {
+            // the name stays, and goes out with id 0
+            if c.xt.slots[i].id != 0 && !haters.iter().any(|h| h.0 == c.xt.slots[i].id) {
                 c.xt.slots[i].id = 0;
-                c.xt.slots[i].name.clear();
                 dirty.push(i);
             }
             if c.xt.slots[i].id == 0 {
@@ -296,20 +299,20 @@ impl Server {
             }
         }
         if auto_add {
-            for h in haters {
+            for (h, name) in haters {
                 if empty.is_empty() {
                     break;
                 }
                 let held = c.xt.has(h);
                 if !held && let Some(slot) = empty.pop_front() {
                     c.xt.slots[slot].id = h;
+                    c.xt.slots[slot].name = name;
                     dirty.push(slot);
                 }
             }
         }
         dirty.sort_unstable();
         dirty.dedup();
-        // the names of the slots come from the mobs themselves when sent
         self.send_xtarget_bulk(client, &dirty);
     }
 
@@ -425,7 +428,6 @@ impl Server {
             if s.kind == kind::CURRENT_TARGET_NPC && s.id == mob && mob != 0 {
                 s.kind = kind::AUTO;
                 s.id = 0;
-                s.name.clear();
                 held.push(i);
             }
         }
@@ -777,6 +779,35 @@ mod tests {
                 .count()
                 == 4
         );
+    }
+
+    /// A slot that empties keeps its mob's name, which goes out with id 0 (`Client::ProcessXTargetAutoHaters`
+    /// and `Client::RemoveXTarget` set the id only). Before, the name was cleared.
+    #[test]
+    fn an_emptied_auto_slot_keeps_the_name_of_its_mob() {
+        let (mut s, me, orcs) = fixture();
+        s.entity
+            .npcs
+            .get_mut(&orcs[0])
+            .unwrap()
+            .combat
+            .hate
+            .add(me, 5, 0);
+        s.process_xtarget_auto_haters(me);
+        let filled = packets(&mut s, me).remove(0);
+        s.entity
+            .npcs
+            .get_mut(&orcs[0])
+            .unwrap()
+            .combat
+            .hate
+            .remove(me);
+        s.process_xtarget_auto_haters(me);
+        let emptied = packets(&mut s, me).remove(0);
+        // max, count, slot, state, id, name
+        assert_eq!(emptied[12..17], [0, 0, 0, 0, 0]);
+        assert!(filled.len() > 18, "a name went out");
+        assert_eq!(emptied[17..], filled[17..]);
     }
 
     /// Client:ClearXTargets: every held slot empties and goes out in one bulk packet

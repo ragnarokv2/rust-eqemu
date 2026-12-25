@@ -1206,7 +1206,7 @@ functions	zone/client.cpp Client::ProcessAlternateCurrencyQueue	present	crates/z
 functions	zone/client.cpp Client::ProcessInspectRequest	present	crates/zone/src/ops_b.rs	async fn process_inspect_request(
 functions	zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	// ZoneDatabase::SetCharacterFactionLevel(char, faction, 0, 0)
 functions	zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api/ent.rs	client_only(e, "RemoveAlternateCurrencyValue")?;
-functions	zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	if c.xt.slots[i].id != 0 && !haters.contains(&c.xt.slots[i].id) {
+functions	zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	if c.xt.slots[i].id != 0 && !haters.iter().any(|h| h.0 == c.xt.slots[i].id) {
 functions	zone/client.cpp Client::RemoveDynamicZoneID	excluded		trivial: only erases the id from the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
 functions	zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	db.dz_remove_character_lockouts(*cid, expedition, event)
 functions	zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockouts.rs	db.dz_remove_character_lockouts(*cid, expedition, event)

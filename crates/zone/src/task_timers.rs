@@ -184,23 +184,23 @@ impl Server {
             return;
         };
         if replace {
-            let _ = query_affected(
+            crate::db::ok(query_affected(
                 &mut conn,
                 &format!(
                     "DELETE FROM {table} WHERE (task_id = {task_id} OR (timer_group > 0 AND timer_group = {group})) \
                      AND timer_type = {kind} AND character_id = {char_id}"
                 ),
             )
-            .await;
+            .await, "task timer delete");
         }
-        let _ = query_affected(
+        crate::db::ok(query_affected(
             &mut conn,
             &format!(
                 "INSERT INTO {table} (character_id, task_id, timer_type, timer_group, expire_time) \
                  VALUES ({char_id}, {task_id}, {kind}, {group}, FROM_UNIXTIME({expire}))"
             ),
         )
-        .await;
+        .await, "task timer insert");
     }
 
     /// `Handle_OP_TaskTimers` -> `ClientTaskState::ListTaskTimers`: the running timers as chat lines, once a second at most.

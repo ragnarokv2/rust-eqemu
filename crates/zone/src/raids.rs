@@ -617,19 +617,21 @@ impl Server {
         let Ok(mut c) = self.db.conn().await else {
             return;
         };
-        let _ = c
-            .query_drop(format!(
+        crate::db::ok(
+            c.query_drop(format!(
                 "UPDATE {t} SET leadershipaa = '' WHERE gid = {gid} AND rid = {rid}"
             ))
-            .await;
+            .await,
+            "raid leadership clear",
+        );
         if c.affected_rows() != 0 {
             return;
         }
-        let _ = c
+        crate::db::ok(c
             .query_drop(format!(
                 "REPLACE INTO {t} (gid, rid, marknpc, leadershipaa, maintank, assist, puller, mentoree, mentor_percent) VALUES ({gid}, {rid}, '', '', '', '', '', '', 0)"
             ))
-            .await;
+            .await, "raid leadership insert");
     }
 
     /// The member's `raid_members` row, replaced in one transaction: an insert that fails puts the old row back
@@ -656,7 +658,7 @@ impl Server {
         }
         .await;
         // a failed save drops the transaction: the row stays as it was
-        let _ = saved;
+        crate::db::ok(saved, "raid member save");
     }
 
     pub(crate) async fn raid_db_save_details(&self, r: &Raid) {
@@ -678,11 +680,13 @@ impl Server {
                 marked_npc_3_zone_id: r.marked[2].zone_id,
                 marked_npc_3_instance_id: r.marked[2].instance_id,
             };
-            let _ = self
-                .db
-                .repo::<RaidDetails>()
-                .replace_one(&mut conn, &row)
-                .await;
+            crate::db::ok(
+                self.db
+                    .repo::<RaidDetails>()
+                    .replace_one(&mut conn, &row)
+                    .await,
+                "raid details save",
+            );
         }
     }
 
@@ -701,11 +705,13 @@ impl Server {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut conn) = self.db.conn().await {
-            let _ = self
-                .db
-                .repo::<RaidMembers>()
-                .delete_where(&mut conn, &filter)
-                .await;
+            crate::db::ok(
+                self.db
+                    .repo::<RaidMembers>()
+                    .delete_where(&mut conn, &filter)
+                    .await,
+                "raid members delete",
+            );
         }
     }
 
@@ -1028,11 +1034,13 @@ impl Server {
         }
         self.raid_db_delete_where(format!("raidid = {rid}")).await;
         if let Ok(mut conn) = self.db.conn().await {
-            let _ = self
-                .db
-                .repo::<RaidDetails>()
-                .delete_where(&mut conn, &format!("raidid = {rid}"))
-                .await;
+            crate::db::ok(
+                self.db
+                    .repo::<RaidDetails>()
+                    .delete_where(&mut conn, &format!("raidid = {rid}"))
+                    .await,
+                "raid details delete",
+            );
         }
         self.raid_world_send(OP_RAID_DISBAND, rid, 0, " ");
     }

@@ -1754,16 +1754,7 @@ impl Server {
             return;
         }
         if crate::beacons::is_ae_duration_spell(&spell) {
-            // IsAEDurationSpell: the waves come from a beacon (at the caster for a point blank spell)
-            let at = (spell.formula.target_type != crate::spell_targets::st::AE_CASTER)
-                .then_some(target);
-            if let Some(mut pos) = at
-                .and_then(|t| self.mob_pos(t))
-                .or_else(|| self.mob_pos(id))
-            {
-                pos[3] = 0.0;
-                self.add_beacon(pos, id, &spell, adjust);
-            }
+            self.aim_beacon(id, &spell, Some(target), adjust);
         } else {
             // (a grouped bot's single target spell goes through `DoFinishedSpellSingleTarget` (spells.cpp:2570-2575): it gives up before
             // anything lands for its failed "GroupBuffing" check, and otherwise leaves past the refusal of a buff that did not take hold)

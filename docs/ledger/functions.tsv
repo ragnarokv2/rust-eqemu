@@ -113,7 +113,7 @@ zone/attack.cpp Mob::CheckHitChance	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::CommonBreakInvisibleFromCombat	present	crates/zone/src/spell_invis.rs	-	
 zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/combat.rs	-	
-zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
+zone/attack.cpp Mob::DamageShield	present	crates/zone/src/filtered_msgs.rs	-	
 zone/attack.cpp Mob::DoAttack	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::DoDamageCaps	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::DoMainHandAttackRounds	present	crates/zone/src/special_attacks/npc.rs	-	
@@ -3416,7 +3416,7 @@ zone/groups.cpp Group::AmIMainAssist	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIMainTank	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIPuller	excluded	no caller: grep of AmIPuller over zone/ world/ common/ finds only the declaration in zone/groups.h	-	evidence.tsv
 zone/groups.cpp Group::AnyMemberHasDzLockout	present	crates/eq-quest-lua/src/host.rs	-	
-zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
+zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	-	
 zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/gmcmd.rs	-	
 zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	-	evidence.tsv

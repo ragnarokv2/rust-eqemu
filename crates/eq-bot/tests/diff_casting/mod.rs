@@ -403,7 +403,7 @@ const SPELL_FIZZLE: u32 = 173;
 const MISS_NOTE: u32 = 180;
 
 /// Did the cast of this window fizzle (the one roll the script cannot control)?
-fn fizzled(t: &[diff::Entry]) -> bool {
+pub(crate) fn fizzled(t: &[diff::Entry]) -> bool {
     t.iter().any(|e| {
         e.op == "OP_SimpleMessage" && matches!(u32_at(&e.body, 0), SPELL_FIZZLE | MISS_NOTE)
     })

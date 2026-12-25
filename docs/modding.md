@@ -134,7 +134,8 @@ in question and `e.other` the second mob, where there is one.
 | `GetManaRegen` | `self`, `mana_regen` | points per tic, 0 or more | the same |
 
 A hook that fails, returns something that is no number or a number outside its range changes nothing: the server
-uses its own number and notes it in `#questerrors`, once per hook until the next reload.
+uses its own number and notes it in `#questerrors`, once per hook until the next reload. `GetMaxHP` and
+`GetMaxMana` differ: see below.
 
 **Nothing stops a script that never finishes.** A loop without an end (`while true do end`) in a hook, a command
 or a quest freezes the zone, and you have to stop the server's zone process. There is no protection against this:
@@ -148,6 +149,10 @@ under a changed merchant it can quote more than is paid for an item whose `SellR
 stops buying at a cheap merchant and selling at a dear one, or coming back when your hook has changed its answer:
 keep the factors steady if that matters. The factors need the rule `Merchant:UsePriceMod`, which is on by
 default.
+
+While `GetMaxHP` or `GetMaxMana` fails or returns a wrong value, or a mod of `load_order.txt` does not load, a
+player keeps the hook's last answer, also after `#reload quest`: a typo cuts nobody's hit points. Taking the hook
+out goes back to the server's number. `#reload quest hard` forgets the last answers.
 
 In `GetMaxHP`, `GetMaxMana`, `GetHPRegen` and `GetManaRegen`, `e.self` only knows its hit points, maximum hit
 points, level, race, class and gender. A new maximum never heals and never kills: current hit points and mana are

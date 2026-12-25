@@ -379,11 +379,15 @@ pub struct Quests {
     settings: Arc<Mutex<Vec<ScriptSetting>>>,
 }
 
+/// In the set of the mods' hooks when a mod did not load.
+const BROKEN_MODS: &str = "!broken";
+
 /// The Lua mods' hooks for the formulas (`eq_formulas::mods::ModHooks`): the formulas run without the
 /// server at hand, so the event's mobs are what the formula `Mob` holds (shortcut: level, class, race, gender,
 /// hit points, mana; a script's reads beyond that find nothing) and the script's actions wait for the next
 /// `quest_flush`. Skipped while an event of the script thread is running (it is waiting on the zone); the
-/// maximum hit points and mana then are the mod's last answer for that entity.
+/// maximum hit points and mana then are the mod's last answer for that entity. So are they while the hook
+/// fails, or a mod does not load: a typo and `#reload quest` must not cut anyone's hit points.
 pub(crate) struct ModBridge {
     tx: Mutex<Sender<Req>>,
     hooks: Arc<Mutex<std::collections::HashSet<String>>>,
@@ -431,15 +435,26 @@ impl eq_formulas::mods::ModHooks for ModBridge {
         hit: Option<&mut eq_formulas::combat::DamageHitInfo>,
     ) -> Option<eq_formulas::mods::ModCall> {
         use eq_quest_lua::ModVal;
-        if !self.hooks.lock().ok()?.contains(hook) {
-            return None;
-        }
         // the stock maximum would cut what a mod gives above it, so the last answer stands
         let kept = matches!(hook, "GetMaxHP" | "GetMaxMana")
             .then(|| Some((hook, mobs.first()?.1.entity_id)))
             .flatten();
+        let last = || self.last_max.lock().ok()?.get(&kept?).cloned();
+        {
+            let hooks = self.hooks.lock().ok()?;
+            if !hooks.contains(hook) {
+                if hooks.contains(BROKEN_MODS) {
+                    return last();
+                }
+                // the mod is gone for good: so is its answer
+                if let Some(k) = kept {
+                    self.last_max.lock().ok()?.remove(&k);
+                }
+                return None;
+            }
+        }
         if self.busy.load(Ordering::Relaxed) {
-            return self.last_max.lock().ok()?.get(&kept?).cloned();
+            return last();
         }
         let mut snap = Snapshot::new();
         let mut e: Vec<(&'static str, ModVal)> = vec![];
@@ -508,6 +523,9 @@ impl eq_formulas::mods::ModHooks for ModBridge {
             ret: o.num(),
             flag: o.flag(),
         };
+        if o.failed && kept.is_some() {
+            return last().or(Some(call));
+        }
         if let Some(k) = kept {
             self.last_max.lock().ok()?.insert(k, call.clone());
         }
@@ -635,6 +653,9 @@ fn engine_thread(
     let note_mods = |engine: &QuestEngine| {
         if let Ok(mut m) = mod_hooks.lock() {
             *m = engine.mod_hooks().into_iter().collect();
+            if engine.mods_broken() {
+                m.insert(BROKEN_MODS.to_string());
+            }
         }
     };
     let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Back>| {

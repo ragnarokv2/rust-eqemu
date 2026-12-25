@@ -451,4 +451,33 @@ end
         assert_eq!(calc(&mut s, 11, 4321), (100, 100));
         assert!(!s.entity.clients[&id].combat.dead);
     }
+
+    #[test]
+    fn a_reload_of_a_broken_mod_keeps_the_maximum() {
+        let (mut s, id, _npc) = zone_fixture();
+        let lua = always("GetMaxHP", "4321");
+        let dir = load(&mut s, "typo", &lua);
+        let reload = |s: &mut Server, lua: &str| {
+            std::fs::write(dir.0.join("mods/typo.lua"), lua).unwrap();
+            s.quests_load(false);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.current_hp = 4321;
+            c.calc_bonuses(&s.combat_data, &s.rules);
+            (c.max_hp, c.current_hp)
+        };
+        assert_eq!(reload(&mut s, &lua), (4321, 4321));
+        // a typo, an error, a wrong value: the last answer stands until the hook answers again
+        for broken in [
+            "function GetMaxHP(e) return",
+            "function GetMaxHP(e) error('x') end",
+            &always("GetMaxHP", "-1"),
+        ] {
+            assert_eq!(reload(&mut s, broken), (4321, 4321), "{broken}");
+        }
+        // a mod that leaves the hook out, or lets the server decide, is an answer
+        for stock in ["function GetMaxHP(e) end", ""] {
+            assert!(reload(&mut s, stock).0 < 4321, "{stock:?}");
+            assert_eq!(reload(&mut s, &lua), (4321, 4321));
+        }
+    }
 }

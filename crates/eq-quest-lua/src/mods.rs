@@ -35,6 +35,8 @@ pub struct ModOut {
     pub ret: Option<ModVal>,
     /// the event's number tables as the mods left them, by name
     pub tables: Vec<(String, Vec<(String, f64)>)>,
+    /// a hook of ADR 0006 raised or returned nothing usable
+    pub failed: bool,
 }
 
 impl ModOut {
@@ -136,6 +138,14 @@ impl QuestEngine {
             .collect()
     }
 
+    /// Some mod of `load_order.txt` did not load.
+    pub fn mods_broken(&self) -> bool {
+        let st = self.0.st.borrow();
+        st.mods
+            .iter()
+            .any(|m| !m.is_empty() && !st.loaded.contains(m))
+    }
+
     /// `LuaParser::<hook>`: every mod that defines `hook` runs with the event table `e`. The hooks:
     /// `LuaParser::MeleeMitigation`, `LuaParser::ApplyDamageTable`, `LuaParser::AvoidDamage`,
     /// `LuaParser::CheckHitChance`, `LuaParser::TryCriticalHit`, `LuaParser::CommonOutgoingHitSuccess`,
@@ -190,6 +200,7 @@ impl QuestEngine {
             if let Some(why) = wrong {
                 out.ignore_default = false;
                 out.ret = None;
+                out.failed = true;
                 if self.0.st.borrow_mut().reg.first_warning(hook) {
                     self.0.add_error(format!(
                         "mod hook {hook}: {why}; the server's own result is used (logged once until the next reload)"

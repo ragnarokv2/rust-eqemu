@@ -480,7 +480,8 @@ impl Episode {
     pub fn parse_all(text: &str) -> Result<Vec<Episode>, String> {
         let mut out = vec![];
         let mut cur = String::new();
-        for l in text.lines() {
+        // (the report's file says in a comment whether its run was still or live)
+        for l in text.lines().filter(|l| !l.starts_with('#')) {
             if l.trim() == "episode" && !cur.trim().is_empty() {
                 out.push(Episode::parse(&cur)?);
                 cur.clear();
@@ -1065,6 +1066,10 @@ mod tests {
         let eps: Vec<Episode> = (1..4).filter_map(|s| generate(s, &cat)).collect();
         let text: String = eps.iter().map(Episode::to_text).collect();
         assert_eq!(Episode::parse_all(&text).unwrap(), eps);
+        assert_eq!(
+            Episode::parse_all(&format!("# still\n{text}")).unwrap(),
+            eps
+        );
         let e = Episode {
             actions: vec![
                 Action::Sit,

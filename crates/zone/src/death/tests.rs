@@ -638,7 +638,7 @@ async fn merit_based_faction_reaches_the_killers_group() {
     let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
     npc.id = 2000;
     npc.combat.hate.add(ids[0], 10, 10);
-    s.entity.npcs.insert(2000, npc);
+    s.entity.npcs.insert(2000, npc.into());
     let hit = DamageHitInfo {
         damage_done: 1_000_000,
         ..Default::default()
@@ -711,7 +711,7 @@ async fn a_charmed_npc_gives_no_faction_hits() {
                 0,
             ));
         }
-        s.entity.npcs.insert(2000, npc);
+        s.entity.npcs.insert(2000, npc.into());
         let hit = DamageHitInfo {
             damage_done: 1_000_000,
             ..Default::default()
@@ -749,7 +749,7 @@ async fn client_death_stops_combat_and_sends_bind_transfer() {
     npc.id = 2;
     npc.combat.hate.add(client, 10, 0);
     npc.combat.target = Some(client);
-    s.entity.npcs.insert(2, npc);
+    s.entity.npcs.insert(2, npc.into());
 
     for (damage_done, remaining) in [(5, 0), (1, -1), (9, -10)] {
         let hit = DamageHitInfo {
@@ -832,7 +832,7 @@ async fn a_become_npc_client_loses_no_experience_at_death() {
         let client = s.entity.add_client(c);
         let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
         npc.id = 2;
-        s.entity.npcs.insert(2, npc);
+        s.entity.npcs.insert(2, npc.into());
         let hit = DamageHitInfo {
             damage_done: 50,
             ..Default::default()
@@ -866,7 +866,7 @@ async fn what_is_kept_by_entity_id_follows_a_client_through_its_death() {
     let old = s.entity.add_client(c);
     let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
     npc.id = 900;
-    s.entity.npcs.insert(900, npc);
+    s.entity.npcs.insert(900, npc.into());
     s.quest_prox
         .npc_vars
         .insert((old, "flag".into()), "set".into());
@@ -937,7 +937,7 @@ async fn client_died_hook_sees_the_player_and_the_killer() {
     let client = s.entity.add_client(c);
     let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
     npc.id = 2;
-    s.entity.npcs.insert(2, npc);
+    s.entity.npcs.insert(2, npc.into());
     let hit = DamageHitInfo {
         damage_done: 600,
         ..Default::default()

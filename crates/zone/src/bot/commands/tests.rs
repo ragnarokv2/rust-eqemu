@@ -2461,6 +2461,25 @@ async fn discipline_uses_the_bots_aggressive_discipline() {
     assert_eq!(m, vec!["Warbot used an aggressive discipline."], "{m:?}");
 }
 
+/// spells.cpp:2772-2776: a bot pays the endurance of what it casts (`Bot::SetEndurance`), never going under zero.
+#[tokio::test]
+async fn a_bot_pays_the_endurance_of_its_discipline() {
+    let (mut s, bot, owner) = grouped_world(1).await;
+    let mut sp = crate::spell_effects::tests::spell(1200, 0, 1, 0, false);
+    sp.name = "Fury".into();
+    sp.formula.target_type = 6;
+    sp.formula.good_effect = 1;
+    sp.formula.endurance_cost = 100;
+    s.spells.insert_for_test(sp);
+    give_spells(&mut s, bot, &[(1200, 201)]);
+    let n = s.entity.npcs.get_mut(&bot).unwrap();
+    (n.mob.endurance, n.mob.max_end) = (1000, 1000);
+    let (_, m) = run(&mut s, owner, "^discipline aggressive spawned").await;
+    assert_eq!(m, vec!["Warbot used an aggressive discipline."], "{m:?}");
+    s.npc_finish_cast(bot).await;
+    assert_eq!(s.entity.npcs[&bot].mob.endurance, 900);
+}
+
 /// bot_discipline.cpp:178 `HasDiscBuff`: a bot has no song or discipline window (`Mob::GetFirstBuffSlot` is 0), so a
 /// short discipline lands in slot 0 and a second self discipline waits for it. Before, it went to the song window and
 /// the bot cast over it.

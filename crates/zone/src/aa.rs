@@ -1944,7 +1944,7 @@ impl Server {
         c.send_aa_stats(required);
     }
 
-    /// Handle_OP_ResetAA (Client::ResetAA and RefundAA)
+    /// Handle_OP_ResetAA
     pub async fn handle_reset_aa(&mut self, id: u16) {
         if self
             .entity
@@ -1953,6 +1953,9 @@ impl Server {
             .is_none_or(|c| c.admin < STATUS_GUIDE)
         {
             return;
+        }
+        if let Some(c) = self.cl(id) {
+            c.message(chat_color::WHITE, "Resetting AA points.");
         }
         self.reset_aa(id).await;
     }
@@ -2044,31 +2047,47 @@ impl Server {
         refunded
     }
 
-    /// Client::ResetAA and RefundAA (`#resetaa aa` runs it on its target without the status check of the opcode)
+    /// Client::ResetAA (`#resetaa aa` runs it on its target without the status check of the opcode)
     pub(crate) async fn reset_aa(&mut self, id: u16) {
+        self.reset_or_refund_aa(id, true).await;
+    }
+
+    /// Client::RefundAA, the scripts' call: ResetAA without the cleared window. The rows are deleted
+    /// here too: C++ leaves them, and the refunded ranks come back at the next login.
+    pub(crate) async fn refund_aa(&mut self, id: u16) {
+        self.reset_or_refund_aa(id, false).await;
+    }
+
+    async fn reset_or_refund_aa(&mut self, id: u16, clear: bool) {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
         };
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        // DeleteCharacterAAs: grant-only abilities stay. Guard: the rows go in one transaction with
+        // ResetAA's DeleteCharacterAAs: grant-only abilities stay. Guard: the rows go in one transaction with
         // the points they give back (before anything else), and, as the C++ order, again after SaveAA
         let cid = c.character_id;
-        let filter = format!(
+        let mut filter = format!(
             "`id` = {cid} AND `aa_id` NOT IN (SELECT a.first_rank_id FROM {} a WHERE a.grant_only != 0)",
             self.db.t("aa_ability")
         );
         // what RefundAA below gives back
-        let back =
+        let given: Vec<(i32, i32, i32)> =
             c.aa.ranks
                 .iter()
                 .filter_map(|(&aa, &(value, charges))| {
                     let (ability, rank) = data.ability_and_rank(aa, value as i32)?;
                     let kept = (ability.charges > 0 && charges < 1) || ability.grant_only;
-                    (!kept).then_some(rank.total_cost)
+                    (!kept).then_some((aa, rank.total_cost, ability.first_rank_id))
                 })
-                .fold(0i32, i32::wrapping_add);
+                .collect();
+        let back = given.iter().map(|g| g.1).fold(0i32, i32::wrapping_add);
+        // RefundAA alone deletes only what it gives back: a stored rank the load left out keeps its row
+        if !clear {
+            let ids: String = given.iter().map(|g| format!(",{}", g.2)).collect();
+            filter = format!("`id` = {cid} AND `aa_id` IN (0{ids})");
+        }
         let points = c.pp.aapoints.wrapping_add(back.max(0) as u32);
         if !self.delete_aa_rows(cid, &filter, Some(points)).await {
             if let Some(c) = self.cl(id) {
@@ -2079,14 +2098,15 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        c.message(chat_color::WHITE, "Resetting AA points.");
         let env = Env {
             data: &data,
             rules,
             who: Subject::of(c),
             required_exp: required,
         };
-        c.queue(OP_ClearAA, vec![]);
+        if clear {
+            c.queue(OP_ClearAA, vec![]);
+        }
         // RefundAA: everything but grant-only and charged abilities with no charge left
         let mut refunded = 0i32;
         let ids: Vec<i32> = c.aa.ranks.keys().copied().collect();

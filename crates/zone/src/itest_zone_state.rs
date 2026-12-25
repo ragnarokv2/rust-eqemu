@@ -30,7 +30,8 @@ async fn boot(db: &Db) -> Server {
 }
 
 fn spawned(s: &Server, spawn2_id: u32) -> Option<&crate::npc::Npc> {
-    s.entity.npcs.values().find(|n| n.spawn2_id == spawn2_id)
+    let mut npcs = s.entity.npcs.values().map(|n| &**n);
+    npcs.find(|n| n.spawn2_id == spawn2_id)
 }
 
 /// The scratch copies of ZONE's spawn tables (and what a boot reads).

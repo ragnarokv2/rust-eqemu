@@ -253,4 +253,82 @@ fn finishing_blow_needs_low_health_level_and_the_roll() {
     assert_eq!(blow(&a, &d, 1), (false, 1));
     a.spellbonuses.finishing_blow_lvl[1] = 200;
     assert_eq!(blow(&a, &d, 1), (true, 1230));
+    // Combat:FinishingBlowOnlyWhenFleeing: a target that holds its ground is the only one finished
+    let fleeing_rule = Rules {
+        combat_finishing_blow_only_when_fleeing: true,
+        ..Rules::default()
+    };
+    d.currently_fleeing = true;
+    let mut damage = 1;
+    assert!(!Vanilla.try_finishing_blow(&a, &fleeing_rule, &d, &mut damage, &mut Draw(1)));
+}
+
+#[test]
+fn one_avoidance_parameter_alone_is_enough() {
+    for (i, s, code, chance) in [
+        (1, skill::RIPOSTE, DMG_RIPOSTED, 12),
+        (2, skill::BLOCK, DMG_BLOCKED, 24),
+        (3, skill::PARRY, DMG_PARRIED, 13),
+        (4, skill::DODGE, DMG_DODGED, 13),
+    ] {
+        let less = (chance as f32 - chance as f32 * 0.25) as i32;
+        let more = (chance as f32 + chance as f32 * 0.25) as i32;
+        // only the "all" parameter, then only this kind's own
+        for param in [0, i] {
+            let mut a = Mob::default();
+            a.special[special::COUNTER_AVOID_DAMAGE] = 1;
+            a.special_param[special::COUNTER_AVOID_DAMAGE][param] = 25;
+            chance_is(&npc_with(s, 500), &a, SLOT_PRIMARY, less, code);
+            let mut m = npc_with(s, 500);
+            m.special[special::MODIFY_AVOID_DAMAGE] = 1;
+            m.special_param[special::MODIFY_AVOID_DAMAGE][param] = 25;
+            chance_is(&m, &Mob::default(), SLOT_PRIMARY, more, code);
+        }
+    }
+    // shield and two hand blunt blocks take the block parameters, added to the "all" one
+    let mut shield = Mob {
+        is_npc: true,
+        shield: true,
+        ..Default::default()
+    };
+    shield.aabonuses.shield_block = 60;
+    let mut blunt = Mob {
+        is_npc: true,
+        two_hand_blunt: true,
+        ..Default::default()
+    };
+    blunt.aabonuses.two_hand_blunt_block = 60;
+    for (all, own) in [(50, 0), (0, 50), (20, 30)] {
+        let mut a = Mob::default();
+        a.special[special::COUNTER_AVOID_DAMAGE] = 1;
+        a.special_param[special::COUNTER_AVOID_DAMAGE][0] = all;
+        a.special_param[special::COUNTER_AVOID_DAMAGE][2] = own;
+        chance_is(&shield, &a, SLOT_PRIMARY, 30, DMG_BLOCKED);
+        chance_is(&blunt, &a, SLOT_PRIMARY, 30, DMG_BLOCKED);
+    }
+}
+
+#[test]
+fn a_full_chance_from_any_one_bonus_source_always_avoids() {
+    type Set = fn(&mut eq_formulas::StatBonuses);
+    let table: [(usize, i64, Set); 4] = [
+        (skill::RIPOSTE, DMG_RIPOSTED, |b| b.riposte_chance = 10000),
+        (skill::BLOCK, DMG_BLOCKED, |b| {
+            b.increase_block_chance = 10000
+        }),
+        (skill::PARRY, DMG_PARRIED, |b| b.parry_chance = 10000),
+        (skill::DODGE, DMG_DODGED, |b| b.dodge_chance = 10000),
+    ];
+    for (s, code, set) in table {
+        for source in 0..3 {
+            let mut m = npc_with(s, 1);
+            set([&mut m.spellbonuses, &mut m.aabonuses, &mut m.itembonuses][source]);
+            // a draw no percentage roll passes
+            assert_eq!(
+                outcome(&m, &Mob::default(), SLOT_PRIMARY, i32::MAX),
+                code,
+                "skill {s} source {source}"
+            );
+        }
+    }
 }

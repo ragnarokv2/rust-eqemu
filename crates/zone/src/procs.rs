@@ -370,10 +370,12 @@ impl Server {
         let Some(b) = self.buffs_mut(id) else { return };
         let mut fade = None;
         let mut left = vec![];
+        let mut told = None;
         for (slot, b) in b.slots.iter_mut().enumerate() {
             let Some(b) = b else { continue };
             if b.row.spell_id == spell && b.row.numhits > 0 {
                 b.row.numhits -= 1;
+                told = Some(b.row.numhits);
                 if b.row.numhits == 0 {
                     fade = Some(slot);
                 } else {
@@ -389,6 +391,9 @@ impl Server {
             if !self.try_fade_effect(id, slot) {
                 self.fade_spell_buff(id, slot);
             }
+        }
+        if let Some(left) = told {
+            self.bot_buff_counter(id, spell, left);
         }
     }
 

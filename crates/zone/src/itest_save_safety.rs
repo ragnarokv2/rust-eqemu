@@ -578,7 +578,7 @@ async fn hand_in_cut(cash: &'static str, arm: ArmAt) -> Option<(i64, i64, i64, i
         };
         let mut npc = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
         npc.id = 500;
-        s.entity.npcs.insert(500, npc);
+        s.entity.npcs.insert(500, Box::new(npc));
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("zz_handin_{}_{n}", std::process::id()));

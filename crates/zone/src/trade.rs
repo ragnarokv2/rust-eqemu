@@ -1121,7 +1121,7 @@ mod tests {
         };
         let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
         npc.id = 500;
-        s.entity.npcs.insert(500, npc);
+        s.entity.npcs.insert(500, npc.into());
         let dir = script_dir(script);
         s.quests = Some(Quests::start(
             vec![dir.clone()],
@@ -2629,7 +2629,7 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         };
         let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
         npc.id = nid;
-        s.entity.npcs.insert(nid, npc);
+        s.entity.npcs.insert(nid, npc.into());
         s.cl(cid).unwrap().outbox.clear();
         s.handle_trade_accept_click(cid, &[]).await;
         assert!(s.entity.clients[&cid].outbox.is_empty());
@@ -2754,7 +2754,7 @@ function event_signal(e) e.self:Say("signal " .. e.signal .. " from " .. e.self:
         // a second NPC of the same type
         let mut twin = Npc::new(s.entity.npcs[&nid].npc_type.clone(), 0, [0.0; 4], None);
         twin.id = 501;
-        s.entity.npcs.insert(501, twin);
+        s.entity.npcs.insert(501, twin.into());
         s.quest_event_npc(
             crate::quest::Event::Say,
             nid,

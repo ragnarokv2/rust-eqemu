@@ -857,7 +857,7 @@ mod tests {
             let mut n = Npc::new(Arc::new(t), 0, [x, 0.0, 0.0, 0.0], None);
             n.id = id;
             n.current_hp = 100;
-            s.entity.npcs.insert(id, n);
+            s.entity.npcs.insert(id, n.into());
         }
         s.rules
             .set("Character:PVPEnableGuardFactionAssist", "false");

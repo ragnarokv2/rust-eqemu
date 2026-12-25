@@ -1245,7 +1245,7 @@ impl Server {
         }
         let upd = npc_position_update(&npc);
         let has_effects = !npc.spell_effects.is_empty();
-        self.entity.npcs.insert(id, npc);
+        self.entity.npcs.insert(id, npc.into());
         if has_effects {
             self.recalculate_buffs(id);
         }

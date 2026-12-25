@@ -72,7 +72,7 @@ fn populated_with_zone(
         };
         let mut npc = Npc::new(t, 0, [f32::from(i), 0.0, 0.0, 0.0], None);
         npc.id = 1000 + i;
-        s.entity.npcs.insert(npc.id, npc);
+        s.entity.npcs.insert(npc.id, npc.into());
     }
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

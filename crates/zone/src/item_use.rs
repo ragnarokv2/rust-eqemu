@@ -773,7 +773,10 @@ impl Server {
     pub(crate) fn garble_message(&mut self, message: &mut [u8], variance: u8) {
         const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         const DELIMITER: u8 = 0x12;
-        if message.first() == Some(&b'#') {
+        if matches!(
+            message.first(),
+            Some(&(b'#' | crate::bot::commands::BOT_COMMAND_CHAR))
+        ) {
             return;
         }
         let Some(z) = self.zone.as_mut() else { return };
@@ -1212,8 +1215,47 @@ mod tests {
         assert_eq!(delays.len(), 1);
         assert_eq!(delays[0].len(), 9);
         // the timer id of an item without a shared recast type is per item
-        assert_eq!(crate::ptimer::item_timer_id(-1, 77), 77u32.wrapping_neg());
+        assert_eq!(crate::ptimer::item_timer_id(-1, 77), 65536 - 77);
         assert_eq!(crate::ptimer::item_timer_id(5, 77), 105);
+    }
+
+    /// A click on an item without a shared recast type: the save writes its timer with the
+    /// character's others (one transaction) and the next zone-in has all of them.
+    #[tokio::test]
+    async fn an_unlinked_item_recast_is_saved_with_the_other_timers() {
+        let (mut s, id) = fixture();
+        s.spells.insert_for_test(spell(900));
+        s.spells.records = 901;
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                d.Click.Effect = 900;
+                d.Click.Type = 1;
+                d.CastTime = 0;
+                d.RecastDelay = 600;
+                d.RecastType = -1;
+            },
+            -1,
+        );
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        let mut p = s.entity.clients[&id].ptimers.clone();
+        let ty = crate::ptimer::item_timer_id(-1, 77);
+        assert!(p.has(ty), "the click started the item's timer");
+        let now = crate::unix_now() as u32;
+        // a discipline and an AA
+        let all = [ty, 14, crate::ptimer::AA_START];
+        for other in &all[1..] {
+            p.start(*other, 600, now);
+        }
+        crate::itest::with_scratch(&[("timers", "")], |db| async move {
+            p.store(&db, 1, now).await;
+            let back = crate::ptimer::PTimers::load(&db, 1, now).await;
+            assert_eq!(all.map(|t| back.has(t)), [true; 3], "{all:?}");
+        })
+        .await;
     }
 
     #[tokio::test]
@@ -1335,5 +1377,8 @@ mod tests {
         let mut cmd = b"#abc".to_vec();
         s.garble_message(&mut cmd, 100);
         assert_eq!(cmd, b"#abc");
+        let mut cmd = b"^abc".to_vec();
+        s.garble_message(&mut cmd, 100);
+        assert_eq!(cmd, b"^abc");
     }
 }

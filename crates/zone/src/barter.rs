@@ -25,6 +25,8 @@
 //! buyer beyond ending buyer mode. `PlayerEvent::BARTER_TRANSACTION` is `pe_barter`.
 
 use crate::transfer_check::Transfer;
+use eq_map::Vec4;
+use eq_map::position::{is_within_circular_arc, is_within_square};
 use std::collections::HashMap;
 
 use eq_db_repos::ext::bazaar::{BuyerLineItem, BuyerLineTradeItem};
@@ -956,45 +958,26 @@ impl Server {
 
     // ---- buyer mode ----
 
-    /// `IsInBuyerSpace`: in the arc in front of one of the stall doors or inside a buyer stall door's square
+    /// `IsInBuyerSpace`: in the arc in front of one of the stall doors or inside a buyer stall door's square.
+    /// The C++ list writes each door id and each arc offset as an element of its own, so every door gets offset 0.
     pub(crate) fn is_in_buyer_space(&self, id: u16) -> bool {
-        const STALLS: [(i16, f32); 3] = [(2, 90.0), (6, 90.0), (16, 90.0)];
-        // door ids 2..=57 and 122 are the bazaar's stalls; the arcs that are turned by 90 degrees
-        const TURNED: [i16; 10] = [2, 6, 16, 29, 36, 43, 50, 51, 0, 0];
-        let _ = STALLS;
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };
-        let me = c.position;
-        for d in self.entity.doors.values() {
-            let door_id = d.row.doorid;
-            let in_list = (2..=57).contains(&door_id) || door_id == 122;
-            if in_list {
-                let offset = if TURNED.contains(&door_id) { 90.0 } else { 0.0 };
-                let heading = d.row.heading;
-                if within_arc(
-                    [d.row.pos_x, d.row.pos_y, d.row.pos_z, heading],
-                    me,
-                    offset,
-                    91,
-                    71,
-                ) {
-                    return true;
-                }
-            }
-            if d.row.opentype == DOOR_BUYER_STALL {
-                let l = f32::from(d.row.size).sqrt().abs();
-                if l > 0.0
-                    && me[0] > d.row.pos_x - l
-                    && me[0] < d.row.pos_x + l
-                    && me[1] > d.row.pos_y - l
-                    && me[1] < d.row.pos_y + l
-                {
-                    return true;
-                }
-            }
-        }
-        false
+        let [x, y, z, w] = c.position;
+        let me = Vec4 { x, y, z, w };
+        self.entity.doors.values().any(|d| {
+            let door = Vec4 {
+                x: d.row.pos_x,
+                y: d.row.pos_y,
+                z: d.row.pos_z,
+                w: d.row.heading,
+            };
+            ((2..=57).contains(&d.row.doorid) || d.row.doorid == 122)
+                && is_within_circular_arc(&door, &me, 0, 91, 71)
+                || d.row.opentype == DOOR_BUYER_STALL
+                    && is_within_square(&door, d.row.size as u32, &me)
+        })
     }
 
     /// `ToggleBuyerMode`
@@ -2728,30 +2711,6 @@ fn search_payload(
         }
     }
     o.0
-}
-
-/// `IsWithinCircularArc`: is `point` in the quarter ring (radius_limit..=radius) that starts at the arc
-/// centre's heading plus `offset` degrees?
-fn within_arc(
-    center: [f32; 4],
-    point: [f32; 4],
-    offset: f32,
-    radius: u32,
-    radius_limit: u32,
-) -> bool {
-    let h = f64::from(center[3]) / 512.0 * 360.0 + f64::from(offset);
-    let a = h.to_radians();
-    let (r, lim) = (f64::from(radius), f64::from(radius_limit));
-    let vs = (-r * a.cos(), r * a.sin());
-    let h2 = (h + 90.0).to_radians();
-    let ve = (-r * h2.cos(), r * h2.sin());
-    let (cx, cy) = (
-        f64::from(point[0] - center[0]),
-        f64::from(point[1] - center[1]),
-    );
-    let clockwise = |vx: f64, vy: f64| -vy * cx + vx * cy >= 0.0;
-    let w = cx * cx + cy * cy;
-    clockwise(vs.0, vs.1) && w >= lim * lim && w <= r * r && !clockwise(ve.0, ve.1)
 }
 
 #[cfg(test)]

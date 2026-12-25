@@ -1606,10 +1606,14 @@ impl Server {
                         .await;
                 }
             }
-            // Client::ResetAA / RefundAA
-            "ResetAA" | "RefundAA" => {
+            "ResetAA" => {
                 if self.entity.clients.contains_key(&id) {
                     self.reset_aa(id).await;
+                }
+            }
+            "RefundAA" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.refund_aa(id).await;
                 }
             }
             // Client::SetAAPoints: EVENT_AA_GAIN / EVENT_AA_LOSS, then the stats

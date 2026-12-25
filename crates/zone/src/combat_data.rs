@@ -16,6 +16,9 @@ use crate::db::{Db, ok};
 /// own hasher: the keys are three bytes from this server's database, not input to defend against.
 pub type CapTable = HashMap<(u8, u8, u8), u16, std::hash::BuildHasherDefault<CapHasher>>;
 
+/// (class, skill) to the last level of [`CapTable`], with its hasher
+pub type MaxLevelTable = HashMap<(u8, u8), u8, std::hash::BuildHasherDefault<CapHasher>>;
+
 /// The hasher of [`CapTable`]: the key's bytes side by side (no two keys alike), multiplied, and
 /// the high half folded into the low bits the table indexes with.
 #[derive(Clone, Copy, Default)]
@@ -44,7 +47,7 @@ pub struct CombatData {
     pub caps: CapTable,
     /// `skill_max_level` of common/skill_caps.cpp by (class, skill): the last level the table has a row
     /// for, held to [`SKILL_CAP_MAX_LEVEL`] (empty in a hand built table: no clamp)
-    pub cap_max_level: HashMap<(u8, u8), u8>,
+    pub cap_max_level: MaxLevelTable,
     pub npc_factions: HashMap<i32, i32>,
     pub factions: HashMap<i32, Faction>,
     /// `faction_list.name` (`GetFactionName`)
@@ -67,9 +70,7 @@ pub const SKILL_CAP_MAX_LEVEL: u8 = 75;
 
 /// `SkillCaps::LoadSkillCaps`: per (class, skill) the highest level of the table, which a second row (and
 /// every later one) holds to [`SKILL_CAP_MAX_LEVEL`]; a lone row keeps its own level.
-pub(crate) fn cap_max_levels(
-    rows: &[eq_db_repos::tables::skill_caps::SkillCaps],
-) -> HashMap<(u8, u8), u8> {
+pub(crate) fn cap_max_levels(rows: &[eq_db_repos::tables::skill_caps::SkillCaps]) -> MaxLevelTable {
     let mut m: HashMap<(u8, u8), (u8, u32)> = HashMap::new();
     for r in rows {
         let e = m.entry((r.class_id, r.skill_id)).or_insert((0, 0));

@@ -10,15 +10,13 @@
 //! `Merc::GetBestMercSpellForFastHeal` (`merc_best_fast_heal`), `Merc::GetBestMercSpellForHealOverTime`
 //! (`merc_best_heal_over_time`), `Merc::GetBestMercSpellForPercentageHeal` (`merc_best_percentage_heal`),
 //! `Merc::GetBestMercSpellForRegularSingleTargetHeal` (`merc_best_regular_single_target_heal`),
-//! `Merc::GetFirstMercSpellForSingleTargetHeal` (`merc_first_single_target_heal`), `Merc::GetBestMercSpellForGroupHeal`
-//! (`merc_best_group_heal`), `Merc::GetBestMercSpellForGroupHealOverTime` (`merc_best_group_heal_over_time`),
-//! `Merc::GetBestMercSpellForGroupCompleteHeal` (`merc_best_group_complete_heal`), `Merc::GetBestMercSpellForAETaunt`
+//! `Merc::GetBestMercSpellForGroupHeal` (`merc_best_group_heal`), `Merc::GetBestMercSpellForAETaunt`
 //! (`merc_best_ae_taunt`), `Merc::GetBestMercSpellForTaunt` (`merc_best_taunt`), `Merc::GetBestMercSpellForHate`
 //! (`merc_best_hate`), `Merc::GetBestMercSpellForStun` (`merc_best_stun`), `Merc::GetBestMercSpellForAENuke`
 //! (`merc_best_ae_nuke`), `Merc::GetBestMercSpellForTargetedAENuke`, `Merc::GetBestMercSpellForPBAENuke` and
 //! `Merc::GetBestMercSpellForAERainNuke` (`merc_best_ae_nuke_kind`), `Merc::GetBestMercSpellForNuke`
 //! (`merc_best_nuke`), `Merc::GetBestMercSpellForNukeByTargetResists` (`merc_best_nuke_by_resists`),
-//! `Merc::CheckAENuke` (`merc_check_ae_nuke`).
+//! `Merc::CheckAENuke` (`merc_check_ae_nuke`). Upstream never calls its other pickers, which are not ported.
 //!
 use crate::Server;
 use crate::merc::MercSpell;
@@ -35,7 +33,6 @@ const SE_DISEASE_COUNTER: i32 = 35;
 const SE_POISON_COUNTER: i32 = 36;
 const SE_INSTANT_HATE: i32 = 92;
 const SE_HEAL_OVER_TIME: i32 = 100;
-const SE_COMPLETE_HEAL: i32 = 101;
 const SE_CURSE_COUNTER: i32 = 116;
 const SE_INCREASE_SPELL_HASTE: i32 = 127;
 const SE_DISPEL_DETRIMENTAL: i32 = 154;
@@ -124,23 +121,6 @@ impl Server {
     /// `Merc::GetMercSpellsForSpellEffect`
     pub(crate) fn merc_spells_for_effect(&self, id: u16, effect: i32) -> Vec<MercSpell> {
         self.merc_spell_list(id, |s| self.spell_has_effect(s.spell_id, effect))
-    }
-
-    /// `Merc::GetMercSpellsForSpellEffectAndTargetType`
-    #[allow(dead_code)] // ported with its siblings; upstream's AI never calls it
-    pub(crate) fn merc_spells_for_effect_and_target_type(
-        &self,
-        id: u16,
-        effect: i32,
-        target_type: i32,
-    ) -> Vec<MercSpell> {
-        self.merc_spell_list(id, |s| {
-            self.spell_has_effect(s.spell_id, effect)
-                && self
-                    .spells
-                    .get(s.spell_id)
-                    .is_some_and(|sp| sp.formula.target_type == target_type)
-        })
     }
 
     /// `Merc::CheckSpellRecastTimers`: the merc's entry for the spell is ready and so is the timer the spell shares.
@@ -232,11 +212,6 @@ impl Server {
         self.merc_best_hot(id, "is_heal_over_time_spell")
     }
 
-    #[allow(dead_code)] // ported with its siblings; upstream's AI never calls it
-    pub(crate) fn merc_best_group_heal_over_time(&self, id: u16) -> Option<MercSpell> {
-        self.merc_best_hot(id, "is_group_heal_over_time_spell")
-    }
-
     pub(crate) fn merc_best_percentage_heal(&self, id: u16) -> Option<MercSpell> {
         if !self.merc_has_spells(id) {
             return None;
@@ -252,28 +227,10 @@ impl Server {
         })
     }
 
-    /// `GetFirstMercSpellForSingleTargetHeal`
-    #[allow(dead_code)] // ported with its siblings; upstream's AI never calls it
-    pub(crate) fn merc_first_single_target_heal(&self, id: u16) -> Option<MercSpell> {
-        let l = self.merc_spells_for_effect(id, SE_CURRENT_HP);
-        self.merc_first_ready(id, l, |s, sp| {
-            s.merc_spell_is("is_regular_single_target_heal_spell", sp)
-                || s.merc_spell_is("is_fast_heal_spell", sp)
-        })
-    }
-
     pub(crate) fn merc_best_group_heal(&self, id: u16) -> Option<MercSpell> {
         let l = self.merc_spells_for_effect(id, SE_CURRENT_HP);
         self.merc_first_ready(id, l, |s, sp| {
             s.merc_spell_is("is_regular_group_heal_spell", sp)
-        })
-    }
-
-    #[allow(dead_code)] // ported with its siblings; upstream's AI never calls it
-    pub(crate) fn merc_best_group_complete_heal(&self, id: u16) -> Option<MercSpell> {
-        let l = self.merc_spells_for_effect(id, SE_COMPLETE_HEAL);
-        self.merc_first_ready(id, l, |s, sp| {
-            s.merc_spell_is("is_group_complete_heal_spell", sp)
         })
     }
 

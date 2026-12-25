@@ -132,7 +132,8 @@ def main():
     print(f"{len(todo)} spells to run, {len(done)} with a result", flush=True)
     if not todo:
         return
-    binary = test_binary()
+    # a copy, so that a build beside a long run does not change what it compares
+    binary = shutil.copy(test_binary(), out / "diff_cpp")
     lock = threading.Lock()
     queue = [todo[i:i + a.chunk] for i in range(0, len(todo), a.chunk)]
     dead, n, count = 0, 0, 0

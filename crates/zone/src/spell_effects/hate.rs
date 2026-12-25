@@ -35,6 +35,14 @@ impl Server {
         }
     }
 
+    /// `Mob::CommonDamage`'s `FromDamageShield` (attack.cpp:4037): the damage skill is Abjuration (4), a damage shield's,
+    /// so also every spell of that school.
+    pub(crate) fn is_shield_school(&self, spell: u16) -> bool {
+        self.spells
+            .get(spell)
+            .is_some_and(|sp| sp.formula.skill == 4)
+    }
+
     /// `Mob::CommonDamage`'s `AddToHateList(attacker, 0, damage, true, false, iBuffTic, spell_id)` (attack.cpp:4064-4077): the
     /// damage credit and no hate; for a client not while it feigns, nor for damage of the Abjuration skill (a damage shield's, and
     /// any spell of that skill, `FromDamageShield`) unless `Combat:EXPFromDmgShield`; any other attacker is credited. And
@@ -51,11 +59,11 @@ impl Server {
         tick: bool,
         shield: bool,
     ) {
-        // SkillAbjuration is skill 4
-        let (abjuration, no_aggro) = self.spells.get(spell).map_or((false, false), |sp| {
-            (sp.formula.skill == 4, sp.no_detrimental_spell_aggro)
-        });
-        let shield = shield || abjuration;
+        let shield = shield || self.is_shield_school(spell);
+        let no_aggro = self
+            .spells
+            .get(spell)
+            .is_some_and(|sp| sp.no_detrimental_spell_aggro);
         let attacker_is_client = self.entity.clients.contains_key(&attacker);
         if let Some(c) = self.entity.clients.get(&attacker)
             && (c.combat.feigned || (shield && !self.rules.b("Combat:EXPFromDmgShield")))

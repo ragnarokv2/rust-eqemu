@@ -2004,7 +2004,8 @@ impl Server {
             self.damage_credit(caster, target, damage, spell, tick, false);
             self.apply_spell_damage(caster, target, damage, spell, tick)
                 .await;
-            if !tick {
+            // attack.cpp:4468: a spell of the damage shield school breaks no root
+            if !tick && !self.is_shield_school(spell) {
                 self.break_root_from_damage(caster, target, spell, None);
             }
         } else if amount > 0 {

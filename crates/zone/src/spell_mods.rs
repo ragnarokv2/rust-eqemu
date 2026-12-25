@@ -47,9 +47,9 @@ pub(crate) const SPELL_DAMAGE_SHIELD: i32 = 157;
 const DS_MITIGATION_AMOUNT: i32 = 467;
 const DS_MITIGATION_PERCENT: i32 = 468;
 /// Chat::DamageShield
-const DAMAGE_SHIELD_COLOR: u32 = 329;
+pub(crate) const DAMAGE_SHIELD_COLOR: u32 = 329;
 /// OTHER_HIT_NONMELEE
-const OTHER_HIT_NONMELEE: u32 = 434;
+pub(crate) const OTHER_HIT_NONMELEE: u32 = 434;
 const ABSORB_MAGIC: i32 = 78;
 
 const IMPROVED_DAMAGE: i32 = 124;

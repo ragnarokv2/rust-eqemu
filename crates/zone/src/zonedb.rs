@@ -959,12 +959,18 @@ impl Db {
         let r: R<u64> = async {
             let mut c = self.conn().await?;
             let repo = self.rp::<CharacterTribute>();
-            repo.delete_where(&mut c, &format!("character_id = {cid}"))
+            // one transaction: a crash between the two must not leave the character without rows
+            // (READ COMMITTED: see save_buff_rows)
+            let mut opts = mysql_async::TxOpts::default();
+            opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
+            let mut tx = c.start_transaction(opts).await?;
+            repo.delete_where(&mut tx, &format!("character_id = {cid}"))
                 .await?;
-            if v.is_empty() {
-                return Ok(0);
+            if !v.is_empty() {
+                repo.insert_many(&mut tx, &v).await?;
             }
-            repo.insert_many(&mut c, &v).await
+            tx.commit().await?;
+            Ok(0)
         }
         .await;
         ok(r, "SaveCharacterTribute");

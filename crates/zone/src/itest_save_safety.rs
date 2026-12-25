@@ -352,3 +352,28 @@ async fn coin_looted_from_anothers_corpse_stays_in_its_row_until_the_looter_is_s
     })
     .await;
 }
+
+/// The tribute rows are replaced whole: cut after the delete, the old ones stay.
+#[tokio::test]
+async fn a_tribute_save_cut_after_its_delete_keeps_the_rows() {
+    with_scratch(&[("character_tribute", "")], |db| async move {
+        let t = db.t("character_tribute");
+        db.raw_ok(&format!(
+            "INSERT INTO {t} (character_id, tier, tribute) VALUES ({CID}, 1, 100)"
+        ))
+        .await
+        .unwrap();
+        let (through, faults) = db_through_proxy(&db).await;
+        let mut pp: Box<crate::structs::emu::PlayerProfile_Struct> = Box::new(crate::pod::zeroed());
+        for i in &mut pp.tributes {
+            i.tribute = u32::MAX;
+        }
+        pp.tributes[0].tribute = 7;
+        *faults.cut_before.lock().unwrap() = Some("INSERT INTO");
+        through.save_character_tribute(CID, &pp).await;
+        let r = db.raw(&format!("SELECT tribute FROM {t}")).await;
+        assert_eq!(r.len(), 1, "the old row is kept");
+        assert!(faults.cut_before.lock().unwrap().is_none(), "cut");
+    })
+    .await;
+}

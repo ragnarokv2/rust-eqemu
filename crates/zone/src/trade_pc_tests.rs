@@ -22,6 +22,7 @@ const GEM: u32 = 1002; // stackable, 20 per stack
 const BAG: u32 = 1003;
 const NODROP: u32 = 1004;
 const LORE: u32 = 1005;
+const ORE: u32 = 1006; // stackable, 20 per stack
 
 fn data(id: u32) -> Arc<ItemData> {
     let mut d: ItemData = eq_rof2::pod::zeroed();
@@ -29,7 +30,7 @@ fn data(id: u32) -> Arc<ItemData> {
     d.NoDrop = 255;
     d.Size = 1;
     match id {
-        GEM => {
+        GEM | ORE => {
             d.Stackable = 1;
             d.StackSize = 20;
         }
@@ -442,6 +443,49 @@ async fn a_partial_stack_move_keeps_what_did_not_fit() {
     s.swap_item(a, &mut mv(33, 3000, 15)).await;
     assert_eq!(totals(&s, &v), before);
     assert_eq!(slot_item(&mut s, a, 3000), Some((GEM, 20)));
+}
+
+/// FinishTrade merges the partial stacks of one item inside the window, last slot first, each into as
+/// many earlier ones as it takes; a partial stack of another item takes nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn partial_stacks_in_the_window_fill_each_other() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    let window = [(ORE, 5), (GEM, 15), (GEM, 15), (GEM, 12)];
+    for (n, (item, charges)) in (0..).zip(window) {
+        put(&mut s, a, invslot::TRADE_BEGIN + n, inst(item, charges));
+    }
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    s.finish_trade(a, b, [0; 4]).await;
+    assert_eq!(totals(&s, &v), before);
+    let mut got: Vec<_> = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+        .filter_map(|slot| slot_item(&mut s, b, slot))
+        .collect();
+    got.sort_unstable();
+    assert_eq!(got, [(GEM, 2), (GEM, 20), (GEM, 20), (ORE, 5)]);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn coin_up_to_the_purse_limit_is_traded_and_an_unloaded_side_gets_nothing() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.cl(a).unwrap().pp.platinum = 100;
+    s.cl(b).unwrap().pp.platinum = i32::MAX - 50;
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!({ s.cl(b).unwrap().pp.platinum }, i32::MAX);
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 50);
+
+    put(&mut s, a, invslot::GENERAL_BEGIN, inst(SWORD, 0));
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, invslot::GENERAL_BEGIN, invslot::TRADE_BEGIN).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.cl(b).unwrap().items.loaded = false;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(slot_item(&mut s, b, invslot::GENERAL_BEGIN), None);
 }
 
 #[tokio::test(flavor = "current_thread")]

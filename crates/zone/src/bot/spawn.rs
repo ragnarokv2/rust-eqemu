@@ -113,6 +113,8 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
     // Mob::Mob: the clean name (the C++ strcpy(name, GetCleanName()) in the constructor)
     n.name = eq_db_repos::latin1_encode(&e.name);
     n.name.truncate(63);
+    // Bot::Bot: SetExtraHaste of the saved column
+    n.extra_haste = e.extra_haste;
     n.bot = Some(Box::new(BotState {
         bot_id: e.bot_id,
         owner_character_id: e.owner_id,
@@ -375,6 +377,12 @@ impl Server {
             return None;
         }
         let pos = c.position;
+        // the hit counters read this from the cache, outside async code
+        let counter = crate::bot::commands::manage::OPTION_BUFF_COUNTER;
+        let on = self.owner_option(owner_cid, counter).await;
+        self.bot_commands
+            .owner_opts
+            .insert((owner_cid, counter), on);
         let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id) as u16;
         n.name = name;
         {
@@ -759,6 +767,7 @@ mod tests {
             face: 3,
             hp: 500,
             mana: 80,
+            extra_haste: 30,
             // the saved stats LoadBot does not read back
             str: 200,
             ac: 99,
@@ -816,6 +825,7 @@ mod tests {
             (75, 12)
         );
         assert_eq!(n.name, b"Warbot");
+        assert_eq!(n.extra_haste, 30);
     }
 
     /// bot.cpp:3617-3740 `Spawn`: only the owner spawns it, at the owner's position; bot.cpp:3816-3840
@@ -909,6 +919,38 @@ mod tests {
         assert_eq!({ ns.spawn.equipment_tint.Slot[0].Color }, 0x00ff00);
         assert_eq!({ e.Slot[7].Material }, 63);
         assert_eq!({ ns.spawn.equipment_tint.Slot[7].Color }, 5);
+    }
+
+    /// spell_effects.cpp:7100: the owner's buff counter option.
+    #[tokio::test]
+    async fn the_owner_sees_the_hits_left_on_a_bots_buff() {
+        let (mut s, owner, _) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+        s.bot_commands.owner_opts.insert((42, 7), true);
+        let mut spell = crate::spell_data::SpellData::from_row(Default::default(), 600);
+        spell.name = "Rune".into();
+        spell.numhits_type = 6;
+        s.spells.insert_for_test(spell);
+        let bot = s
+            .bot_spawn(bot_from_data(&row(), None), owner)
+            .await
+            .unwrap();
+        s.buffs_mut(bot).unwrap().slots = vec![Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 600,
+                numhits: 3,
+                ..Default::default()
+            },
+            caster: bot,
+        })];
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        s.check_numhits_type(bot, 6);
+        let said = s.entity.clients[&owner]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Marquee)
+            .expect("a marquee");
+        assert!(said.1[24..].ends_with(b" has [2] hits remaining on 'Rune'\0"));
     }
 
     /// bot.cpp:4944 `Bot::Death`: the owner's death marquee, then the bot leaves (no corpse stays).

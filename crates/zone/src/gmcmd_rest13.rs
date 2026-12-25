@@ -45,6 +45,23 @@ impl Server {
             })
     }
 
+    /// The settings the loaded scripts declared (`Mod:<mod>:<setting>`, ADR 0006): rules of category `Mod`.
+    fn script_settings(&self) -> Vec<eq_quest_lua::ScriptSetting> {
+        self.quests
+            .as_ref()
+            .map(|q| q.script_settings())
+            .unwrap_or_default()
+    }
+
+    /// The script thread reads its own copy of the values.
+    fn push_mod_values(&self) {
+        if let Some(q) = &self.quests
+            && q.has_settings()
+        {
+            q.set_mod_values(self.rules.mod_values().clone());
+        }
+    }
+
     /// The rule names of a category (all of them for an empty name), stock order
     fn rules_in(category: &str) -> Vec<&'static str> {
         crate::rule_defaults::DEFAULTS
@@ -170,6 +187,7 @@ impl Server {
             }
             "reset" => {
                 self.rules.reset();
+                self.push_mod_values();
                 self.gm_msg(
                     id,
                     &format!("Rule Set {active} ({active_id}) has been set to defaults."),
@@ -177,7 +195,12 @@ impl Server {
             }
             "get" if arguments == 2 => {
                 let name = sep.a(2);
-                match self.rules.texts().get(&name) {
+                // a script's setting with no row has its default
+                let value = self.rules.texts().remove(&name).or_else(|| {
+                    let mut all = self.script_settings().into_iter();
+                    all.find(|s| s.name == name).map(|s| s.default.to_string())
+                });
+                match value {
                     Some(v) => self.gm_msg(id, &format!("{name} has a value of {v}.")),
                     None => self.gm_msg(id, &format!("Unable to find rule '{name}'.")),
                 }
@@ -185,7 +208,17 @@ impl Server {
             "set" | "setdb" if arguments == 3 => {
                 let (name, value) = (sep.a(2), sep.a(3));
                 let db = sub == "setdb";
-                let mut ok = self.rules.set(&name, &value);
+                // a script's setting takes only what its declared type reads
+                let script = name.starts_with("Mod:");
+                let valid = !script
+                    || self
+                        .script_settings()
+                        .iter()
+                        .any(|s| s.name == name && s.default.parse(&value).is_some());
+                let mut ok = valid && self.rules.set(&name, &value);
+                if ok && script {
+                    self.push_mod_values();
+                }
                 if ok && db {
                     let sql = format!(
                         "REPLACE INTO {} (`ruleset_id`, `rule_name`, `rule_value`, `notes`) VALUES ({active_id}, '{}', '{}', '')",
@@ -218,6 +251,9 @@ impl Server {
                         cats.push(c);
                     }
                 }
+                if !self.script_settings().is_empty() {
+                    cats.push("Mod");
+                }
                 self.gm_msg(id, "Rule Categories:");
                 for (i, c) in cats.iter().enumerate() {
                     self.gm_msg(id, &format!("Rule Category {} | {c}", i + 1));
@@ -238,8 +274,19 @@ impl Server {
                 } else {
                     sep.a(2)
                 };
-                let names = Self::rules_in(&category);
-                let values = self.rules.texts();
+                let mut names: Vec<String> = Self::rules_in(&category)
+                    .into_iter()
+                    .map(str::to_string)
+                    .collect();
+                let mut values = self.rules.texts();
+                if category.is_empty() || category == "Mod" {
+                    for s in self.script_settings() {
+                        values
+                            .entry(s.name.clone())
+                            .or_insert_with(|| s.default.to_string());
+                        names.push(s.name);
+                    }
+                }
                 let show_values = sub == "values";
                 self.gm_msg(
                     id,
@@ -251,7 +298,7 @@ impl Server {
                 let mut n = 0;
                 for name in names {
                     if show_values {
-                        let Some(v) = values.get(name) else { continue };
+                        let Some(v) = values.get(&name) else { continue };
                         n += 1;
                         self.gm_msg(id, &format!("Rule {n} | Name: {name} Value: {v}"));
                     } else {
@@ -304,8 +351,12 @@ impl Server {
         let _ = set_name;
         let table = self.db.t("rule_values");
         let values = self.rules.texts();
-        for (n, _, _) in crate::rule_defaults::DEFAULTS {
-            let Some(v) = values.get(*n) else { continue };
+        let stock = crate::rule_defaults::DEFAULTS
+            .iter()
+            .map(|r| r.0.to_string());
+        let mods = self.rules.mod_values().keys().cloned();
+        for n in &stock.chain(mods).collect::<Vec<_>>() {
+            let Some(v) = values.get(n) else { continue };
             if !self.gm_write(id, &format!(
                     "REPLACE INTO {table} (`ruleset_id`, `rule_name`, `rule_value`, `notes`) VALUES ({set_id}, '{}', '{}', '')",
                     eq_db_repos::escape(n),

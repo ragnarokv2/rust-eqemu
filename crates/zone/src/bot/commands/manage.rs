@@ -1542,6 +1542,7 @@ pub const OPTION_SPAWN_MESSAGE_SAY: u16 = 2;
 pub const OPTION_SPAWN_MESSAGE_TELL: u16 = 3;
 pub const OPTION_SPAWN_MESSAGE_CLASS_SPECIFIC: u16 = 4;
 pub const OPTION_AUTO_DEFEND: u16 = 6;
+pub const OPTION_BUFF_COUNTER: u16 = 7;
 /// `GENERIC_SAY` (zone/string_ids.h:233): "%1 says '%2'"
 const GENERIC_SAY: u32 = 1032;
 

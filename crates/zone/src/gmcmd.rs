@@ -192,6 +192,8 @@ pub struct Commands {
     recs: Vec<Rec>,
     names: HashMap<String, usize>,
     subs: Vec<CommandSubsettings>,
+    /// the `command_settings` rows of names the server has no command for: status and aliases
+    pub(crate) other_rows: HashMap<String, (i16, Vec<String>)>,
 }
 
 impl Commands {
@@ -312,7 +314,13 @@ impl Server {
             .keys()
             .filter(|c| !cmds.names.contains_key(*c) && *c != "perf")
             .collect();
-        if !orphans.is_empty() {
+        // the row of a script's command stays, also while its script is off or does not load
+        let scripted = || {
+            self.quests
+                .as_ref()
+                .is_some_and(|q| q.registers_commands(&self.cfg.dir.join("mods")))
+        };
+        if !orphans.is_empty() && !scripted() {
             let list = orphans
                 .iter()
                 .map(|c| format!("'{}'", eq_db_repos::escape(c)))
@@ -368,6 +376,8 @@ impl Server {
             cmds.subs.len(),
             settings.len()
         );
+        settings.retain(|c, _| !cmds.names.contains_key(c));
+        cmds.other_rows = settings;
         self.gm_commands = cmds;
         true
     }
@@ -441,6 +451,7 @@ impl Server {
         let command: String = sep.a(0).chars().skip(1).collect();
         let idx = match self.command_access(id, message, ignore_status) {
             Ok(idx) => idx,
+            Err((-2, _)) => return self.script_command_dispatch(id, message, ignore_status),
             Err((code, text)) => {
                 if let (Some(text), Some(c)) = (text, self.cl(id)) {
                     c.message(WHITE, text);
@@ -452,6 +463,14 @@ impl Server {
             self.gm_commands.recs[idx].admin,
             self.gm_commands.recs[idx].func,
         );
+        self.command_used(id, &command, admin, message);
+        Box::pin(self.run_command(id, func, &sep)).await;
+        0
+    }
+
+    /// What command_realdispatch does with a command that is about to run: the log, the player event
+    /// and EVENT_GM_COMMAND.
+    pub(crate) fn command_used(&mut self, id: u16, command: &str, admin: i16, message: &[u8]) {
         if admin >= COMMANDS_LOGGING_MIN_STATUS {
             let c = self.cl(id).map(|c| {
                 (
@@ -467,7 +486,7 @@ impl Server {
                 );
             }
         }
-        self.pe_gm_command(id, &command, message);
+        self.pe_gm_command(id, command, message);
         // EVENT_GM_COMMAND
         if self
             .quests
@@ -477,8 +496,6 @@ impl Server {
             let text = eq_db_repos::latin1_decode(message);
             self.quest_event_player(crate::quest::Event::GmCommand, id, &text);
         }
-        Box::pin(self.run_command(id, func, &sep)).await;
-        0
     }
 
     /// Client::SendGMCommand
@@ -501,17 +518,19 @@ impl Server {
                 return;
             };
             let mut lines = vec![];
-            let mut names: Vec<String> = self.gm_commands.names.keys().cloned().collect();
-            names.sort();
-            for n in names {
-                let r = &self.gm_commands.recs[self.gm_commands.names[&n]];
-                if !search.is_empty() && !n.contains(&search) && !r.desc.contains(&search) {
+            let mut list = self.script_command_help();
+            list.extend(self.gm_commands.names.iter().map(|(n, &i)| {
+                let r = &self.gm_commands.recs[i];
+                (n.clone(), r.desc.to_string(), r.admin)
+            }));
+            list.sort();
+            for (n, desc, admin) in list {
+                if !search.is_empty() && !n.contains(&search) && !desc.contains(&search) {
                     continue;
                 }
-                if status < r.admin {
+                if status < admin {
                     continue;
                 }
-                let desc = r.desc;
                 let phrase = format!("#{n}");
                 let link = crate::data_bucket::saylink_text(&self.db, &phrase, true, &phrase).await;
                 lines.push(format!("{link} | {desc}"));

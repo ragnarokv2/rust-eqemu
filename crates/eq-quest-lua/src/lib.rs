@@ -53,6 +53,7 @@ mod name_lookup_api;
 mod object_api;
 mod packet_api;
 mod recipe_api;
+mod register;
 mod saylink_inject;
 mod scripts;
 mod stat_bonuses_api;
@@ -80,6 +81,9 @@ pub use host::{
 };
 pub use mods::{ModOut, ModVal};
 pub use packet_api::unhandled_opcode_data;
+pub use register::{
+    DEFAULT_COMMAND_STATUS, ScriptCommand, ScriptSetting, SettingValue, is_setting_name,
+};
 pub use zone_events::ZoneArgs;
 
 pub use mlua;
@@ -220,6 +224,8 @@ pub(crate) struct State {
     pub registered: HashMap<String, Vec<RegEvent>>,
     /// the Lua mods, in load order (their package names)
     pub mods: Vec<String>,
+    /// what the scripts registered (`register.rs`)
+    reg: register::Registry,
 }
 
 /// The registry name of the scripts' `__newindex` (see `Inner::watch_handlers`)
@@ -234,6 +240,10 @@ pub(crate) struct Inner {
     own_event_names: std::cell::Cell<bool>,
     /// `GetLuaModsPath()` (None: no mods)
     mods_dir: RefCell<Option<PathBuf>>,
+    /// the commands a script cannot take; kept over reloads
+    server_commands: RefCell<HashSet<String>>,
+    /// the maximum hooks (`GetMaxHP`, `GetMaxMana`) each mod had when it last loaded; kept over reloads
+    max_mods: RefCell<HashSet<(&'static str, String)>>,
     lua: RefCell<Lua>,
     pub st: RefCell<State>,
     /// the item / entity a player event carries (loot: item and corpse, click door: the door id)

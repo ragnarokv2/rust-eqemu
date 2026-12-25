@@ -63,7 +63,14 @@ pub struct MerchantClick_Struct {
     pub tab_display: i32,
     pub unknown020: i32,
 }
-unsafe impl pod::Pod for MerchantClick_Struct {}
+pod::pod!(MerchantClick_Struct {
+    npc_id,
+    player_id,
+    command,
+    rate,
+    tab_display,
+    unknown020
+});
 
 const _: () = {
     assert!(core::mem::size_of::<MerchantClick_Struct>() == 24);
@@ -86,7 +93,14 @@ pub struct Merchant_Sell_Struct {
     pub quantity: u32,
     pub price: u32,
 }
-unsafe impl pod::Pod for Merchant_Sell_Struct {}
+pod::pod!(Merchant_Sell_Struct {
+    npcid,
+    playerid,
+    itemslot,
+    unknown12,
+    quantity,
+    price
+});
 
 const _: () = {
     assert!(core::mem::size_of::<Merchant_Sell_Struct>() == 24);
@@ -107,7 +121,12 @@ pub struct Merchant_Purchase_Struct {
     pub quantity: u32,
     pub price: u32,
 }
-unsafe impl pod::Pod for Merchant_Purchase_Struct {}
+pod::pod!(Merchant_Purchase_Struct {
+    npcid,
+    itemslot,
+    quantity,
+    price
+});
 
 const _: () = {
     assert!(core::mem::size_of::<Merchant_Purchase_Struct>() == 16);
@@ -126,7 +145,12 @@ pub struct Merchant_DelItem_Struct {
     pub itemslot: u32,
     pub unknown012: u32,
 }
-unsafe impl pod::Pod for Merchant_DelItem_Struct {}
+pod::pod!(Merchant_DelItem_Struct {
+    npcid,
+    playerid,
+    itemslot,
+    unknown012
+});
 
 const _: () = {
     assert!(core::mem::size_of::<Merchant_DelItem_Struct>() == 16);
@@ -145,7 +169,12 @@ pub struct MoneyUpdate_Struct {
     pub silver: i32,
     pub copper: i32,
 }
-unsafe impl pod::Pod for MoneyUpdate_Struct {}
+pod::pod!(MoneyUpdate_Struct {
+    platinum,
+    gold,
+    silver,
+    copper
+});
 
 const _: () = {
     assert!(core::mem::size_of::<MoneyUpdate_Struct>() == 16);
@@ -908,7 +937,11 @@ impl Server {
         } else {
             1.0
         };
-        let price_mod = self.get_client_price_mod(id, mc.npc_id as u16, true);
+        // a window that opens asks the price mods again
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            cl.merchant_mods = None;
+        }
+        let price_mod = self.client_price_mod(id, mc.npc_id as u16, true);
         let rate = if self.rules.b("Merchant:UsePriceMod") {
             1.0 / (buy_cost_mod * price_mod)
         } else {
@@ -1025,7 +1058,7 @@ impl Server {
             .values()
             .find(|n| n.npc_type.npc_id == npcid)
             .map_or(0, |n| n.id);
-        let price_mod = self.get_client_price_mod(id, npc_entity, false);
+        let price_mod = self.client_price_mod(id, npc_entity, false);
 
         let (level, class_, admin, char_id, sneaking, player_name) =
             match self.entity.clients.get(&id) {
@@ -1349,7 +1382,7 @@ impl Server {
             quantity = item.StackSize as u32;
         }
 
-        let price_mod = self.get_client_price_mod(id, mp.npcid as u16, false);
+        let price_mod = self.client_price_mod(id, mp.npcid as u16, false);
         let total_price = calc_buy_price(
             item.Price,
             item.SellRate,
@@ -1565,8 +1598,9 @@ impl Server {
         }
 
         let cost_quantity = if inst.is_charged() { 1 } else { mp.quantity };
-        let price_mod = self.get_client_price_mod(id, npc_id, true);
-        let price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
+        let price_mod = self.client_price_mod(id, npc_id, true);
+        let mut price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
+        price = self.mod_sale_price(id, npc_id, price, &inst.item, cost_quantity);
 
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
@@ -1705,7 +1739,7 @@ impl Server {
                 .await;
             if here && freeslot > 0 {
                 let mut inst2 = inst.clone();
-                let buy_price_mod = self.get_client_price_mod(id, npc_id, false);
+                let buy_price_mod = self.client_price_mod(id, npc_id, false);
                 let item_price = calc_buy_price(
                     inst2.item.Price,
                     inst2.item.SellRate,
@@ -2371,6 +2405,75 @@ mod tests {
         };
         f(&mut e);
         e
+    }
+
+    /// GetMerchantPriceMod that answers something else every time it is asked: the window, the list and the
+    /// purchase still use one price, and selling the item back never pays more than it cost.
+    #[tokio::test]
+    async fn a_price_mod_shows_what_it_charges_and_is_no_money_machine() {
+        // the second mod: SellRate 0.5 makes the item cheap to buy, and the hook offers the world for it
+        let lua = "local n = 0
+function GetMerchantPriceMod(e)
+    n = n + 1
+    return { ignore_default = true, return_value = e.reverse and 1000 or n }
+end
+";
+        for sell_rate in [1.0f32, 0.5] {
+            let (mut s, id, npc) = shop_fixture(vec![row(1, |_| {})]);
+            let dir = crate::quest::tests::mods_dir("shop", lua);
+            // the sale needs a database to finish: what it offers is what the sell script is told
+            let script = "function event_merchant_sell(e) e.self:SetEntityVariable('offered', tostring(e.item_cost)) end\n";
+            std::fs::create_dir_all(dir.join("quests/global")).unwrap();
+            std::fs::write(dir.join("quests/global/player.lua"), script).unwrap();
+            crate::quest::tests::start_with_mods(&mut s, &dir);
+            let mut src = crate::item_data::DbItems::default();
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.Price, d.SellRate, d.NoDrop) = (1001, 100, sell_rate, 1);
+            src.insert(d);
+            s.items.source = Box::new(src);
+            s.entity.npcs.get_mut(&npc).unwrap().class_ = 41;
+            let click = MerchantClick_Struct {
+                npc_id: u32::from(npc),
+                ..pod::zeroed()
+            };
+            s.handle_shop_request(id, pod::bytes(&click)).await;
+            let buy_mod = s.client_price_mod(id, npc, false);
+            let shown = calc_buy_price(100, sell_rate, 1, 0, buy_mod, &s.rules);
+            assert!(shown > 0);
+            let listed: Vec<u32> = (s.entity.clients[&id].items.refs.values())
+                .map(|i| i.price)
+                .collect();
+            assert_eq!(listed, [shown]);
+
+            let money = |s: &Server| s.entity.clients[&id].get_carried_money();
+            let before = money(&s);
+            let buy = Merchant_Sell_Struct {
+                npcid: u32::from(npc),
+                playerid: u32::from(id),
+                itemslot: 1,
+                unknown12: 0,
+                quantity: 1,
+                price: 0,
+            };
+            s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+            assert_eq!(before - money(&s), u64::from(shown));
+            let slot = [23, crate::inventory_profile::invslot::slotCursor]
+                .into_iter()
+                .find(|&i| s.entity.clients[&id].items.inv.get(i).is_some())
+                .expect("the item was given");
+            let sell = Merchant_Purchase_Struct {
+                npcid: u32::from(npc),
+                itemslot: slot as u32,
+                quantity: 1,
+                price: 0,
+            };
+            s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+            s.quest_flush().await;
+            let offered = crate::quest_events_raised::var(&s, id, "offered").expect("a sale");
+            let offered: u32 = offered.parse().unwrap();
+            assert!(offered > 0 && offered <= shown, "{offered} for {shown}");
+            std::fs::remove_dir_all(dir).ok();
+        }
     }
 
     /// `Client::BulkSendMerchantInventory` (client_process.cpp:866-905): a row the merchant's faction (none: 0) is

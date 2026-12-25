@@ -596,10 +596,10 @@ pub enum HostAction {
     DzCreated {
         dz_id: u32,
     },
-    /// What the leader of a request is told: (string id or 0 for a plain line, arguments)
+    /// What the leader of a request is told: (chat colour, string id or 0 for a plain line, arguments)
     DzMessages {
         character_id: u32,
-        messages: Vec<(u32, Vec<String>)>,
+        messages: Vec<(u32, u32, Vec<String>)>,
     },
     /// Client:MovePCDynamicZone(zone[, zone_version = -1 (any)[, msg_if_invalid = false]])
     MovePcDynamicZone {

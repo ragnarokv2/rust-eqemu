@@ -9,11 +9,11 @@ use super::manage::{
     OPTION_SPAWN_MESSAGE_TELL,
 };
 use crate::Server;
+use crate::bot::commands::manage::OPTION_BUFF_COUNTER;
 use crate::gmcmd::Sep;
 
 const DEATH_MARQUEE: u16 = 0;
 const STATS_UPDATE: u16 = 1;
-const BUFF_COUNTER: u16 = 7;
 const MONK_WU_MESSAGE: u16 = 8;
 
 impl Server {
@@ -113,7 +113,7 @@ impl Server {
                 let (opt, label) = match option.as_str() {
                     "deathmarquee" => (DEATH_MARQUEE, "death marquee"),
                     "statsupdate" => (STATS_UPDATE, "stats update"),
-                    "buffcounter" => (BUFF_COUNTER, "buff counter"),
+                    "buffcounter" => (OPTION_BUFF_COUNTER, "buff counter"),
                     _ => (MONK_WU_MESSAGE, "monk wu message"),
                 };
                 let cur = self.get_owner_option(id, opt).await;
@@ -188,7 +188,7 @@ impl Server {
                     g(OPTION_SPAWN_MESSAGE_TELL).await,
                     g(OPTION_SPAWN_MESSAGE_CLASS_SPECIFIC).await,
                     g(OPTION_AUTO_DEFEND).await,
-                    g(BUFF_COUNTER).await,
+                    g(OPTION_BUFF_COUNTER).await,
                     g(MONK_WU_MESSAGE).await,
                 );
                 let auto_text = if self.rules.b("Bots:AllowOwnerOptionAutoDefend") {

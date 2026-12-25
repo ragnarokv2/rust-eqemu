@@ -826,7 +826,7 @@ impl Server {
                 if entry.formula.buff_duration == 0 {
                     continue;
                 }
-                self.spell_finished(t, t, &entry).await;
+                self.spell_on_target(t, t, entry.id).await;
             } else {
                 let slots: Vec<usize> = self
                     .buffs_mut(t)
@@ -1421,6 +1421,46 @@ mod tests {
                 .map(|(o, _)| *o)
                 .collect::<Vec<_>>()
         );
+    }
+
+    /// Mob::ApplySpellBuff is SpellOnTarget on that one mob: a group spell stays on the listed one.
+    #[tokio::test]
+    async fn a_cross_zone_group_buff_lands_only_on_the_listed_member() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let a = client(&mut s, "Ann", 101, 0, 0);
+        let b = client(&mut s, "Bob", 102, 0, 0);
+        for id in [a, b] {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            (c.data_loaded, c.level, c.class_) = (true, 10, 2);
+        }
+        let mut g = crate::groups::Group::new(1, "Ann".into());
+        g.add_member("Ann".into(), 1, false);
+        g.add_member("Bob".into(), 2, false);
+        s.groups.groups.insert(1, g);
+        let mut sp = crate::spell_data::SpellData::from_row(Default::default(), 700);
+        sp.formula.target_type = crate::spell_targets::st::GROUP;
+        sp.formula.buff_duration = 10;
+        sp.formula.buff_duration_formula = 3;
+        sp.short_buff = false;
+        sp.formula.detrimental = false;
+        sp.formula.effect_id = [254; 12];
+        sp.formula.classes = [1; 16];
+        s.spells.insert_for_test(sp);
+
+        s.cz_spell(vec![a], true, 700).await;
+        let has = |s: &mut Server, id| {
+            s.buffs_mut(id)
+                .is_some_and(|x| x.slots.iter().flatten().any(|x| x.row.spell_id == 700))
+        };
+        assert!(has(&mut s, a));
+        assert!(!has(&mut s, b));
     }
 
     /// worldserver.cpp:2583-2660: a character's cross-zone spell reaches its bots and mercenary only

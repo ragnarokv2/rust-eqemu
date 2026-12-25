@@ -395,11 +395,14 @@ impl Server {
                 "UPDATE `account_rewards` SET `amount` = (`amount` - 1) WHERE `account_id` = {account} AND `reward_id` = {claim}"
             )
         };
-        let _ = async {
-            let mut c = db.conn().await?;
-            eq_db_repos::repo::query_affected(&mut c, &sql).await
-        }
-        .await;
+        crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                eq_db_repos::repo::query_affected(&mut c, &sql).await
+            }
+            .await,
+            "account reward claim",
+        );
         let Some((first, charges, _)) = reward.items.first().cloned() else {
             return true;
         };

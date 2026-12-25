@@ -126,6 +126,8 @@ fn bound_names() -> Vec<String> {
             }
         }
     }
+    // register.rs binds with `eq.set`, which the keys above do not see
+    names.extend(["register_command", "register_setting", "get_setting"].map(String::from));
     // a binding file missing from the list above would quietly shrink the fuzzing
     assert!(names.len() >= 579, "only {} bound names", names.len());
     names.into_iter().collect()

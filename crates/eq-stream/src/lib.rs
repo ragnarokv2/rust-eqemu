@@ -317,12 +317,15 @@ impl Connection {
         if p.len() < 2 {
             return;
         }
+        // bytes_after_decode counts each datagram once, at its decoded size
         if p[0] == 0 && (p[1] == OP_KEEPALIVE || p[1] == OP_OUTBOUND_PING) {
+            self.stats.bytes_after_decode += p.len() as u64;
             return;
         }
         if can_be_encoded(p) {
             if !self.validate_crc(p) {
                 eq_log::warn!("[net] tossed packet that failed CRC of type {:#x}", p[1]);
+                self.stats.bytes_after_decode += p.len() as u64;
                 return;
             }
             let mut body = p[..p.len() - self.crc_bytes].to_vec();
@@ -339,8 +342,10 @@ impl Connection {
                     _ => {}
                 }
             }
+            self.stats.bytes_after_decode += body.len() as u64;
             self.decoded(&body, now, 1);
         } else {
+            self.stats.bytes_after_decode += p.len() as u64;
             self.decoded(p, now, 1);
         }
     }
@@ -348,9 +353,6 @@ impl Connection {
     /// DaybreakConnection::ProcessDecodedPacket. `depth` counts the protocol packets this one is
     /// nested in, itself included.
     fn decoded(&mut self, p: &[u8], now: Instant, depth: u8) {
-        if depth == 0 {
-            self.stats.bytes_after_decode += p.len() as u64;
-        }
         if p.is_empty() {
             return;
         }
@@ -1630,6 +1632,27 @@ mod tests {
         c.queue_packet(&[1; 10], t0);
         c.flush(t0);
         assert_eq!(c.outgoing.iter().map(Vec::len).collect::<Vec<_>>(), [275]);
+    }
+
+    // ProcessPacket: keepalives and bad CRCs count at wire size, the rest after decoding
+    #[test]
+    fn bytes_after_decode_counts_each_datagram_once() {
+        let t0 = Instant::now();
+        let mut c = server(t0);
+        c.encode_passes = [ENCODE_COMPRESSION, 0];
+        let mut count = |p: &[u8]| {
+            let before = c.stats().bytes_after_decode;
+            c.process_packet(p, t0);
+            c.stats().bytes_after_decode - before
+        };
+        assert_eq!(count(&[0, OP_KEEPALIVE]), 2);
+        assert_eq!(count(&session_request(1, 512)), 14);
+        assert_eq!(count(&[0, OP_PACKET, 9, 9, 9, 9]), 6);
+        // a stored (0xa5) body of five bytes: the marker and the CRC do not count
+        let mut wire = vec![0, OP_PACKET, 0xa5, 0, 0, 1, 2, 3];
+        let crc = crc32_keyed(&wire, 0xdeadbeef) as u16;
+        wire.extend(crc.to_be_bytes());
+        assert_eq!(count(&wire), 7);
     }
 
     #[test]

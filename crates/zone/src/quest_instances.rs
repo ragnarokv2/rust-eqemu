@@ -369,6 +369,17 @@ async fn create_expedition(
         .dz_request(&dz, character_id, character_name, bypass, now, party)
         .await;
     let mut actions = vec![];
+    // the requester hears of the bypass, whether or not the other checks pass
+    if bypass {
+        actions.push(HostAction::DzMessages {
+            character_id,
+            messages: vec![(
+                WHITE,
+                0,
+                vec!["Your GM Status allows you to bypass expedition minimum and maximum player restrictions.".into()],
+            )],
+        });
+    }
     // `disable_messages` (ExpeditionRequest::m_silent): the leader hears none of the request's checks;
     // DZ_PREVENT_ENTERING and DZ_AVAILABLE (DynamicZone::TryCreate) are sent anyway
     let mut msgs: Vec<(u32, u32, Vec<String>)> = req
@@ -386,13 +397,6 @@ async fn create_expedition(
             messages: msgs,
         });
         return (ExpReply::default(), actions);
-    }
-    if bypass {
-        msgs.push((
-            WHITE,
-            0,
-            vec!["Your GM Status allows you to bypass expedition minimum and maximum player restrictions.".into()],
-        ));
     }
     dz.leader = DzMember {
         id: req.leader_id,

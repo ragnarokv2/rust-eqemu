@@ -48,8 +48,17 @@ a file with one episode>`. The test fails only when no batch could run; differen
 `EQBOT_FUZZ_SESSION=<n>` plays one character for `n` or more acts in place of a short episode (150 is about a quarter
 of an hour). The setup is the episode of the seed; the acts are those of further episodes of its class and level
 (melee, casts, skills, pet, group, raid, trade, merchant, camp), with a walk, a consider, a loot, a death and the way
-back, foraging, fishing, doors and a combine in a tradeskill kit between them. The NPC comes back after 30 s. A death does not end it: the character
-is bound where it starts, and the doors it clicks are those that do not teleport, since only its zone is booted.
+back, foraging, fishing, doors, a combine in a tradeskill kit and a walk through a zone line into the second zone and
+back through another between them (`act cross`; the two lines of each character are added to `zone_points`, both zones
+stay loaded and the second one has no spawns). The NPC comes back after 30 s. A death does not end it: the character
+is bound where it starts, and the doors it clicks are those that do not teleport.
+
+Every character of every fuzz run carries one task (`global_player.lua` assigns it at a zone-in) whose five activities
+count a kill, a combine, loot, fishing and forage; the task rows are compared after the camp. Loot, fishing and forage
+are rolls, so their counts are compared only when no roll differed, and kills only when both stacks killed as often.
+
+A rolled window does not hide everything: the items a character started with must be in the same places unless it died,
+the experience must match when both sides killed as often, and a buff's duration must match at the moment it lands.
 `EQBOT_FUZZ_PROGRESS=1` prints each act as it begins.
 
 Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session (about five minutes), without the reducer
@@ -91,7 +100,7 @@ windows can differ for that reason alone: a difference counts when a cut-down se
   clicks a worn item that has a click effect (OP_ItemVerifyRequest at the NPC, or at the character when the spell can only
   target the caster); the catalog keeps only click effects the character can use (`clicklevel2 <= reqlevel`) and none that
   moves it. Augments are not done yet.
-- Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
+- `zone` is a camp and a zone-in at the saved spot; only `cross` (sessions) goes through zone lines.
 - A tenth of the episodes (all with `EQBOT_FUZZ_CUT=1`) end with `cut:<what><how>`: a cast (1), a trade window with a
   carried item in it (2) or a merchant window after a buy (3), cut short by the character's own death (1: the client reports
   a fall, OP_EnvDamage), a camp (2) or Feign Death (3, the classes that have it); then what a client still sends for the

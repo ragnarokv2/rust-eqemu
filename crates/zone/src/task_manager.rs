@@ -1325,9 +1325,11 @@ impl Server {
                 return;
             };
             if !c.tasks.has_slot_for_task(&task) {
-                c.message(
+                let name = c.name.clone();
+                c.message_string_args(
                     crate::worldserver::chat::YELLOW,
-                    "You cannot accept any more tasks.",
+                    u32::from(crate::tasks::MAX_ACTIVE_TASKS),
+                    &[b".", b".", &name],
                 );
                 return;
             }
@@ -2826,6 +2828,22 @@ mod accept_tests {
                 ..=crate::inventory_profile::invslot::slotGeneral10)
                 .any(|slot| c.items.inv.get(slot).is_some_and(|i| i.id() == 9001)),
             "the item in a general slot"
+        );
+    }
+
+    /// ClientTaskState::AcceptNewTask: a full task slot is told with message string MAX_ACTIVE_TASKS.
+    #[tokio::test]
+    async fn a_full_task_slot_is_told_with_the_message_string() {
+        let (mut s, id) = setup(quest(|t| t.type_ = TaskType::Task));
+        let task = s.tasks.get_task(TASK).cloned().unwrap();
+        s.cl(id).unwrap().tasks.accept_task_slot(&task, 1).unwrap();
+        s.cl(id).unwrap().outbox.clear();
+        s.accept_task(id, TASK, NPC, false).await;
+        let sent = &s.entity.clients[&id].outbox;
+        let max = u32::from(crate::tasks::MAX_ACTIVE_TASKS).to_le_bytes();
+        assert!(
+            sent.iter().any(|(_, b)| b.windows(4).any(|w| w == max)),
+            "{sent:?}"
         );
     }
 

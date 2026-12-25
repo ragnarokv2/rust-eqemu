@@ -2777,6 +2777,22 @@ async fn a_root_broken_by_a_spell_casts_its_fade_spell() {
     );
 }
 
+/// `Mob::CommonDamage` (attack.cpp:4468): a spell of the damage shield school (Abjuration, skill 4) breaks no root.
+#[tokio::test]
+async fn an_abjuration_nuke_breaks_no_root() {
+    let (mut s, caster, npc) = zone_fixture();
+    s.rules.set("Spells:RootBreakFromSpells", "100");
+    let mob = s.spell_mob(caster).unwrap();
+    let root = spell(101, ROOT, 0, 1, true);
+    let mut nuke = spell(105, 0, -10, 0, true);
+    nuke.formula.skill = 4;
+    s.spells.insert_for_test(root.clone());
+    s.spells.insert_for_test(nuke.clone());
+    s.land_spell(caster, npc, &mob, &root).await;
+    s.land_spell(caster, npc, &mob, &nuke).await;
+    assert!(s.entity.npcs[&npc].buffs.rooted);
+}
+
 /// `Mob:Damage(from, dmg, spell, skill, avoidable, buffslot)` with a valid spell goes through
 /// `TryRootFadeByDamage(buffslot, ..)`: the root in `buffslot` stays, any other buff slot breaks it.
 #[tokio::test]

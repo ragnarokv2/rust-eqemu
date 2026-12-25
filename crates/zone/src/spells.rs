@@ -747,7 +747,14 @@ impl Server {
         if entry.formula.detrimental && caster != target {
             self.pvp_guard_assist(caster, target);
         }
-        // an AE duration spell goes to a beacon (spells.cpp:2467), which is no target: no sight or range check
+        // spells.cpp:2489-2552, after the guards are called: out of sight, out of range or too close ends SpellFinished
+        // before the cost (a cast checked these at its start and again here)
+        if let Err(m) = self.aim_range_check(caster, center, entry, &mob) {
+            self.tell_cast_refused(caster, m);
+            self.spell_finished_false = true;
+            return;
+        }
+        // an AE duration spell goes to a beacon (spells.cpp:2467): no sight check, the range was checked above
         if crate::beacons::is_ae_duration_spell(entry) {
             let adjust = self
                 .script_resist_adjust
@@ -756,13 +763,6 @@ impl Server {
             self.aim_beacon(caster, entry, Some(center), adjust);
             crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
             self.send_spell_nimbus(caster, entry.id);
-            return;
-        }
-        // spells.cpp:2489-2552, after the guards are called: out of sight, out of range or too close ends SpellFinished
-        // before the cost (a cast checked these at its start and again here)
-        if let Err(m) = self.aim_range_check(caster, center, entry, &mob) {
-            self.tell_cast_refused(caster, m);
-            self.spell_finished_false = true;
             return;
         }
         // SpellFinished: a target optional spell (the mage bolts) flies at its target and lands when it arrives

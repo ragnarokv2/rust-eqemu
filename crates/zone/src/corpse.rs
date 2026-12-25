@@ -1075,10 +1075,8 @@ impl Server {
             c.queue(OP_MoneyUpdate, b);
         }
         // RecalcWeight: nothing to do, RoF2 coin has no weight (`current_weight`)
-        let (cid, loaded) = (c.character_id, c.currency_loaded);
-        let pp = c.pp.clone();
-        if loaded {
-            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        if c.currency_loaded {
+            self.save_coin(id).await;
         }
     }
 

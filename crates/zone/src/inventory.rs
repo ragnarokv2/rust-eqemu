@@ -58,8 +58,8 @@ pub struct Items {
     pub serials: Serials,
     /// Handle_OP_MoveItem's TransactionBegin .. TransactionCommit: the saves made in between are
     /// collected and written as one transaction by the write-behind queue.
-    tx_ops: Vec<InvOp>,
-    tx_open: bool,
+    pub(crate) tx_ops: Vec<InvOp>,
+    pub(crate) tx_open: bool,
     /// what each transaction held when it was submitted
     #[cfg(test)]
     pub(crate) batches: Vec<Vec<String>>,
@@ -69,7 +69,7 @@ pub struct Items {
     /// as `moving`, and not made when a save of the receiver was lost since the mark
     pub(crate) behind: Option<crate::writer::Mark>,
     /// only this character's saves are held (`hold_pay`): a script run meanwhile may touch another's
-    tx_only: Option<u32>,
+    pub(crate) tx_only: Option<u32>,
 }
 
 impl Items {

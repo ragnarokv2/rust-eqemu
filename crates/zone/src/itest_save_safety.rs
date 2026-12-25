@@ -490,3 +490,143 @@ async fn a_character_with_no_inventory_rows_keeps_the_shared_bank() {
     })
     .await;
 }
+
+const REWARD: u32 = 9003;
+type ArmAt = fn(&Faults, &str);
+
+/// A sword handed to an NPC whose script takes it and pays an item and 5 platinum, with the database
+/// cut as `arm` says: (swords saved, rewards saved, platinum saved). None without a database.
+async fn hand_in_cut(arm: ArmAt) -> Option<(i64, i64, i64)> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [("inventory", ""), ("character_currency", "")];
+    with_scratch(&tables, move |db| async move {
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = zone_on(&through);
+        let mut items = DbItems::default();
+        for item_id in [SWORD, REWARD] {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.NoDrop, d.NoRent) = (item_id, 1, 1);
+            items.insert(d);
+        }
+        s.items.source = Box::new(items);
+        let t = crate::npc_types::NpcType {
+            npc_id: 100,
+            name: "Taker".into(),
+            max_hp: 100,
+            current_hp: 100,
+            level: 5,
+            ..Default::default()
+        };
+        let mut npc = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
+        npc.id = 500;
+        s.entity.npcs.insert(500, npc);
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("zz_handin_{}_{n}", std::process::id()));
+        std::fs::create_dir_all(dir.join("guildhall")).unwrap();
+        std::fs::write(
+            dir.join("guildhall").join("Taker.lua"),
+            format!(
+                "function event_trade(e)
+                   e.self:CheckHandin(e.other, {{}}, {{[{SWORD}] = 1}}, {{e.trade.item1}})
+                   e.other:SummonItem({REWARD})
+                   e.other:GiveCash(0, 0, 0, 5)
+                 end"
+            ),
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir],
+            vec![],
+            "guildhall",
+            0,
+            vec![],
+            Default::default(),
+            (1, 0, "Test".into()),
+            None,
+        ));
+        let c = s.cl(id).unwrap();
+        (c.currency_loaded, c.level, c.pp.platinum) = (true, 5, 10);
+        // not through the proxy: the statement would be prepared there, and its text not sent again
+        db.save_character_currency(CID, &mut s.entity.clients[&id].pp.clone())
+            .await;
+        let mut req = 500u32.to_le_bytes().to_vec();
+        req.extend(u32::from(id).to_le_bytes());
+        s.handle_trade_request(id, &req).await;
+        let item = s.get_item(SWORD).unwrap();
+        let sword = crate::item_instance::ItemInstance::create_base(item, 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(3000, sword);
+        s.inv_save(id, Save::Slot(3000)).await;
+
+        let money = db.t("character_currency");
+        arm(&faults, &money);
+        s.handle_trade_accept_click(id, &[]).await;
+        faults.down.store(false, Ordering::SeqCst);
+
+        let n = async |q: String| -> i64 {
+            let r = db.raw(&q).await;
+            String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+                .parse()
+                .unwrap()
+        };
+        let inv = db.t("inventory");
+        *out.lock().unwrap() = Some((
+            count(&db, "inventory").await,
+            n(format!(
+                "SELECT COUNT(*) FROM {inv} WHERE item_id = {REWARD}"
+            ))
+            .await,
+            n(format!("SELECT platinum FROM {money} WHERE id = {CID}")).await,
+        ));
+    })
+    .await;
+    *seen.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_hand_in_cut_anywhere_keeps_the_item_or_gives_the_reward() {
+    let done = (0, 1, 15);
+    let not_done = (1, 0, 10);
+    let cuts: [(&str, ArmAt, _); 4] = [
+        ("no cut", |_, _| {}, done),
+        (
+            "before the commit",
+            |f, _| *f.cut_before.lock().unwrap() = Some("COMMIT"),
+            not_done,
+        ),
+        (
+            "the commit's reply",
+            |f, _| f.lose_commit_reply.store(true, Ordering::SeqCst),
+            done,
+        ),
+        (
+            "the coin write",
+            // the table's name is made at run time; "_currency" is in no other statement here
+            |f, _| *f.cut_before.lock().unwrap() = Some("_currency"),
+            not_done,
+        ),
+    ];
+    for (what, arm, want) in cuts {
+        if let Some(got) = hand_in_cut(arm).await {
+            assert_eq!(got, want, "{what}");
+        }
+    }
+}
+
+/// A script can cut another player's trade short while a hand-in's saves are held.
+#[tokio::test]
+async fn a_trade_return_leaves_the_held_saves_of_another_player() {
+    let (mut s, id) = zone_on(&crate::itest::dead_db());
+    let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    (other.character_id, other.items.loaded) = (CID + 1, true);
+    let other = s.entity.add_client(other);
+    let item = s.get_item(SWORD).unwrap();
+    let sword = crate::item_instance::ItemInstance::create_base(item, 1, &mut s.items.serials);
+    s.hold_pay(CID);
+    s.inv_save(id, Save::Clear(3000)).await;
+    s.return_trade_item(other, 3000, invslot::slotCursor, sword, false)
+        .await;
+    assert!(s.saves_held(CID));
+    assert_eq!(s.take_held_saves(true).len(), 1);
+}

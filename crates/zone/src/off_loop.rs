@@ -89,7 +89,7 @@ impl Server {
             let Ok(_permit) = running.acquire().await else {
                 return;
             };
-            let Ok(v) = tokio::time::timeout(LIMIT, read).await else {
+            let Ok((v, _)) = tokio::time::timeout(LIMIT, crate::db::waiting(read)).await else {
                 crate::log!(Error, "A search of character {cid} took too long");
                 return;
             };

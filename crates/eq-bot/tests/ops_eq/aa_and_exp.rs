@@ -88,15 +88,17 @@ end
             .await
             .unwrap()
             .unwrap();
-        // (points, rows of the ability)
-        let state = format!(
-            "SELECT aa_points, (SELECT COUNT(*) FROM {p}character_alternate_abilities WHERE id = {cid}) \
-             FROM {p}character_data WHERE id = {cid}"
-        );
         let settle = async |c: &mut mysql_async::Conn, want: (i64, i64)| {
             let mut have = None;
             for _ in 0..50 {
-                have = c.query_first::<(i64, i64), _>(&state).await.unwrap();
+                // (points, rows of the ability)
+                have = c
+                    .query_first(format!(
+                        "SELECT aa_points, (SELECT COUNT(*) FROM {p}character_alternate_abilities WHERE id = {cid}) \
+                         FROM {p}character_data WHERE id = {cid}"
+                    ))
+                    .await
+                    .unwrap();
                 if have == Some(want) {
                     break;
                 }

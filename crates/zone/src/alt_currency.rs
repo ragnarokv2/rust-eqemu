@@ -7,6 +7,7 @@
 //! written on every change); the currencies in `alternate_currency` are read when needed.
 //! Not ported: the merchant buy and sell player event logs. The `EVENT_ALT_CURRENCY_*` quest events are raised below.
 
+use crate::db::Db;
 use crate::transfer_check::Transfer;
 use eq_db_repos::tables::{
     alternate_currency::AlternateCurrency, character_alt_currency::CharacterAltCurrency,
@@ -30,6 +31,22 @@ const MODE_UPDATE: u32 = 7;
 
 fn u32_at(d: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
+}
+
+/// `database.LoadAltCurrencyValues`. None: the read failed.
+pub(crate) async fn load_balances(db: &Db, cid: u32) -> Option<Vec<CharacterAltCurrency>> {
+    let rows = async {
+        let mut conn = db.conn().await?;
+        db.repo::<CharacterAltCurrency>()
+            .get_where(&mut conn, &format!("char_id = {cid}"))
+            .await
+    }
+    .await;
+    rows.inspect_err(|e| {
+        crate::db::note_err(e);
+        log!(Error, "MySQL query failed (LoadAltCurrencyValues): {e}");
+    })
+    .ok()
 }
 
 impl Server {
@@ -111,30 +128,23 @@ impl Server {
             return true;
         }
         let cid = c.character_id;
-        let rows = async {
-            let mut conn = self.db.conn().await?;
-            self.db
-                .repo::<CharacterAltCurrency>()
-                .get_where(&mut conn, &format!("char_id = {cid}"))
-                .await
-        }
-        .await;
-        let rows = match rows {
-            Ok(r) => r,
-            Err(e) => {
-                crate::db::note_err(&e);
-                log!(Error, "MySQL query failed (LoadAltCurrencyValues): {e}");
-                return false;
-            }
+        let Some(rows) = load_balances(&self.db, cid).await else {
+            return false;
         };
-        if let Some(c) = self.cl(id) {
-            // a value changed before the load keeps its place
+        self.take_balances(id, rows);
+        true
+    }
+
+    /// The stored balances, taken once: a value changed since the load keeps its place.
+    fn take_balances(&mut self, id: u16, rows: Vec<CharacterAltCurrency>) {
+        if let Some(c) = self.cl(id)
+            && !c.alt_currency_loaded
+        {
             for r in rows {
                 c.alt_currency.entry(r.currency_id).or_insert(r.amount);
             }
             c.alt_currency_loaded = true;
         }
-        true
     }
 
     /// `ZoneDatabase::UpdateAltCurrencyValue`: part of the held trade (`hold_pay`), else a job of the save
@@ -240,8 +250,12 @@ impl Server {
     }
 
     /// `Client::SendAltCurrencies` and `SendAlternateCurrencyValues`: at zone-in the list of currencies and
-    /// the client's balances
-    pub(crate) async fn alt_currency_zone_in(&mut self, id: u16) {
+    /// the client's balances. `rows` were read with the zone-in's other tables (None: that read failed).
+    pub(crate) async fn alt_currency_zone_in(
+        &mut self,
+        id: u16,
+        rows: Option<Vec<CharacterAltCurrency>>,
+    ) {
         let list = self.alt_currencies().await;
         if list.is_empty() {
             return;
@@ -266,7 +280,12 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.queue(OP_AltCurrency, p);
         }
-        self.ensure_alt_currency(id).await;
+        match rows {
+            Some(rows) => self.take_balances(id, rows),
+            None => {
+                self.ensure_alt_currency(id).await;
+            }
+        }
         for (cur, _) in &list {
             self.send_alt_currency_value(id, *cur, false);
         }
@@ -1103,7 +1122,7 @@ mod tests {
     async fn the_currency_list_and_balances_are_sent_and_never_negative() {
         let (mut s, id, _npc) = world();
         s.cl(id).unwrap().alt_currency.insert(CURRENCY, 40);
-        s.alt_currency_zone_in(id).await;
+        s.alt_currency_zone_in(id, None).await;
         let pkts: Vec<Vec<u8>> = s
             .cl(id)
             .unwrap()
@@ -1171,7 +1190,7 @@ mod tests {
             all: vec![Arc::new(currency)],
             seen: vec![],
         });
-        s.alt_currency_zone_in(id).await;
+        s.alt_currency_zone_in(id, None).await;
         let populate = s
             .cl(id)
             .unwrap()
@@ -1259,7 +1278,7 @@ mod tests {
             all: vec![Arc::new(d)],
             seen: vec![],
         });
-        s.alt_currency_zone_in(id).await;
+        s.alt_currency_zone_in(id, None).await;
         let p = s
             .cl(id)
             .unwrap()

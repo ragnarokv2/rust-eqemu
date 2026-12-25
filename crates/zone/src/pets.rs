@@ -1914,8 +1914,8 @@ impl Server {
     ) -> Option<u16> {
         let mut effective = pet;
         // `Mob::AddToHateList` (attack.cpp:3188): with `Bots:Enabled`, a bot (or the pet of one) that hits brings its
-        // owner client onto the list with no hate, unless the owner is dead or out of the zone (then C++ returns) or feigning
-        // (then the feign memory takes it: not ported here)
+        // owner client onto the list with no hate, unless the owner is dead or out of the zone (then C++ returns); a
+        // feigning one goes to the feign memory instead
         if self.rules.b("Bots:Enabled") {
             let bot = self.entity.npcs.get(&pet).and_then(|n| {
                 if n.bot.is_some() {
@@ -1938,11 +1938,13 @@ impl Server {
                 if c.combat.dead || !c.in_zone() {
                     return None;
                 }
-                if !c.combat.feigned
-                    && let Some(t) = self.entity.npcs.get_mut(&target)
-                    && !t.combat.hate.contains(owner)
-                {
-                    t.combat.hate.add(owner, 0, 0);
+                let feigned = c.combat.feigned;
+                if let Some(t) = self.entity.npcs.get_mut(&target) {
+                    if feigned {
+                        t.combat.add_feign_memory(owner);
+                    } else if !t.combat.hate.contains(owner) {
+                        t.combat.hate.add(owner, 0, 0);
+                    }
                 }
             }
         }

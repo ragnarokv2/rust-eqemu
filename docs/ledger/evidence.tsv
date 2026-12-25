@@ -823,7 +823,7 @@ functions	zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/c
 functions	zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	.get(InventoryProfile::calc_slot_from_material(m as u8));
 functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| item_id_at(e, slot));
 functions	zone/inventory.cpp Client::GetItemLinkHash	excluded		no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)
-functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	fn walk<'a>(
+functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26/items.rs	fn walk<'a>(
 functions	zone/inventory.cpp Client::PutItemInInventoryWithStacking	present	crates/zone/src/barter.rs	async fn barter_give(
 functions	zone/inventory.cpp Client::SendItemLink	excluded		S4 client versions other than RoF2
 functions	zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	self.send_item_packet(id, slot, &inst, packet_type::TRADE);
@@ -1659,8 +1659,8 @@ functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterMaterialColor	present	cra
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterMemorizedSpell	present	crates/zone/src/spell_book.rs	"DeleteCharacterMemorizedSpell",
 functions	zone/zonedb.cpp ZoneDatabase::DeleteMerchantTemp	present	crates/zone/src/merchant.rs	"DeleteMerchantTemp",
 functions	zone/zonedb.cpp ZoneDatabase::DeleteWorldContainer	present	crates/zone/src/tradeskills.rs	// DeleteWorldContainer
-functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
-functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
+functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26/items.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
+functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
 functions	zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	present	crates/zone/src/data_bucket.rs	// ZoneDatabase::CountCharacterCorpses / GetCharacterBuriedCorpseCount
 functions	zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	present	crates/zone/src/player_corpse.rs	.inspect_err(|e| failed("GetCharacterCorpseDecayTimer", e))
 functions	zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	present	crates/zone/src/data_bucket.rs	// ZoneDatabase::GetCharacterCorpseCount / GetCharacterCorpseID(character, nth corpse)
@@ -1705,12 +1705,12 @@ functions	zone/zonedb.cpp ZoneDatabase::LoadMercenaryInfo	excluded		S2 mercenari
 functions	zone/zonedb.cpp ZoneDatabase::SaveMercenary	excluded		S2 mercenaries
 functions	zone/zonedb.cpp ZoneDatabase::SaveMercenaryBuffs	excluded		S2 mercenaries
 functions	zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded		a destructor
-functions	zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
 functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterTitleSets	present	crates/zone/src/data_bucket.rs	db.t("player_titlesets")
 functions	zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	present	crates/zone/src/quest_zone_rows.rs	"shutdown_delay" => i(&|z| z.shutdowndelay as i64, 3_600_000),
 functions	common/spdat.cpp CalculateCorruptionCounters	present	crates/zone/src/quest_spell_preds.rs	"calculate_corruption_counters" => n(counters(s, se::CORRUPTION_COUNTER)),
@@ -3939,8 +3939,8 @@ functions	common/classes.cpp IsSpellFighterClass	excluded		S1 bots: only the bot
 functions	common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	pub(crate) fn base_skill_damage(rules: &Rules, s: usize, d: &DamageSource) -> i64 {
 functions	common/database.cpp Database::IsPetNameUsed	present	crates/zone/src/gmcmd_rest26.rs	"SELECT 1 FROM `{}` WHERE `name` = '{esc}' LIMIT 1",
 functions	common/database.cpp Database::UpdateName	present	crates/zone/src/gm_opcodes.rs	"UPDATE `{}` SET `name` = '{}' WHERE `name` = '{}'",
-functions	common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
-functions	common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
+functions	common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
+functions	common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
 functions	common/database.cpp Database::ClearTraderDetails	present	crates/world/src/db.rs	self.exec(&format!("TRUNCATE TABLE {}", t("trader"))).await;
 functions	common/database.cpp Database::ClearBuyerDetails	present	crates/world/src/db.rs	self.exec(&format!("TRUNCATE TABLE {}", t("buyer"))).await;
 functions	common/database.cpp Database::ClearRaid	present	crates/world/src/db.rs	t("raid_members")

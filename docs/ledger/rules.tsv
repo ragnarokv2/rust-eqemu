@@ -123,8 +123,8 @@ Character:IksarCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:OgreCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:TrollCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:ActiveInvSnapshots	present	crates/zone/src/inventory.rs	-	bool
-Character:InvSnapshotMinIntervalM	present	crates/zone/src/gmcmd_rest26.rs	-	int
-Character:InvSnapshotMinRetryM	present	crates/zone/src/gmcmd_rest26.rs	-	int
+Character:InvSnapshotMinIntervalM	present	crates/zone/src/gmcmd_rest26/items.rs	-	int
+Character:InvSnapshotMinRetryM	present	crates/zone/src/gmcmd_rest26/items.rs	-	int
 Character:InvSnapshotHistoryD	present	crates/world/src/db.rs	-	int
 Character:RestrictSpellScribing	present	crates/zone/src/spell_book.rs	-	bool
 Character:UseStackablePickPocketing	present	crates/zone/src/bot/commands/skills.rs	-	bool
@@ -915,14 +915,14 @@ QueryServ:PlayerLogAAPurchases	excluded	no upstream reader at 1d9cb5c (declared 
 QueryServ:PlayerLogTradeSkillEvents	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogIssuedCommandes	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogAlternateCurrencyTransactions	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
-Inventory:EnforceAugmentRestriction	present	crates/zone/src/gmcmd_rest26.rs	-	bool
+Inventory:EnforceAugmentRestriction	present	crates/zone/src/gmcmd_rest26/items.rs	-	bool
 Inventory:EnforceAugmentUsability	present	crates/zone/src/inventory.rs	-	bool
 Inventory:EnforceAugmentWear	present	crates/zone/src/inventory.rs	-	bool
 Inventory:DeleteTransformationMold	present	crates/zone/src/tradeskills.rs	-	bool
 Inventory:AllowAnyWeaponTransformation	present	crates/zone/src/tradeskills.rs	-	bool
 Inventory:TransformSummonedBags	present	crates/zone/src/inventory.rs	-	bool
 Inventory:AllowMultipleOfSameAugment	present	crates/zone/src/augments.rs	-	bool
-Inventory:AlternateAugmentationSealer	present	crates/zone/src/gmcmd_rest26.rs	-	int
+Inventory:AlternateAugmentationSealer	present	crates/zone/src/gmcmd_rest26/items.rs	-	int
 Inventory:LazyLoadBank	present	crates/zone/src/inventory.rs	-	bool
 Client:UseLiveFactionMessage	present	crates/zone/src/faction.rs	-	bool
 Client:UseLiveBlockedMessage	present	crates/zone/src/buffs.rs	-	bool

@@ -3682,9 +3682,9 @@ zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/sr
 zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/inventory.cpp Client::GetItemLinkHash	excluded	no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)	-	evidence.tsv
 zone/inventory.cpp Client::HasItemOnCorpse	present	crates/zone/src/data_bucket.rs	-	
-zone/inventory.cpp Client::InterrogateInventory	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/inventory.cpp Client::InterrogateInventory_error	present	crates/zone/src/gmcmd_rest26.rs	-	
+zone/inventory.cpp Client::InterrogateInventory	present	crates/zone/src/gmcmd_rest26/items.rs	-	
+zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
+zone/inventory.cpp Client::InterrogateInventory_error	present	crates/zone/src/gmcmd_rest26/items.rs	-	
 zone/inventory.cpp Client::IsAugmentRestricted	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::IsBankSlot	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::IsValidSlot	present	crates/zone/src/inventory.rs	-	
@@ -7624,9 +7624,9 @@ zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_controller.rs
 zone/npc.cpp NPC::SpawnZonePointNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::UpdateEquipmentLight	present	crates/zone/src/loot.rs	-	
 zone/npc.cpp NPC::~NPC	present	crates/zone/src/quest_prox.rs	-	
-zone/npc.cpp ZoneDatabase::AddNPCTypes	present	crates/zone/src/gmcmd_rest26.rs	-	
+zone/npc.cpp ZoneDatabase::AddNPCTypes	present	crates/zone/src/gmcmd_rest26/spawns.rs	-	
 zone/npc.cpp ZoneDatabase::AddNewNPCSpawnGroupCommand	present	crates/zone/src/gmcmd_npcspawn.rs	-	
-zone/npc.cpp ZoneDatabase::AddSpawnFromSpawnGroup	present	crates/zone/src/gmcmd_rest26.rs	-	
+zone/npc.cpp ZoneDatabase::AddSpawnFromSpawnGroup	present	crates/zone/src/gmcmd_rest26/spawns.rs	-	
 zone/npc.cpp ZoneDatabase::CreateNewNPCCommand	present	crates/zone/src/gmcmd_npcspawn.rs	-	
 zone/npc.cpp ZoneDatabase::DeleteSpawnLeaveInNPCTypeTable	present	crates/zone/src/gmcmd_npcspawn.rs	-	
 zone/npc.cpp ZoneDatabase::DeleteSpawnRemoveFromNPCTypeTable	present	crates/zone/src/gmcmd_npcspawn.rs	-	
@@ -11486,10 +11486,10 @@ zone/zone_save_state.cpp Zone::SaveZoneState	present	crates/zone/src/zone_state.
 zone/zonedb.cpp ZoneDatabase::AddBuyLine	excluded	no caller upstream	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::BuryAllCharacterCorpses	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/zonedb.cpp ZoneDatabase::BuryCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
-zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::CountCharacterCorpses	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::CountCharacterCorpsesByZoneID	present	crates/zone/src/data_bucket.rs	-	
-zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterBandolier	present	crates/zone/src/bandolier.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
@@ -11503,8 +11503,8 @@ zone/zonedb.cpp ZoneDatabase::DeleteItemRecast	present	crates/zone/src/quest_coo
 zone/zonedb.cpp ZoneDatabase::DeleteMercenary	present	crates/zone/src/merc.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::DeleteMerchantTemp	present	crates/zone/src/merchant.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteWorldContainer	present	crates/zone/src/tradeskills.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetBlockedSpellsCount	present	crates/zone/src/blocked_spells.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
@@ -11522,7 +11522,7 @@ zone/zonedb.cpp ZoneDatabase::GetMercenaryType	present	crates/zone/src/merc_mob.
 zone/zonedb.cpp ZoneDatabase::GetSpawnTimeLeft	present	crates/zone/src/zone_npcs.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetZoneTimezone	present	crates/zone/src/zone_boot.rs	-	
 zone/zonedb.cpp ZoneDatabase::ListAllInstances	present	crates/zone/src/gmcmd_dz.rs	-	
-zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadAltCurrencyValues	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadAuras	present	crates/zone/src/aura.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadBlockedSpells	present	crates/zone/src/blocked_spells.rs	-	
@@ -11556,12 +11556,12 @@ zone/zonedb.cpp ZoneDatabase::LoadSingleTraderItem	present	crates/zone/src/trade
 zone/zonedb.cpp ZoneDatabase::LoadWorldContainer	present	crates/zone/src/world_containers.rs	-	
 zone/zonedb.cpp ZoneDatabase::MarkCorpseAsResurrected	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::NoRentExpired	present	crates/zone/src/inventory_db.rs	-	
-zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::QGlobalPurge	present	crates/zone/src/profanity.rs	-	
 zone/zonedb.cpp ZoneDatabase::RefreshGroupFromDB	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::RemoveTempFactions	present	crates/zone/src/combat_data.rs	-	
-zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveAuras	present	crates/zone/src/aura.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveBuffs	present	crates/zone/src/buffs.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterBandolier	present	crates/zone/src/bandolier.rs	-	evidence.tsv
@@ -11606,7 +11606,7 @@ zone/zonedb.cpp ZoneDatabase::UpdateKarma	present	crates/zone/src/client_process
 zone/zonedb.cpp ZoneDatabase::UpdateRespawnTime	present	crates/zone/src/zone_npcs.rs	-	
 zone/zonedb.cpp ZoneDatabase::UpdateSpawn2Status	present	crates/zone/src/quest_spawn2.rs	-	
 zone/zonedb.cpp ZoneDatabase::UpdateTraderItemPrice	present	crates/zone/src/trader.rs	-	
-zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::ZDBInitVars	excluded	constructor reset of the C++ caches; the Rust Db has none	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::ZeroPlayerProfileCurrency	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::ZoneDatabase	excluded	construction	-	evidence.tsv
@@ -12536,7 +12536,7 @@ common/database.cpp Database::ClearBuyerDetails	present	crates/world/src/db.rs	-
 common/database.cpp Database::ClearGroup	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearGroupLeader	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearGuildOnlineStatus	present	crates/world/src/db.rs	-	evidence.tsv
-common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 common/database.cpp Database::ClearMerchantTemp	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearRaid	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearRaidDetails	present	crates/world/src/db.rs	-	evidence.tsv
@@ -12544,7 +12544,7 @@ common/database.cpp Database::ClearRaidLeader	present	crates/world/src/db.rs	-	e
 common/database.cpp Database::ClearTraderDetails	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::Connect	excluded	the MySQL connection setup; the Rust Db pools its connections (eq-db-repos)	-	evidence.tsv
 common/database.cpp Database::CopyCharacter	present	crates/eq-db-repos/src/copy_character.rs	-	
-common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	-	evidence.tsv
 common/database.cpp Database::CreateAccount	present	crates/world/src/db.rs	-	
 common/database.cpp Database::Database	excluded	a C++ constructor	-	evidence.tsv
 common/database.cpp Database::Decode	present	crates/zone/src/leadership.rs	-	
@@ -13338,7 +13338,7 @@ common/item_instance.cpp EQ::ItemInstance::IsAugmentable	present	crates/zone/src
 common/item_instance.cpp EQ::ItemInstance::IsAugmented	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsCharged	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsClassBag	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::IsClassBook	present	crates/zone/src/gmcmd_rest26.rs	-	
+common/item_instance.cpp EQ::ItemInstance::IsClassBook	present	crates/zone/src/gmcmd_rest26/items.rs	-	
 common/item_instance.cpp EQ::ItemInstance::IsClassCommon	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/bot/trade.rs	-	evidence.tsv entry not needed (the scan says present)
 common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	-	evidence.tsv

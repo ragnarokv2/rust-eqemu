@@ -524,6 +524,28 @@ impl Server {
         }
     }
 
+    /// What `Mob::ResistSpell` adds on every call, a tic's break check too (spells.cpp): the caster's resist rate
+    /// focus and the target's incoming resist focus. Answers the owner a pet resists with.
+    pub(crate) fn tic_resist_inputs(
+        &mut self,
+        target: u16,
+        caster: u16,
+        spell: &SpellData,
+        t: &mut eq_formulas::mob::Mob,
+        c: Option<&mut eq_formulas::mob::Mob>,
+    ) -> Option<Box<eq_formulas::mob::Mob>> {
+        use crate::spell_mods::FocusKind;
+        use eq_formulas::spells::focus;
+        if let Some(c) = c {
+            c.focus[focus::RESIST_RATE] =
+                i64::from(self.focus_effect(caster, FocusKind::ResistRate, spell));
+        }
+        t.focus[focus::FC_RESIST_INCOMING] =
+            i64::from(self.focus_effect(target, FocusKind::ResistIncoming, spell));
+        let owner = self.entity.npcs.get(&target)?.pet.as_ref()?.owner;
+        self.spell_mob(owner).map(Box::new)
+    }
+
     /// `Mob::PassCharismaCheck` for a charm spell on a tick: false when the charm breaks.
     pub(crate) fn charm_tick_passes(
         &mut self,
@@ -531,7 +553,7 @@ impl Server {
         caster: u16,
         spell: &SpellData,
     ) -> bool {
-        let (Some(t), Some(mut c)) = (self.spell_mob(target), self.spell_mob(caster)) else {
+        let (Some(mut t), Some(mut c)) = (self.spell_mob(target), self.spell_mob(caster)) else {
             return false;
         };
         c.in_combat_range = self.in_combat_range_of(caster, target);
@@ -542,6 +564,7 @@ impl Server {
         if spell.formula.no_resist != 0 {
             return true;
         }
+        let owner = self.tic_resist_inputs(target, caster, spell, &mut t, Some(&mut c));
         let Some(z) = self.zone.as_mut() else {
             return true;
         };
@@ -557,7 +580,7 @@ impl Server {
             spell.id,
             &spell.formula,
             Some(&c),
-            None,
+            owner.as_deref(),
             eq_formulas::spells::ResistOptions {
                 charisma_check: self.rules.b("Spells:CharismaCharmDuration"),
                 charm_tick: true,

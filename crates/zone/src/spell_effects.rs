@@ -2690,11 +2690,11 @@ impl Server {
                     continue;
                 };
                 // boxed: they live across the tick's damage, and this future is made on every pass
-                let Some(target) = self.spell_mob(id).map(Box::new) else {
+                let Some(mut target) = self.spell_mob(id).map(Box::new) else {
                     break;
                 };
                 // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
-                let caster = self.buff_caster_mob(buff.caster).map(|mut m| {
+                let mut caster = self.buff_caster_mob(buff.caster).map(|mut m| {
                     m.in_combat_range = self.in_combat_range_of(buff.caster, id);
                     Box::new(m)
                 });
@@ -2745,6 +2745,13 @@ impl Server {
                         }
                     }
                     if effect == ROOT {
+                        let owner = self.tic_resist_inputs(
+                            id,
+                            buff.caster,
+                            &entry,
+                            &mut target,
+                            caster.as_deref_mut(),
+                        );
                         let mut rng =
                             FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
                         if rng.roll(self.rules.i("Spells:RootBreakCheckChance"))
@@ -2755,7 +2762,7 @@ impl Server {
                                 entry.id,
                                 &entry.formula,
                                 caster.as_deref(),
-                                None,
+                                owner.as_deref(),
                                 ResistOptions {
                                     is_root: true,
                                     ..Default::default()
@@ -2772,6 +2779,13 @@ impl Server {
                     }
                     // DoBuffTic SE_Fear: like the root, a resist check may break it (a charisma check)
                     if effect == 23 {
+                        let owner = self.tic_resist_inputs(
+                            id,
+                            buff.caster,
+                            &entry,
+                            &mut target,
+                            caster.as_deref_mut(),
+                        );
                         let mut rng =
                             FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
                         if rng.roll(self.rules.i("Spells:FearBreakCheckChance"))
@@ -2782,7 +2796,7 @@ impl Server {
                                 entry.id,
                                 &entry.formula,
                                 caster.as_deref(),
-                                None,
+                                owner.as_deref(),
                                 ResistOptions {
                                     charisma_check: true,
                                     ..Default::default()
@@ -5908,6 +5922,63 @@ pub(crate) mod tests {
         s.process_spell_ticks().await;
         assert!(!s.entity.npcs[&npc].buffs.rooted);
         assert_eq!(s.fade_casts, vec![(npc, 104)]);
+    }
+
+    /// `Mob::ResistSpell` (spells.cpp) applies the caster's resist rate focus, the target's incoming resist focus and,
+    /// for a client's pet, the owner's resists on every call: the root and fear checks of a tic too. Before, the tic
+    /// read none of the three.
+    #[tokio::test]
+    async fn a_tics_root_and_fear_checks_read_the_resist_foci_and_the_pet_owners_resists() {
+        for effect in [ROOT, 23] {
+            // (who holds the buff the check reads, its effect)
+            for (holder, read) in [("caster", 126), ("target", 510), ("owner", 46)] {
+                // counted over trials: a root check keeps a floor of 9 to be resisted (`ResistSpell`, IsRootSpell)
+                let mut holds = 0;
+                for _ in 0..10 {
+                    let (mut s, client, npc) = zone_fixture();
+                    s.rules.set("Spells:RootBreakCheckChance", "100");
+                    s.rules.set("Spells:FearBreakCheckChance", "100");
+                    let mut hold = spell(101, effect, 0, 10, true);
+                    hold.formula.resist_type = 2;
+                    hold.formula.resist_difficulty = -1000;
+                    s.spells.insert_for_test(hold.clone());
+                    // a resist focus gives a random share of its value: large enough that the share does not matter
+                    let buff = spell(104, read, 1_000_000, 10, false);
+                    s.spells.insert_for_test(buff.clone());
+                    // an owner's case: the NPC holds the client's pet
+                    let (caster, target) = if holder == "owner" {
+                        let pet = hate_test_npc(
+                            &mut s,
+                            "",
+                            Some((client, crate::pets::pet_type::NORMAL)),
+                        );
+                        (npc, pet)
+                    } else {
+                        (client, npc)
+                    };
+                    let keeper = match holder {
+                        "target" => target,
+                        _ => client,
+                    };
+                    let mob = s.spell_mob(keeper).unwrap();
+                    s.land_spell(keeper, keeper, &mob, &buff).await;
+                    let mob = s.spell_mob(caster).unwrap();
+                    s.land_spell(caster, target, &mob, &hold).await;
+                    let held = |s: &Server| {
+                        let slots = &s.entity.mob_ref(target).unwrap().buffs.slots;
+                        slots.iter().flatten().any(|b| b.row.spell_id == 101)
+                    };
+                    assert!(held(&s));
+                    hold.formula.resist_difficulty = if holder == "owner" { 0 } else { 1000 };
+                    s.spells.insert_for_test(hold.clone());
+                    crate::timer::set_for_test(6001);
+                    s.process_spell_ticks().await;
+                    holds += i32::from(held(&s));
+                }
+                // a focus keeps the spell on; the owner's resist breaks it off the pet
+                assert_eq!(holds > 5, holder != "owner", "{effect} {holder}: {holds}");
+            }
+        }
     }
 
     /// `Mob::SpellEffect` (`Click.Level`): a click of an item with a click level, on oneself, casts at that level,

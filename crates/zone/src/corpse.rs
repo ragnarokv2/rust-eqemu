@@ -894,7 +894,11 @@ impl Server {
         }
         // first add it to the looter
         let cid = self.cl(id).map_or(0, |c| c.character_id);
-        let mark = self.writer.mark(cid);
+        // a player corpse's row goes in the transaction that saves the looter's item
+        let corpse_row = player_db_id.filter(|&d| d != 0 && !reward);
+        if corpse_row.is_some() {
+            self.hold_pay(cid);
+        }
         if auto_loot > 0 {
             if !self
                 .auto_put_loot_in_inventory(id, &mut inst, true, true)
@@ -907,9 +911,8 @@ impl Server {
             self.put_loot_in_inventory(id, invslot::slotCursor, inst.clone())
                 .await;
         }
-        // remove it from the corpse (the database first for a player corpse); the item the
-        // looter just received is queued, so it is written before the corpse row goes
-        if let Some(db_id) = player_db_id.filter(|&d| d != 0 && !reward) {
+        // remove it from the corpse (the database first for a player corpse)
+        if let Some(db_id) = corpse_row {
             let gone: Vec<(i16, u32)> = std::iter::once((li.equip_slot, li.item_id))
                 .chain(bag_items.iter().map(|b| (b.equip_slot, b.item_id)))
                 .collect();
@@ -921,15 +924,13 @@ impl Server {
             {
                 p.looted.extend(&gone);
             }
-            for (equip_slot, item_id) in gone {
-                // after the looter's save and not without it: the trade rule
-                let job = move |db| async move {
-                    delete_corpse_item_row(&db, db_id, equip_slot, item_id).await
-                };
-                self.writer
-                    .submit_item(cid, job, false, Some(mark.clone()))
-                    .await;
+            // an inventory that never loaded is not saved, so the row keeps the item
+            let saved = self.cl(id).is_some_and(|c| c.items.loaded);
+            for (equip_slot, item_id) in gone.into_iter().filter(|_| saved) {
+                let sql = delete_corpse_item_row(&self.db, db_id, equip_slot, item_id);
+                self.hold_op(cid, InvOp::Sql(sql));
             }
+            Box::pin(self.commit_pay(cid)).await;
         }
         if let Some(cp) = self.entity.corpses.get_mut(&lootee) {
             // the reward is taken once (-1 keeps the whole corpse open)

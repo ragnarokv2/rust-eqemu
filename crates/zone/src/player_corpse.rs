@@ -2663,21 +2663,12 @@ async fn write_new_corpse(
     Ok(id)
 }
 
-/// ZoneDatabase::DeleteItemOffCharacterCorpse: the stored item of a player corpse; a failure is counted (a job of the save queue runs again).
-pub(crate) async fn delete_corpse_item_row(db: &Db, db_id: u32, equip_slot: i16, item_id: u32) {
-    let r = async {
-        let mut conn = db.conn().await?;
-        db.repo::<CharacterCorpseItems>()
-            .delete_where(
-                &mut conn,
-                &format!(
-                    "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
-                ),
-            )
-            .await
-    }
-    .await;
-    crate::db::ok(r, "DeleteItemOffCharacterCorpse");
+/// ZoneDatabase::DeleteItemOffCharacterCorpse: the statement for the stored item of a player corpse
+pub(crate) fn delete_corpse_item_row(db: &Db, db_id: u32, equip_slot: i16, item_id: u32) -> String {
+    format!(
+        "DELETE FROM {} WHERE `corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1",
+        db.t("character_corpse_items")
+    )
 }
 
 #[cfg(test)]

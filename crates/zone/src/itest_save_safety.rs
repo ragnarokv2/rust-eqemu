@@ -1395,3 +1395,127 @@ async fn a_pay_whose_commit_reply_is_lost_is_paid_once() {
         assert_eq!(row, 6);
     }
 }
+
+/// An item looted from a player's corpse is in the corpse's row or in the looter's inventory, never in
+/// both or neither: a server killed or a database cut at any point leaves it on one of them.
+#[tokio::test]
+async fn an_item_looted_from_a_corpse_moves_whole_or_not_at_all() {
+    let (not_done, done) = ((1, 0), (0, 1));
+    let cuts: [(&str, Arm, _); 4] = [
+        ("no cut", |_| {}, done),
+        (
+            "gone at the corpse's row",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                *f.cut_before.lock().unwrap() = Some("_character_corpse_items");
+            },
+            not_done,
+        ),
+        (
+            "gone before the commit",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                *f.cut_before.lock().unwrap() = Some("COMMIT");
+            },
+            not_done,
+        ),
+        (
+            "gone after the commit, its reply lost",
+            |f| {
+                f.down_after_loss.store(true, Ordering::SeqCst);
+                f.lose_commit_reply.store(true, Ordering::SeqCst);
+            },
+            done,
+        ),
+    ];
+    // another's corpse, and the looter's own
+    for owner in [8, CID] {
+        for (what, arm, want) in cuts {
+            if let Some((held, after)) = corpse_item_cut(owner, true, arm).await {
+                assert_eq!(held, not_done, "{owner}, {what}: with the queue held");
+                assert_eq!(after, want, "{owner}, {what}");
+            }
+        }
+        // an inventory that never loaded is not saved: the item stays on the corpse
+        if let Some((_, after)) = corpse_item_cut(owner, false, |_| {}).await {
+            assert_eq!(after, not_done, "{owner}, inventory not loaded");
+        }
+    }
+}
+
+/// `corpse_coin_cut` for a sword on the corpse: how many the corpse's rows and the looter's inventory
+/// hold while the looter's queue is held, and after. None without a database.
+async fn corpse_item_cut(owner: u32, loaded: bool, arm: Arm) -> Option<((i64, i64), (i64, i64))> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_data", "id = 0"),
+        ("inventory", "character_id = 0"),
+    ];
+    with_scratch(&tables, move |db| async move {
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        db.raw_ok(&format!(
+            "INSERT INTO {corpses} (id, charid, charname, time_of_death) VALUES (1, {owner}, 'Dead', NOW())"
+        ))
+        .await
+        .unwrap();
+        db.raw_ok(&format!(
+            "INSERT INTO {items} (corpse_id, equip_slot, item_id, charges) VALUES (1, 23, {SWORD}, 1)"
+        ))
+        .await
+        .unwrap();
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = zone_on(&db);
+        s.db = through.clone();
+        s.writer = crate::writer::DbWriter::new(through);
+        let row = {
+            let mut conn = db.conn().await.unwrap();
+            db.repo::<eq_db_repos::tables::character_corpses::CharacterCorpses>()
+                .find_one(&mut conn, 1)
+                .await
+                .unwrap()
+        };
+        let mut corpse = s.corpse_from_row(&row).await.expect("the corpse");
+        // a PVP kill: all of it may be looted
+        corpse.loot.player_kill_item = -1;
+        let corpse = s.add_player_corpse(corpse, None);
+        let app = [corpse as u8, (corpse >> 8) as u8, 0, 0];
+        s.make_loot_request_packets(id, corpse, &app).await;
+        let lootslot = s.entity.corpses[&corpse].loot.items[0].lootslot;
+        // past the loot cooldown
+        crate::timer::set_for_test(1000);
+        s.cl(id).unwrap().items.loaded = loaded;
+        // the looter's queue is held: the server could be killed now
+        let open = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let gate = open.clone();
+        s.writer
+            .submit_always(CID, move |_| {
+                let gate = gate.clone();
+                async move {
+                    while !gate.load(Ordering::SeqCst) {
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    }
+                }
+            })
+            .await;
+        let mut p = [0u8; 16];
+        p[..2].copy_from_slice(&corpse.to_le_bytes());
+        p[8..10].copy_from_slice(&lootslot.to_le_bytes());
+        s.handle_loot_item(id, &p).await;
+        let both = async || (count(&db, "character_corpse_items").await, count(&db, "inventory").await);
+        let held: (i64, i64) = both().await;
+        arm(&faults);
+        open.store(true, Ordering::SeqCst);
+        // nothing more gets through once the database was cut
+        for _ in 0..300 {
+            if faults.down.load(Ordering::SeqCst) || s.writer.flush_at(CID, "test").await.is_ok() {
+                break;
+            }
+        }
+        *out.lock().unwrap() = Some((held, both().await));
+    })
+    .await;
+    *seen.lock().unwrap()
+}

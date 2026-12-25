@@ -35,6 +35,7 @@ Three limits of the queue:
 | Summon of a buried corpse (`player_corpse.rs`) | The corpse row is read back before the corpse appears. | The row is written before the corpse appears. | fixed |
 | AA purchase (`aa.rs`, `save_aa`) | Run twice, same result. | Rank and points are one transaction, written through the save queue. | fixed |
 | Coin looted from a player's corpse (`corpse.rs`) | Run twice, same result. | The looter's purse and the corpse row change in one transaction, also when the looter has zoned meanwhile. | fixed |
+| Items looted from a player's corpse (`corpse.rs`) | Run twice, same result. | The looter's item and the corpse row change in one transaction: the item is saved in one of the two places. | fixed |
 | Tribute rows (`zonedb.rs`, `save_character_tribute`) | Run twice, same result. | One transaction. | fixed |
 | Crystals to items and back (`augments.rs`) | Run twice, same result. | One transaction. | fixed |
 | Augment insert, remove, destroy (`augments.rs`, `handle_augment_item`) | Run twice, same result. | One transaction. | fixed |

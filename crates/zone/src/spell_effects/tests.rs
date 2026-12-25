@@ -4062,7 +4062,7 @@ async fn a_swarm_pet_hears_of_a_bot_by_the_immunity_to_bots_only() {
 async fn a_swarm_pet_cast_at_its_owner_still_marks_the_rampage_and_the_lock() {
     let (mut s, client, _npc) = zone_fixture();
     let made = hate_test_npc(&mut s, "3,1", None);
-    let mut npc = s.entity.npcs.remove(&made).unwrap();
+    let mut npc = *s.entity.npcs.remove(&made).unwrap();
     npc.swarm = Some(crate::pet_kinds::SwarmInfo {
         owner: client,
         owner_bonus: Default::default(),
@@ -4154,7 +4154,7 @@ async fn a_locked_swarm_pet_is_immune_and_leaves_when_it_switches_targets() {
     let other = hate_test_npc(&mut s, "", None);
     let make = |s: &mut Server, lock: bool| {
         let made = hate_test_npc(s, "", None);
-        let mut npc = s.entity.npcs.remove(&made).unwrap();
+        let mut npc = *s.entity.npcs.remove(&made).unwrap();
         npc.swarm = Some(crate::pet_kinds::SwarmInfo {
             owner: client,
             owner_bonus: Default::default(),
@@ -4214,7 +4214,7 @@ async fn a_detrimental_spell_lands_on_a_player_at_minus_5() {
 /// A locked swarm pet engaged on `client`, its swarm owner a stand-in id that is no mob.
 fn locked_pet_on(s: &mut Server, client: u16, abilities: &str) -> u16 {
     let made = hate_test_npc(s, abilities, None);
-    let mut npc = s.entity.npcs.remove(&made).unwrap();
+    let mut npc = *s.entity.npcs.remove(&made).unwrap();
     npc.swarm = Some(crate::pet_kinds::SwarmInfo {
         owner: made.wrapping_add(1000),
         owner_bonus: Default::default(),
@@ -4273,7 +4273,7 @@ async fn clearing_a_players_aggro_leaves_a_pet_that_never_hated_it() {
     for water in [false, true] {
         let (mut s, client, _npc) = zone_fixture();
         let made = hate_test_npc(&mut s, "", None);
-        let mut npc = s.entity.npcs.remove(&made).unwrap();
+        let mut npc = *s.entity.npcs.remove(&made).unwrap();
         npc.swarm = Some(crate::pet_kinds::SwarmInfo {
             owner: client,
             owner_bonus: Default::default(),
@@ -4712,7 +4712,7 @@ async fn a_locked_swarm_pet_leaves_when_its_target_is_taken_off_its_list() {
     let other_owner = hate_test_npc(&mut s, "", None);
     let make = |s: &mut Server, owner: u16| {
         let made = hate_test_npc(s, "", None);
-        let mut npc = s.entity.npcs.remove(&made).unwrap();
+        let mut npc = *s.entity.npcs.remove(&made).unwrap();
         npc.swarm = Some(crate::pet_kinds::SwarmInfo {
             owner,
             owner_bonus: Default::default(),
@@ -4748,7 +4748,7 @@ async fn a_memory_blurred_locked_swarm_pet_stays_and_one_forgotten_by_the_zone_l
     let (mut s, client, _npc) = zone_fixture();
     let make = |s: &mut Server| {
         let made = hate_test_npc(s, "", None);
-        let mut npc = s.entity.npcs.remove(&made).unwrap();
+        let mut npc = *s.entity.npcs.remove(&made).unwrap();
         npc.swarm = Some(crate::pet_kinds::SwarmInfo {
             owner: made,
             owner_bonus: Default::default(),
@@ -4787,7 +4787,7 @@ async fn the_first_mark_of_a_swarm_pet_has_the_initial_bonus_and_caps_the_damage
     s.rules.set("Aggro:InitialAggroBonus", "100");
     let foe = hate_test_npc(&mut s, "", None);
     let made = hate_test_npc(&mut s, "", None);
-    let mut npc = s.entity.npcs.remove(&made).unwrap();
+    let mut npc = *s.entity.npcs.remove(&made).unwrap();
     npc.current_hp = 300;
     npc.swarm = Some(crate::pet_kinds::SwarmInfo {
         owner: client,

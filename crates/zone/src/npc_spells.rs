@@ -1832,6 +1832,16 @@ impl Server {
                 n.mob.mana = (n.mob.mana - cost).max(0);
             }
         }
+        // `Bot::SetEndurance`: SpellFinished's endurance cost is a no-op on an NPC but not on a bot (spells.cpp:2772-2776)
+        let end_cost = i64::from(spell.formula.endurance_cost);
+        if is_bot
+            && end_cost != 0
+            && let Some(n) = self.entity.npcs.get_mut(&id)
+        {
+            n.mob.endurance =
+                (n.mob.endurance - end_cost.min(n.mob.endurance)).clamp(0, n.mob.max_end.max(0));
+            crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
+        }
         if is_bot && item_slot >= 0 {
             self.bot_item_click_finished(id, item_slot, charge_slot)
                 .await;

@@ -410,15 +410,6 @@ impl Server {
             .is_some_and(|n| n.appearance == 1 && !n.moving)
     }
 
-    /// `Merc::IsStanding` (zone/merc.cpp:3923)
-    #[allow(dead_code)] // upstream defines it and never calls it
-    pub(crate) fn merc_is_standing(&self, id: u16) -> bool {
-        self.entity
-            .npcs
-            .get(&id)
-            .is_some_and(|n| n.appearance == EA_STANDING)
-    }
-
     /// `Merc::Sit` (zone/merc.cpp:3899): a moving merc stops (and the clients get its position), then sits.
     pub(crate) fn merc_sit(&mut self, id: u16) {
         if let Some(n) = self.entity.npcs.get_mut(&id)
@@ -1048,7 +1039,7 @@ pub(crate) mod tests {
         }));
         let id = s.entity.get_free_id();
         n.id = id;
-        s.entity.npcs.insert(id, n);
+        s.entity.npcs.insert(id, n.into());
         let mut g = crate::groups::Group::new(5, "Owner".into());
         g.add_member("Owner".into(), 9, false);
         g.add_member("Soldier".into(), 9, true);
@@ -1428,7 +1419,7 @@ mod combat_tests {
         assert!(!n.moving && n.appearance == 1);
         assert!(s.merc_is_sitting(m));
         s.merc_stand(m);
-        assert!(s.merc_is_standing(m) && !s.merc_is_sitting(m));
+        assert!(s.entity.npcs[&m].appearance == crate::npc::EA_STANDING && !s.merc_is_sitting(m));
     }
 
     /// spells.cpp:830: a spell for players only takes hold of a merc, and a spell for NPCs only does not.

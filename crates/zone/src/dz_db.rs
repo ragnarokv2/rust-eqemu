@@ -196,6 +196,8 @@ pub struct Party {
     /// A group whose leader is not in this zone: the zone's name for it may be stale, the request reads
     /// `group_leaders` (ExpeditionRequest::CanGroupRequest, Group::GetLeaderName).
     pub leader_group: Option<u32>,
+    /// The requester is a GM here with the status to skip the player counts (ExpeditionRequest::IsPlayerCountValidated)
+    pub gm_bypass: bool,
 }
 
 impl Party {
@@ -205,6 +207,7 @@ impl Party {
             leader: name.to_string(),
             names: vec![name.to_string()],
             leader_group: None,
+            gm_bypass: false,
         }
     }
 }
@@ -217,6 +220,8 @@ pub struct Request {
     pub leader_id: u32,
     pub leader_name: String,
     pub members: Vec<DzMember>,
+    /// how many asked to join, before the maximum cut `members`
+    pub requested: usize,
     /// the lockouts the leader carries for this expedition (the new expedition inherits them)
     pub lockouts: Vec<DzLockout>,
     /// what the leader is told: (string id, args) of a message string, or a plain line
@@ -422,7 +427,7 @@ impl Db {
                     self.t("instance_list")
                 );
                 if let Ok(mut c) = self.conn().await {
-                    let _ = c.query_drop(sql).await;
+                    crate::db::ok(c.query_drop(sql).await, "instance never_expires");
                 }
             }
             dz.instance_id = u32::from(iid);
@@ -963,6 +968,7 @@ impl Db {
         }
         req.allowed = !conflicts && count_ok;
         // members beyond the maximum are not added (the leader is first)
+        req.requested = req.members.len();
         req.members.truncate(dz.max_players as usize);
         req
     }

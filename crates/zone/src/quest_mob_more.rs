@@ -93,6 +93,15 @@ impl Server {
                 } else if let Some(n) = self.entity.npcs.get_mut(&id) {
                     // any mob: extra_haste = haste (only a client or bot saves it)
                     n.extra_haste = haste;
+                    if let Some(b) = n.bot.as_deref().filter(|_| save) {
+                        let bid = b.bot_id;
+                        self.db
+                            .raw(&format!(
+                                "UPDATE {} SET extra_haste = {haste} WHERE bot_id = {bid}",
+                                self.db.t("bot_data")
+                            ))
+                            .await;
+                    }
                 }
             }
             // Mob::SetPetOrder(order): a sit or feign remembers a follow or guard order before it

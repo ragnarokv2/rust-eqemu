@@ -451,3 +451,144 @@ fn spell_kinds() {
         assert!(!v.is_pure_nuke_spell(1000, &s));
     }
 }
+
+/// spdat.cpp: `IsBlankSpellEffect` (CHA with base 0 and formula 100 is a spacer), `IsLifetapSpell` and `IsDamageSpell`
+#[test]
+fn spacer_lifetap_and_damage_spells() {
+    let v = &Vanilla;
+    let mut spacer = effect(se::CHA);
+    spacer.formula[0] = 100;
+    assert!(v.is_blank_spell_effect(1000, &spacer, 0));
+    let mut charisma = spacer.clone();
+    charisma.base_value[0] = 1;
+    assert!(!v.is_blank_spell_effect(1000, &charisma, 0));
+    spacer.formula[0] = 101;
+    assert!(!v.is_blank_spell_effect(1000, &spacer, 0));
+
+    // ST_Tap, ST_TargetAETap, and Ancient Lifebane (2115) whatever its target type
+    let tap = |target_type| Spell {
+        target_type,
+        ..nuke()
+    };
+    for s in [tap(13), tap(20)] {
+        assert!(v.is_lifetap_spell(1000, &s));
+        assert!(!v.is_damage_spell(1000, &s));
+    }
+    assert!(v.is_lifetap_spell(2115, &nuke()));
+    assert!(!v.is_lifetap_spell(1000, &nuke()));
+
+    assert!(v.is_damage_spell(1000, &nuke()));
+    let mut once = nuke();
+    once.effect_id[0] = se::CURRENT_HP_ONCE;
+    assert!(v.is_damage_spell(1000, &once));
+    let mut heal = nuke();
+    heal.base_value[0] = 100;
+    assert!(!v.is_damage_spell(1000, &heal));
+}
+
+#[test]
+fn npc_physical_resist_and_the_last_effect_resist_slot() {
+    let target = Mob {
+        phr: 30,
+        ..npc(50, 0)
+    };
+    assert_eq!(Vanilla.get_resist(&target, 8), 30);
+    let target = Mob {
+        is_npc: false,
+        ..target
+    };
+    assert_eq!(Vanilla.get_resist(&target, 8), 0);
+
+    // the twelfth pair of (effect, chance); the gate reads only the first chance
+    let mut m = mob(50, 0);
+    m.aabonuses.se_resist[1] = 1;
+    m.aabonuses.se_resist[22] = se::FEAR;
+    m.aabonuses.se_resist[23] = 100;
+    assert!(Vanilla.try_spell_effect_resist(&m, 1000, &effect(se::FEAR), &mut Fixed(0)));
+}
+
+#[test]
+fn resist_chance_of_zero_and_soft_cap_with_a_modifier() {
+    // spells.cpp: a chance of 0 is raised to 1 before the partial division, so a roll of 0 is a full resist
+    let partial = Spell {
+        no_partial_resist: false,
+        ..nuke()
+    };
+    let got = resist(
+        &mob(50, 0),
+        &mob(50, 0),
+        &partial,
+        ResistOptions::default(),
+        &Rules::default(),
+        0,
+    );
+    assert_eq!(got, 0.0);
+
+    let soft = Rules {
+        spells_enable_resist_soft_cap: true,
+        ..Rules::default()
+    };
+    let s = Spell {
+        resist_difficulty: -30,
+        ..magic()
+    };
+    let got = chance_with(
+        &mob(60, 270),
+        &mob(60, 0),
+        &s,
+        ResistOptions::default(),
+        &soft,
+    );
+    assert_eq!(got, 240);
+}
+
+/// effects.cpp `GetActSpellCost`
+#[test]
+fn spell_cost_frenzied_devastation_and_clairvoyance() {
+    let cost = |m: &Mob, s: &Spell| Vanilla.act_spell_cost(m, 1000, s, 100, false, &mut Fixed(50));
+    let mut m = mob(60, 0);
+    assert_eq!(cost(&m, &nuke()), 100);
+    m.aabonuses.frenzied_devastation = 1;
+    assert_eq!(cost(&m, &nuke()), 200);
+    assert_eq!(cost(&m, &effect(se::FEAR)), 100);
+
+    // clairvoyance 40 and a draw of 50 give 20 mana back, for spells within 5 levels of the caster
+    let mut m = Mob {
+        class: 5,
+        ..mob(60, 0)
+    };
+    m.itembonuses.clairvoyance = 40;
+    let mut s = magic();
+    s.classes[4] = 55;
+    assert_eq!(cost(&m, &s), 80);
+    s.classes[4] = 54;
+    assert_eq!(cost(&m, &s), 100);
+}
+
+/// bot.cpp:5830 `Bot::GetActSpellDuration`
+#[test]
+fn bot_spell_duration() {
+    let mut m = Mob {
+        is_bot: true,
+        bot_aa_dur_increase: 20,
+        bot_aa_dur_tics: 2,
+        ..mob(60, 0)
+    };
+    m.focus[focus::SPELL_DURATION] = 50;
+    m.focus[focus::SPELL_DUR_BY_TIC] = 3;
+    assert_eq!(Vanilla.act_spell_duration(&m, 1000, &magic(), 40), 73);
+}
+
+/// effects.cpp `GetExtraSpellAmt`: no cast time at all, and the 7 second edge
+#[test]
+fn extra_spell_amt_cast_time_edges() {
+    let at = |cast_time| {
+        let s = Spell {
+            cast_time,
+            ..magic()
+        };
+        Vanilla.extra_spell_amt(&Rules::default(), &s, 1000, -10_000)
+    };
+    assert_eq!(at(0), 0);
+    assert_eq!(at(7000), 1000);
+}

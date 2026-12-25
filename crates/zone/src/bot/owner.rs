@@ -35,14 +35,7 @@ impl Server {
             .filter(|o| self.entity.clients.contains_key(o))
     }
 
-    /// `Bot::GetOwnerOrSelf()`: the owner, else the bot.
-    #[allow(dead_code)] // the Lua entity list (GetBotOwnerBy*), `GetOwnerOrSelf` and the AI (ai.rs: SetFollowMob, SetLeashOwner): no caller here yet
-    pub(crate) fn bot_owner_or_self(&self, bot: u16) -> u16 {
-        self.bot_get_owner(bot).unwrap_or(bot)
-    }
-
     /// `EntityList::GetBotOwnerByBotEntityID(entity_id)`: the owning client of the bot with this entity id.
-    #[allow(dead_code)] // the Lua entity list (GetBotOwnerBy*), `GetOwnerOrSelf` and the AI (ai.rs: SetFollowMob, SetLeashOwner): no caller here yet
     pub(crate) fn bot_owner_by_entity_id(&self, entity_id: u16) -> Option<u16> {
         if entity_id == 0
             || !self
@@ -54,16 +47,6 @@ impl Server {
             return None;
         }
         self.bot_get_owner(entity_id)
-    }
-
-    /// `EntityList::GetBotOwnerByBotID(bot_id)`
-    #[allow(dead_code)] // the Lua entity list (GetBotOwnerBy*), `GetOwnerOrSelf` and the AI (ai.rs: SetFollowMob, SetLeashOwner): no caller here yet
-    pub(crate) fn bot_owner_by_bot_id(&self, bot_id: u32) -> Option<u16> {
-        if bot_id == 0 {
-            return None;
-        }
-        self.bot_by_bot_id(bot_id)
-            .and_then(|b| self.bot_get_owner(b))
     }
 
     /// `EntityList::GetBotListByCharacterID(owner, class_id)`: the bots of the owner (who is here), of a class (0 for
@@ -93,15 +76,6 @@ impl Server {
     /// `Bot::SpawnedBotCount(owner_id, class_id)`
     pub(crate) fn bot_spawned_count(&self, owner_id: u32, class_id: u8) -> u32 {
         self.bots_of_character(owner_id, class_id).len() as u32
-    }
-
-    /// `Bot::GetBotByBotClientOwnerAndBotName(c, botName)`: the bot of the client with this clean name.
-    #[allow(dead_code)] // the Lua entity list (GetBotOwnerBy*), `GetOwnerOrSelf` and the AI (ai.rs: SetFollowMob, SetLeashOwner): no caller here yet
-    pub(crate) fn bot_by_client_owner_and_name(&self, client: u16, name: &str) -> Option<u16> {
-        let cid = self.entity.clients.get(&client)?.character_id;
-        self.bots_of_character(cid, 0)
-            .into_iter()
-            .find(|&b| self.bot_clean_name(b) == name)
     }
 
     /// `Bot::SetFollowMob(leash_owner)`: the mob the bot follows (`GetFollowID()` when it is here), else the leash
@@ -267,19 +241,13 @@ mod tests {
         assert_eq!(s.bot_by_bot_id(7), Some(bot));
         assert_eq!(s.bot_by_bot_id(8), None);
         assert_eq!(s.bot_get_owner(bot), Some(owner));
-        assert_eq!(s.bot_owner_or_self(bot), owner);
-        assert_eq!(s.bot_owner_or_self(npc), npc);
         assert_eq!(s.bot_owner_by_entity_id(bot), Some(owner));
         assert_eq!(s.bot_owner_by_entity_id(npc), None);
         assert_eq!(s.bot_owner_by_entity_id(0), None);
-        assert_eq!(s.bot_owner_by_bot_id(7), Some(owner));
-        assert_eq!(s.bot_owner_by_bot_id(0), None);
         assert_eq!(s.bot_spawned_count(42, 0), 1);
         assert_eq!(s.bot_spawned_count(42, 1), 1);
         assert_eq!(s.bot_spawned_count(42, 2), 0);
         assert_eq!(s.bot_spawned_count(0, 0), 0);
-        assert_eq!(s.bot_by_client_owner_and_name(owner, &name), Some(bot));
-        assert_eq!(s.bot_by_client_owner_and_name(owner, "Nobody"), None);
         // the follow mob: the one followed, else the leash owner (who is then followed)
         assert_eq!(s.bot_set_follow_mob(bot, owner), owner);
         assert_eq!(s.entity.npcs[&bot].follow_id, owner);

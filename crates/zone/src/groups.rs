@@ -17,7 +17,7 @@ use crate::chat::CHAN_GROUP;
 use crate::db::{R, ok};
 /// `FilterGroupChat` (eq_constants.h): the client's filter of group chat, 0 hides it
 pub(crate) const FILTER_GROUP_CHAT: usize = 3;
-use crate::pod::{self, Pod, cstr, strcpy, to_vec};
+use crate::pod::{self, cstr, strcpy, to_vec};
 use crate::raids::RAID_GROUPLESS;
 use crate::servertalk::*;
 use crate::worldserver::chat;
@@ -33,10 +33,32 @@ pub const GROUP_ACT_MAKE_LEADER: u32 = 8;
 pub const GROUP_ACT_INVITE_INITIAL: u32 = 9;
 pub const GROUP_ACT_AA_UPDATE: u32 = 10;
 
-unsafe impl Pod for GroupGeneric_Struct {}
-unsafe impl Pod for GroupJoin_Struct {}
-unsafe impl Pod for GroupCancel_Struct {}
-unsafe impl Pod for GroupUpdate2_Struct {}
+crate::pod::pod!(GroupLeadershipAA_Struct { ranks });
+crate::pod::pod!(GroupGeneric_Struct { name1, name2 });
+crate::pod::pod!(GroupJoin_Struct {
+    action,
+    yourname,
+    membername,
+    leader_aas,
+    unknown196,
+    NPCMarkerID,
+    unknown396
+});
+crate::pod::pod!(GroupCancel_Struct {
+    name1,
+    name2,
+    toggle
+});
+crate::pod::pod!(GroupUpdate2_Struct {
+    action,
+    yourname,
+    membername,
+    leadersname,
+    leader_aas,
+    unknown580,
+    NPCMarkerID,
+    unknown780
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -48,7 +70,11 @@ pub struct GroupLeaderChange_Struct {
 const _: () = {
     assert!(core::mem::size_of::<GroupLeaderChange_Struct>() == 148);
 };
-unsafe impl Pod for GroupLeaderChange_Struct {}
+crate::pod::pod!(GroupLeaderChange_Struct {
+    unknown000,
+    leader_name,
+    unknown128
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -56,7 +82,7 @@ pub struct ServerGroupIDReply_Struct {
     pub start: u32,
     pub end: u32,
 }
-unsafe impl Pod for ServerGroupIDReply_Struct {}
+crate::pod::pod!(ServerGroupIDReply_Struct { start, end });
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -66,7 +92,12 @@ pub struct ServerGroupLeave_Struct {
     pub gid: u32,
     pub member_name: [i8; 64],
 }
-unsafe impl Pod for ServerGroupLeave_Struct {}
+crate::pod::pod!(ServerGroupLeave_Struct {
+    zoneid,
+    instance_id,
+    gid,
+    member_name
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -76,7 +107,12 @@ pub struct ServerGroupJoin_Struct {
     pub gid: u32,
     pub member_name: [i8; 64],
 }
-unsafe impl Pod for ServerGroupJoin_Struct {}
+crate::pod::pod!(ServerGroupJoin_Struct {
+    zoneid,
+    instance_id,
+    gid,
+    member_name
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -85,7 +121,11 @@ pub struct ServerForceGroupUpdate_Struct {
     pub instance_id: u16,
     pub gid: u32,
 }
-unsafe impl Pod for ServerForceGroupUpdate_Struct {}
+crate::pod::pod!(ServerForceGroupUpdate_Struct {
+    orig_zone_id,
+    instance_id,
+    gid
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -94,7 +134,11 @@ pub struct ServerDisbandGroup_Struct {
     pub instance_id: u16,
     pub groupid: u32,
 }
-unsafe impl Pod for ServerDisbandGroup_Struct {}
+crate::pod::pod!(ServerDisbandGroup_Struct {
+    zoneid,
+    instance_id,
+    groupid
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -102,7 +146,10 @@ pub struct ServerGroupInvite_Struct {
     pub invitee_name: [i8; 64],
     pub inviter_name: [i8; 64],
 }
-unsafe impl Pod for ServerGroupInvite_Struct {}
+crate::pod::pod!(ServerGroupInvite_Struct {
+    invitee_name,
+    inviter_name
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -110,14 +157,14 @@ pub struct ServerGroupFollow_Struct {
     pub character_id: u32,
     pub gf: GroupGeneric_Struct,
 }
-unsafe impl Pod for ServerGroupFollow_Struct {}
+crate::pod::pod!(ServerGroupFollow_Struct { character_id, gf });
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
 pub struct ServerGroupFollowAck_Struct {
     pub name: [i8; 64],
 }
-unsafe impl Pod for ServerGroupFollowAck_Struct {}
+crate::pod::pod!(ServerGroupFollowAck_Struct { name });
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -127,7 +174,12 @@ pub struct ServerGroupChannelMessage_Struct {
     pub groupid: u32,
     pub from: [i8; 64],
 }
-unsafe impl Pod for ServerGroupChannelMessage_Struct {}
+crate::pod::pod!(ServerGroupChannelMessage_Struct {
+    zoneid,
+    instanceid,
+    groupid,
+    from
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -135,7 +187,7 @@ pub struct MobManaUpdate_Struct {
     pub spawn_id: u16,
     pub mana: u8,
 }
-unsafe impl Pod for MobManaUpdate_Struct {}
+crate::pod::pod!(MobManaUpdate_Struct { spawn_id, mana });
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -143,7 +195,10 @@ pub struct MobEnduranceUpdate_Struct {
     pub spawn_id: u16,
     pub endurance: u8,
 }
-unsafe impl Pod for MobEnduranceUpdate_Struct {}
+crate::pod::pod!(MobEnduranceUpdate_Struct {
+    spawn_id,
+    endurance
+});
 
 const _: () = {
     assert!(core::mem::size_of::<ServerGroupIDReply_Struct>() == 8);

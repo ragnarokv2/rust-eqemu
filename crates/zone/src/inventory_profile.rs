@@ -75,6 +75,10 @@ pub mod invbag {
     pub const SHARED_BANK_BAGS_END: i16 = SHARED_BANK_BAGS_BEGIN + 2 * SLOT_COUNT - 1;
     pub const TRADE_BAGS_BEGIN: i16 = SHARED_BANK_BAGS_END + 1;
     pub const TRADE_BAGS_END: i16 = TRADE_BAGS_BEGIN + 8 * SLOT_COUNT - 1;
+    /// Not a slot of the client or of upstream: `inventory` rows of a cursor queue too long for the cursor bag
+    /// slots. SaveCursor stops at CURSOR_BAG_END and the rest is lost; the port keeps it (data-loss guard).
+    pub const CURSOR_OVERFLOW_BEGIN: i16 = TRADE_BAGS_END + 1;
+    pub const CURSOR_OVERFLOW_END: i16 = i16::MAX;
 }
 
 /// EQ::invaug

@@ -337,11 +337,13 @@ impl crate::Server {
             return;
         }
         if let Ok(mut c) = self.db.conn().await {
-            let _ = self
-                .db
-                .repo::<BotInventories>()
-                .insert_many(&mut c, &out)
-                .await;
+            crate::db::ok(
+                self.db
+                    .repo::<BotInventories>()
+                    .insert_many(&mut c, &out)
+                    .await,
+                "bot inventory insert",
+            );
         }
     }
 }

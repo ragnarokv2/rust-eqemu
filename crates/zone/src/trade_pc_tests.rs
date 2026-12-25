@@ -981,6 +981,46 @@ async fn a_saved_cursor_keeps_the_contents_of_every_bag() {
     .await;
 }
 
+/// A cursor queue longer than the 200 cursor bag slots: every item is saved and loads back, in order.
+#[tokio::test]
+async fn a_long_cursor_queue_loses_nothing() {
+    let tables: &[(&str, &str)] = &[
+        ("inventory", ""),
+        ("character_evolving_items", ""),
+        ("sharedbank", ""),
+        ("character_item_recast", ""),
+        ("character_data", ""),
+    ];
+    crate::itest::with_scratch(tables, |db| async move {
+        let cursor: std::collections::VecDeque<_> = (1..=205).map(|n| inst(GEM, n)).collect();
+        let mut c = db.conn().await.unwrap();
+        db.save_cursor(&mut c, 990004, &cursor).await.unwrap();
+
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(*data(GEM));
+        let rules = crate::rules::Rules::default();
+        let mut serials = Serials::default();
+        let mut ctx = crate::inventory_db::LoadCtx {
+            items: &mut src,
+            rules: &rules,
+            serials: &mut serials,
+        };
+        let mut inv = crate::inventory_profile::InventoryProfile::default();
+        db.get_inventory(&mut c, &mut ctx, 990004, &mut inv)
+            .await
+            .unwrap();
+        let charges: Vec<i16> = inv.cursor.iter().map(|i| i.charges).collect();
+        assert_eq!(charges, (1..=205).collect::<Vec<i16>>());
+
+        // and a shorter queue leaves no old row behind
+        let short = std::collections::VecDeque::from([inst(GEM, 1)]);
+        db.save_cursor(&mut c, 990004, &short).await.unwrap();
+        let rows = db.read_inventory_raw(&mut c, 990004).await.unwrap().rows;
+        assert_eq!(rows.len(), 1);
+    })
+    .await;
+}
+
 /// Trader0 logs in a second time while their session is still in the zone.
 async fn login_again(s: &mut Server) {
     s.zone = Some(crate::zone::Zone::new(

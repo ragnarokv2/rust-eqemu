@@ -31,3 +31,6 @@ serde_json = "1"
 rust-zone = { path = "../zone", features = ["test-support"] }
 eq-db-repos = { path = "../eq-db-repos" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
+
+[lints]
+workspace = true

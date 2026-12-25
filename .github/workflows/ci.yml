@@ -18,6 +18,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # the fast clock of a test build (docs/adr/0005-test-clock.md) is off above: it must keep compiling
       - run: cargo clippy -p eq-bot --all-targets --features fast -- -D warnings && cargo test -p eq-clock --features fast
+      # per crate, old lint hits and `allow` attributes may only fall (.github/lint-ratchet.tsv)
+      - run: .github/check-lint-ratchet.py
       # no EQEmu server here: the database and server tests skip themselves
       - run: cargo test --workspace
       # every test of diff_cpp is in exactly one step of the Acceptance and Fuzz workflows
@@ -26,3 +28,6 @@ jobs:
       - run: .github/check-doc-links.py
       # docs/ledger is what the source gives, and no count of missing units got worse (docs/ledger/README.md)
       - run: cargo run -p eq-ledger -- check
+  # security advisories, licences and crate sources (deny.toml)
+  dependencies:
+    uses: ./.github/workflows/dependencies.yml

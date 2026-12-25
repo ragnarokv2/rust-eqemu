@@ -222,17 +222,16 @@ impl Server {
     /// to leave) are handled now and answered at once, not at the next 32 ms tick and stream tick: a
     /// zoning is a row of such round trips. So are the clicks of a client in the zone (`clicks`). Packet
     /// order is the stream's; everything else waits for the tick as before.
-    pub(crate) async fn zoning_datagram(
-        &mut self,
-        addr: SocketAddr,
-        rx: &mut UnboundedReceiver<(&'static str, LinkEvent)>,
-    ) {
+    ///
+    /// This half is what needs no await, and says whose packets are left: none for most datagrams, which
+    /// so cost no boxed future.
+    pub(crate) fn take_datagram(&mut self, addr: SocketAddr) -> Option<u16> {
         let loaded = self.is_zone_loaded();
-        let Some(n) = self.net.as_mut() else { return };
+        let n = self.net.as_mut()?;
         // the session response leaves at once, as SendSessionResponse sends it
         n.send_now(&addr, false);
         if !loaded || !n.has_input(&addr) {
-            return;
+            return None;
         }
         if n.waiting(&addr) {
             n.identify_one(&addr);
@@ -241,19 +240,34 @@ impl Server {
                 self.client_new(a);
             }
         }
-        let Some((&id, c)) = self.entity.clients.iter().find(|(_, c)| c.addr == addr) else {
+        let (&id, c) = self.entity.clients.iter().find(|(_, c)| c.addr == addr)?;
+        match c.client_state {
+            ClientState::Connecting => Some(id),
+            ClientState::Connected if self.net.as_ref()?.queued(&addr, OP_ZoneChange).is_some() => {
+                Some(id)
+            }
+            ClientState::Connected => self.click_next(id).then_some(id),
+            _ => None,
+        }
+    }
+
+    /// The other half, for the client `take_datagram` named.
+    pub(crate) async fn datagram_packets(
+        &mut self,
+        id: u16,
+        addr: SocketAddr,
+        rx: &mut UnboundedReceiver<(&'static str, LinkEvent)>,
+    ) {
+        let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
         let Some(n) = self.net.as_ref() else { return };
         // a client in the zone: its packets up to the zone request, what follows is the tick's
         let until = (c.client_state == ClientState::Connected).then_some(OP_ZoneChange);
-        match c.client_state {
-            ClientState::Connecting => {}
-            // only the request itself: the OP_DeleteSpawn that follows it waits for the tick, which reads
-            // world first, so its OP_LogoutReply stays behind world's OP_ZoneChange
-            ClientState::Connected if n.queued(&addr, OP_ZoneChange).is_some() => {}
-            ClientState::Connected => return Box::pin(self.clicks(id, addr, rx)).await,
-            _ => return,
+        // only the request itself: the OP_DeleteSpawn that follows it waits for the tick, which reads
+        // world first, so its OP_LogoutReply stays behind world's OP_ZoneChange
+        if c.client_state == ClientState::Connected && n.queued(&addr, OP_ZoneChange).is_none() {
+            return Box::pin(self.clicks(id, addr, rx)).await;
         }
         if c.conn_state == ConnState::NoPacketsReceived {
             // world's word of this client may still be on its way, and an OP_ZoneEntry handled without
@@ -279,6 +293,17 @@ impl Server {
         self.send_client_now(id);
     }
 
+    #[cfg(test)]
+    pub(crate) async fn zoning_datagram(
+        &mut self,
+        addr: SocketAddr,
+        rx: &mut UnboundedReceiver<(&'static str, LinkEvent)>,
+    ) {
+        if let Some(id) = self.take_datagram(addr) {
+            self.datagram_packets(id, addr, rx).await;
+        }
+    }
+
     /// The clicks at the head of a client's stream, handled on arrival (docs/adr/0003). Stream order
     /// holds: the first packet that is not a click waits for the tick, and so does all behind it.
     async fn clicks(
@@ -287,9 +312,6 @@ impl Server {
         addr: SocketAddr,
         rx: &mut UnboundedReceiver<(&'static str, LinkEvent)>,
     ) {
-        if !self.click_next(id) {
-            return;
-        }
         // world is read before the clients, as in a tick: a kick of this one may be waiting
         crate::drain_link_events(self, rx).await;
         self.pump_zoning();

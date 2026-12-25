@@ -1,5 +1,4 @@
 #![allow(non_upper_case_globals)]
-#![cfg_attr(test, allow(clippy::disallowed_methods))]
 // the proof that the recursive command / spell / quest futures are `Send` needs a deeper search than the default 128
 #![recursion_limit = "256"]
 //! rust-zone: a port of EQEmu's zone server (zone/main.cpp and the core it drives).
@@ -1671,7 +1670,9 @@ pub async fn serve(
         tokio::select! {
             due = tick.tick() => {
                 drain_link_events(&mut s, &mut rx).await;
-                let (t0, c0) = (eq_clock::real::now(), loop_stats::thread_cpu());
+                // thread_cpu reads a file in /proc: only when something consumes the time
+                let (t0, c0) = (eq_clock::real::now(), s.timed().then(loop_stats::thread_cpu));
+                let cpu = || c0.map_or(Duration::ZERO, |c0| loop_stats::thread_cpu() - c0);
                 timer::set_current_time(start);
                 if let Some(m) = &s.metrics {
                     m.tick_lag.observe(t0.saturating_duration_since(due.into_std()));
@@ -1697,16 +1698,17 @@ pub async fn serve(
                     log!(Error, "The zone cannot keep up with EQ_CLOCK: {mean:?} a step where 32ms are due");
                 }
                 if let Some(m) = &s.metrics {
-                    m.tick_done(t0.elapsed(), loop_stats::thread_cpu() - c0);
+                    m.tick_done(t0.elapsed(), cpu());
                     m.update(&s);
                 }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.tick_wall_us.push(t0.elapsed().as_micros() as u32);
-                    st.tick_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                    st.tick_cpu_us.push(cpu().as_micros() as u32);
                 }
             }
-            _ = stream_tick.tick() => {
+            // Net::tick has nothing to do with no peer: a sleeping or empty zone is not woken 60 times a second
+            _ = stream_tick.tick(), if s.net.as_ref().is_some_and(|n| !n.peers.is_empty()) => {
                 let t0 = eq_clock::real::now();
                 if let Some(n) = s.net.as_mut() {
                     n.tick();
@@ -1722,7 +1724,9 @@ pub async fn serve(
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }
-                Box::pin(s.zoning_datagram(a, &mut rx)).await;
+                if let Some(id) = s.take_datagram(a) {
+                    Box::pin(s.datagram_packets(id, a, &mut rx)).await;
+                }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.udp_since_tick += 1;
@@ -1730,14 +1734,15 @@ pub async fn serve(
                 }
             }
             Some((name, e)) = rx.recv() => {
-                let (t0, c0) = (eq_clock::real::now(), loop_stats::thread_cpu());
+                let (t0, c0) = (eq_clock::real::now(), stats.is_some().then(loop_stats::thread_cpu));
                 s.on_link_event(name, e);
                 s.run_deferred().await;
                 s.pump_zoning();
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);
-                    st.link_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                    let cpu = c0.map_or(Duration::ZERO, |c0| loop_stats::thread_cpu() - c0);
+                    st.link_cpu_us.push(cpu.as_micros() as u32);
                 }
             }
             Some(finish) = answer_rx.recv() => {
@@ -1807,10 +1812,10 @@ mod signal_tests {
         });
         tx.send(15).unwrap();
         let wait = Duration::from_millis(300);
-        let held = tokio::time::timeout(wait, w.hold_at(7, "test")).await;
+        let held = eq_clock::real::timeout(wait, w.hold_at(7, "test")).await;
         assert!(held.is_err(), "still waiting for the save");
         tx.send(2).unwrap();
-        let held = tokio::time::timeout(wait * 10, w.hold_at(7, "test")).await;
+        let held = eq_clock::real::timeout(wait * 10, w.hold_at(7, "test")).await;
         assert!(held.is_ok(), "SIGINT ends the wait");
     }
 }
@@ -1886,7 +1891,7 @@ mod tests {
         for i in 0..10u8 {
             peer.send_to(&[0, i], to).await.unwrap();
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_clock::real::sleep(Duration::from_millis(200)).await;
         let mut got = vec![];
         while let Ok((_, d)) = rx.try_recv() {
             got.push(d);

@@ -37,3 +37,6 @@ eq-events = { path = "../eq-events" }
 eq-log = { path = "../eq-log" }
 rust-zone = { path = "../zone", features = ["test-support"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+
+[lints]
+workspace = true

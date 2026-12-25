@@ -16,3 +16,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time",
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 rand = "0.9"
 serde_json = "1"
+
+[lints]
+workspace = true

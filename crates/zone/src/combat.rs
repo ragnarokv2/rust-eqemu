@@ -3808,12 +3808,13 @@ impl Server {
                     .map(|c| (c.id, c.position)),
             )
         });
-        // the mobs with an owner in the zone, asked before the NPCs are borrowed to change
+        // the mobs with an owner in the zone, asked before the NPCs are borrowed to change; only a client
+        // due for a scan makes anyone ask
         let owned: std::collections::HashSet<u16> = self
             .entity
             .npcs
             .values()
-            .filter(|n| self.entity.aggro_owner_of(n).is_some())
+            .filter(|n| !scanning.is_empty() && self.entity.aggro_owner_of(n).is_some())
             .map(|n| n.id)
             .collect();
         for n in self
@@ -3825,6 +3826,14 @@ impl Server {
                 n.spawned && !n.p_depop && !n.asleep && n.current_hp > 0 && n.aura.is_none()
             })
         {
+            // no client to scan, no one hated, no target to drop and no taunt: nothing below would change it
+            if scanning.is_empty()
+                && n.combat.hate.is_empty()
+                && n.combat.target.is_none()
+                && crate::npc::improved_taunt_caster(n).is_none()
+            {
+                continue;
+            }
             let a: Body = (&*n).into();
             let radius = n.aggro_range();
             // CheckWillAggro (aggro.cpp:396-398): a mob with an owner never aggros on a client by itself

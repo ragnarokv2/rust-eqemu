@@ -695,6 +695,18 @@ pub fn fold_numbers(e: &mut Entry) {
     e.body = out;
 }
 
+/// An area spell hits its targets in the order each server walks its lists: the OP_Actions go in the order of the actor
+/// they are on, whoever is no actor last.
+fn by_target(entries: &mut [Entry], ids: &[(u8, u16)]) {
+    entries.sort_by_cached_key(|e| {
+        if e.op != "OP_Action" || e.body.len() < 2 {
+            return 0;
+        }
+        let target = u16_at(&e.body, 0);
+        ids.iter().find(|i| i.1 == target).map_or(u8::MAX, |i| i.0)
+    });
+}
+
 /// The two stacks give the same actor another spawn id (it depends on who zoned in first): where the n-th packet of an op
 /// holds one actor's id on both sides at the same place, both become the same marker. Only a pair that is that actor on
 /// both sides is forgiven; a field that happens to hold an id on one side only still differs.
@@ -976,6 +988,8 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         let keep = |e: &Entry| e.op != "OP_Damage";
         let mut ea: Vec<Entry> = a.entries.iter().filter(|e| keep(e)).cloned().collect();
         let mut eb: Vec<Entry> = b.entries.iter().filter(|e| keep(e)).cloned().collect();
+        by_target(&mut ea, &a.ids);
+        by_target(&mut eb, &b.ids);
         unify(&mut ea, &mut eb, &a.ids, &b.ids);
         settle(&ea, &mut eb, &a.ids, &b.ids);
         ea.iter_mut().chain(eb.iter_mut()).for_each(fold_numbers);
@@ -2059,6 +2073,17 @@ mod tests {
             one(&greet("1145", "a Bread"), &["Merchant", "1196"]).len(),
             1
         );
+    }
+
+    #[test]
+    fn the_order_an_area_spell_walks_its_targets_is_not_a_difference() {
+        let on = |target: u32| entry("OP_Action", &with(56, &[(0, target)]));
+        let hits = |c: [u32; 2], r: [u32; 2]| {
+            found(&Action::Cast(1), c.map(on).to_vec(), r.map(on).to_vec())
+        };
+        // 9 is the npc; 30 and 31 are whoever else stands in the area
+        assert_eq!(hits([30, 9], [9, 31]), Vec::<String>::new());
+        assert_eq!(hits([30, 31], [9, 31]).len(), 1);
     }
 
     #[test]

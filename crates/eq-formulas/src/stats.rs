@@ -379,6 +379,7 @@ pub(crate) fn calc_max_hp<F: Formulas + ?Sized>(
         + mob.aabonuses.flat_max_hp_change
         + mob.itembonuses.flat_max_hp_change;
     max_hp += mob.group_lead_hp as i64;
+    max_hp = r.as_ref().mods.number("GetMaxHP", mob, "max_hp", max_hp);
     let mut current = mob.current_hp;
     if current > max_hp {
         current = max_hp;
@@ -460,6 +461,7 @@ pub(crate) fn calc_max_mana<F: Formulas + ?Sized>(
     if max < 0 {
         max = 0;
     }
+    max = r.as_ref().mods.number("GetMaxMana", mob, "max_mana", max);
     let current = mob.current_mana.min(max);
     let caps = &mob.spellbonuses.mana_perc_cap;
     let current = cap_current(current, max, caps[0] as i64, caps[1] as i64, true);

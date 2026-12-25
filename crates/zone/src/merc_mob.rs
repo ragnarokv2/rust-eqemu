@@ -1869,7 +1869,7 @@ mod tests {
         let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
         let id = s.entity.get_free_id();
         n.id = id;
-        s.entity.npcs.insert(id, n);
+        s.entity.npcs.insert(id, n.into());
         id
     }
 
@@ -1957,7 +1957,7 @@ mod tests {
         }));
         let m = s.entity.get_free_id();
         n.id = m;
-        s.entity.npcs.insert(m, n);
+        s.entity.npcs.insert(m, n.into());
         s.cl(owner).unwrap().merc_id = m;
         let mut g = Group::new(5, "Owner".into());
         g.add_member("Owner".into(), 9, false);

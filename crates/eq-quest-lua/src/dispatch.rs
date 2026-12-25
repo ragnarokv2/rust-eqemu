@@ -134,7 +134,7 @@ impl Inner {
             .unwrap_or_default()
     }
 
-    fn running_for_player(client: u32) -> Running {
+    pub(crate) fn running_for_player(client: u32) -> Running {
         Running {
             owner: Some(EntRef::client(client)),
             initiator: Some(EntRef::client(client)),
@@ -439,6 +439,12 @@ impl Inner {
     }
 
     pub(super) fn event_player_all(&self, event: Event, client: u32, data: &str) -> i32 {
+        // a registered command is its script's alone: no EVENT_COMMAND
+        if event == Event::Command
+            && let Some(ret) = self.run_script_command(client, data)
+        {
+            return ret;
+        }
         let local = self.event_player_pkg(PlayerPkg::Local, event, client, data);
         let global = self.event_player_pkg(PlayerPkg::Global, event, client, data);
         let default = self.dispatch_event_player(event, client, data);

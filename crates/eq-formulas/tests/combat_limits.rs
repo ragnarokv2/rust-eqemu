@@ -220,3 +220,38 @@ fn damage_table_edges() {
     assert_eq!(roll(54, 200, 100), 199);
     assert_eq!(roll(55, 200, 100), 200);
 }
+
+#[test]
+fn a_pet_crit_needs_a_client_owner_or_a_swarm() {
+    let r = Rules::default();
+    let defender = Mob::default();
+    let crit = |m: &Mob, damage: i64| {
+        let mut hit = DamageHitInfo {
+            damage_done: damage,
+            ..Default::default()
+        };
+        Vanilla.try_critical_hit(m, &r, &defender, &mut hit, &mut Draw(0));
+        hit.damage_done
+    };
+    let mut pet = Mob {
+        is_npc: true,
+        is_pet: true,
+        pet_owner_client: true,
+        pet_crit_chance: 50,
+        pet_crit_dmg_pct_owner: 20,
+        ..Default::default()
+    };
+    pet.aabonuses.crit_dmg_mod[ALL_SKILLS] = 10;
+    // (95 + 5) * (170 + 10 + 20) / 100
+    assert_eq!(crit(&pet, 95), 200);
+    // one point of damage can still crit: 6 * 200 / 100
+    assert_eq!(crit(&pet, 1), 12);
+    let mut ownerless = pet.clone();
+    ownerless.pet_owner_client = false;
+    assert_eq!(crit(&ownerless, 95), 95);
+    let mut charmed_client = pet.clone();
+    charmed_client.is_pet = false;
+    assert_eq!(crit(&charmed_client, 95), 95);
+    ownerless.swarm_owner = 7;
+    assert_eq!(crit(&ownerless, 95), 200);
+}

@@ -139,6 +139,15 @@ its hit points, maximum hit points, level, race, class and gender. While a quest
 uses its own number for these five. The character window and the quest functions that report regeneration or a
 price factor also show the server's own number.
 
+### What a hook costs
+
+A hook no mod defines costs about 30 nanoseconds where the server asks for it. Defining one, even an empty one,
+costs about 50 microseconds per call, nearly all of it the hand-over to the script thread and back (measured on a
+4-core x86 cloud machine; yours will differ), plus whatever the function does. A thousand calls a second is then
+5% of a zone's main thread, so define the hooks you use and no others, above all of `GetMaxHP`, `GetMaxMana`,
+the regeneration hooks and the combat hooks. To measure on your machine:
+`cargo test --release -p rust-zone --lib -- --ignored --nocapture perf_bench_one_mod_hook`.
+
 ### Commands of your own
 
 A mod, `global_npc`, `global_player` or `script_init` can add a `#command`:

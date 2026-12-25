@@ -111,6 +111,36 @@ mod tests {
         )
     }
 
+    /// What docs/modding.md says a hook costs: `cargo test --release -p rust-zone --lib -- --ignored
+    /// --nocapture perf_bench_one_mod_hook`.
+    #[test]
+    #[ignore = "timing"]
+    fn perf_bench_one_mod_hook_call() {
+        const N: u32 = 100_000;
+        fn time(what: &str, mut call: impl FnMut()) {
+            let t = std::time::Instant::now();
+            (0..N).for_each(|_| call());
+            println!("{what}: {} ns a call", (t.elapsed() / N).as_nanos());
+        }
+        let (mut s, id, _npc) = zone_fixture();
+        let lua = "function GetHPRegen(e) end\nfunction GetFallDamage(e) end\n";
+        let _dir = load(&mut s, "bench", lua);
+        let rules = s.rules.clone();
+        let mob = client_mob(&s.entity.clients[&id], &s.combat_data, &rules);
+        let formula = |hook| {
+            std::hint::black_box(rules.formula.mods.number(hook, &mob, "n", 1));
+        };
+        time("formula hook, not defined", || formula("GetManaRegen"));
+        time("formula hook, empty", || formula("GetHPRegen"));
+        let mut zone = |what, hook| {
+            time(what, || {
+                std::hint::black_box(s.mod_value(hook, &[id], |s| vec![("self", s.mod_mob(id))]));
+            });
+        };
+        zone("zone hook, not defined", "GetSkillUpChance");
+        zone("zone hook, empty", "GetFallDamage");
+    }
+
     #[test]
     fn a_mod_sets_the_merchant_price_and_the_tics_regeneration() {
         let (mut s, id, npc) = zone_fixture();

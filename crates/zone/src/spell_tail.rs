@@ -264,6 +264,10 @@ impl Server {
                     let to = if max - taken < 1 { 1 } else { max - taken };
                     if mana {
                         self.set_mana_sent(m, to);
+                    } else if let Some(c) = self.entity.clients.get_mut(&m) {
+                        // `SetHP` and an unforced `SendHPUpdate`: nothing to a member it left as it was
+                        c.set_combat_hp(to);
+                        c.send_hp_update(false);
                     } else {
                         self.set_hp_and_send(m, to);
                     }
@@ -359,6 +363,33 @@ mod tests {
 mod tests2 {
     use super::*;
     use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// SE_BalanceHP is `SetHP` and an unforced `SendHPUpdate` (`Group::BalanceHP`): a member it leaves as it was
+    /// gets no OP_HPUpdate. Before, one was sent on every cast.
+    #[tokio::test]
+    async fn a_balance_that_changes_nothing_sends_no_hp_update() {
+        use eq_rof2::ops::OP_HPUpdate;
+        let (mut s, caster, _) = zone_fixture();
+        let name = String::from_utf8_lossy(&s.entity.clients[&caster].name).to_string();
+        let mut group = crate::groups::Group::new(9, name.clone());
+        group.add_member(name, 1, false);
+        s.groups.groups.insert(9, group);
+        // the fixture has no base data (maximum 0), so the balance leaves the caster at its floor of 1
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.set_combat_hp(1);
+        c.send_hp_update(true);
+        c.outbox.clear();
+        let balance = spell(362, SE_BALANCE_HP, 0, 0, false);
+        s.tail_effect(caster, caster, &balance, 0, SE_BALANCE_HP, 0)
+            .await;
+        let sent = |s: &crate::Server| {
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_HPUpdate)
+        };
+        assert!(!sent(&s));
+    }
 
     /// SE_TossUp damages an NPC, SE_Destroy depops one of level 52 or less (SE_CallPet is not covered: it needs a pet).
     #[tokio::test]

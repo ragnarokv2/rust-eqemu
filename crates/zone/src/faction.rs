@@ -314,7 +314,7 @@ impl Server {
         let npc = a
             .npc
             .and_then(|id| self.entity.npcs.get(&(id as u16)).map(|n| (id as u16, n)));
-        let (me, mut target) = faction_sides(c, a.faction, npc.map(|(_, n)| n));
+        let (me, mut target) = faction_sides(c, a.faction, npc.map(|(_, n)| &**n));
         if let (Some(t), Some((id, _))) = (target.as_mut(), npc) {
             t.primary_faction = self.primary_faction_of(id);
         }

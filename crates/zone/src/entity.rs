@@ -18,7 +18,7 @@ use crate::{Server, log};
 pub struct EntityList {
     pub clients: BTreeMap<u16, Client>,
     /// the NPCs (ids come from the one allocator)
-    pub npcs: BTreeMap<u16, crate::npc::Npc>,
+    pub npcs: BTreeMap<u16, Box<crate::npc::Npc>>,
     pub corpses: BTreeMap<u16, crate::death::NpcCorpse>,
     pub doors: BTreeMap<u16, crate::doors::Door>,
     pub objects: BTreeMap<u16, crate::doors::Object>,
@@ -338,7 +338,7 @@ impl Server {
         let zoned = self.group_member_zoned_roles(id);
         self.trade_partner_npc_gone(id);
         let r = Removed {
-            npc: self.entity.npcs.remove(&id),
+            npc: self.entity.npcs.remove(&id).map(|n| *n),
             client: self.entity.detach_client(id),
             corpse: self.entity.corpses.remove(&id),
             object: self.entity.objects.remove(&id),

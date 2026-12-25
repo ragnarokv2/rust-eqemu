@@ -28,7 +28,7 @@ fn add_npc(s: &mut Server, id: u16, owner: Option<u16>) {
     n.id = id;
     n.current_hp = 100;
     n.pet = owner.map(|o| PetState::new(o, b"Owner".to_vec(), 0, 0, 0));
-    s.entity.npcs.insert(id, n);
+    s.entity.npcs.insert(id, n.into());
 }
 
 /// F-CMB-1: players may fight monsters, not another player's pet (nor their own).

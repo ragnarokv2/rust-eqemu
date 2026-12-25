@@ -96,13 +96,13 @@ fn tweaks() -> Vec<String> {
         "INSERT INTO {p}lootdrop (id, name) VALUES (1900012, 'g7b looter drop')".to_string(),
         "INSERT INTO {p}lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance, multiplier) VALUES (1900012, 1425, 1, 0, 100, 1)".to_string(),
         "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, loottable_id) VALUES (1900012, 'Looter_G7b', 2, 1, 1, 300, 0, 1, 1900012)".to_string(),
-        // a task of two steps that the GM completes by hand
+        // a task of two steps: the GM completes the first by hand, looting the ration does the second
         "INSERT INTO {p}tasks (id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, min_level, max_level, min_players, max_players, repeatable, enabled) \
          VALUES (9101, 2, 0, 0, 'G7b Errand', 'Two steps', 'Thanks', '', 0, 0, 0, 0, 0, 1, 1, 1, 1)"
             .to_string(),
         "INSERT INTO {p}task_activities (taskid, activityid, req_activity_id, step, activitytype, target_name, goalmethod, goalcount, npc_match_list, item_id_list, optional, min_x, min_y, min_z, max_x, max_y, max_z) VALUES \
          (9101, 0, -1, 0, 100, 'first', 0, 1, '', '', 0, 0, 0, 0, 0, 0, 0), \
-         (9101, 1, 0, 1, 100, 'second', 0, 1, '', '', 0, 0, 0, 0, 0, 0, 0)"
+         (9101, 1, 0, 1, 3, 'second', 0, 1, '', '1425', 0, 0, 0, 0, 0, 0, 0)"
             .to_string(),
     ]
 }
@@ -210,12 +210,8 @@ fn group7b_more_quest_events_of_gm_sessions() {
         gm.close_shop();
         pause(500).await;
 
-        // the task: assigned, first step, second step
-        for cmd in [
-            "#task assign 9101",
-            "#task update 9101 0",
-            "#task update 9101 1",
-        ] {
+        // the task: assigned, first step (a command raises no task_before_update; the loot below does)
+        for cmd in ["#task assign 9101", "#task update 9101 0"] {
             gm.say(cmd);
             pause(1500).await;
         }

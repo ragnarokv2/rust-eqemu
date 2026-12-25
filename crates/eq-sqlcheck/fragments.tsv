@@ -1,0 +1,13 @@
+# Values for names the source alone does not explain (function parameters, struct fields).
+# name<TAB>value, or path/file.rs:name<TAB>value for one file.
+accounts	login_accounts
+worlds	login_world_servers
+admins	login_server_admins
+tokens	login_api_tokens
+buy_lines_table	buyer_buy_lines
+trade_items_table	buyer_trade_items
+character_data_table	character_data
+dynamic_zone_members_table	dynamic_zone_members
+bot_data_table	bot_data
+queryserv/src/lfguild.rs:t	lfguild
+zone/src/gmcmd_gearup.rs:table	tool_gearup_armor_sets

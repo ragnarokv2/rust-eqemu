@@ -1699,7 +1699,8 @@ pub async fn serve(
                     st.tick_cpu_us.push(cpu().as_micros() as u32);
                 }
             }
-            _ = stream_tick.tick() => {
+            // Net::tick has nothing to do with no peer: a sleeping or empty zone is not woken 60 times a second
+            _ = stream_tick.tick(), if s.net.as_ref().is_some_and(|n| !n.peers.is_empty()) => {
                 let t0 = Instant::now();
                 if let Some(n) = s.net.as_mut() {
                     n.tick();

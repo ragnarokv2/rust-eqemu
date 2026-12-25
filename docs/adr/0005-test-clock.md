@@ -3,6 +3,9 @@
 Status: Accepted
 Date: 2026-12-25
 
+**Use a speed above 1 only for waiting (spawns, lockouts, buffs, day and night), not for fight figures.** At 10x on
+4 cores (debug build, zone in the test process) players swung up to 8 times less often per game second than at 1x.
+
 ## Context
 A bot run waits most of its life: cast times, recasts, regeneration tics, respawns, sleeps in the scenarios. The C++
 reads the system clock everywhere, and so did the port (zone, world, ucs, loginserver, queryserv, eq-db-repos,
@@ -26,6 +29,9 @@ the wall clock.
   restart with the same setting continues the date (the downtime counted at speed, so no saved time is in the
   future).
 - A zone that cannot keep up sets `eq_clock::take_lagged()` and the bot harness fails the run.
+- A fast server says so at boot. A normal build with `EQ_CLOCK` set warns that it ignores it.
+- The bot harness builds its fast servers into `target/fast`, so `target/debug` and `target/release` never hold one by
+  accident. Build one by hand with `--target-dir target/fast` too.
 
 ## Consequences
 - Without the feature every call is the call of the standard library or tokio behind an inlined newtype, and the SQL

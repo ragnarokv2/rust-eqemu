@@ -1691,19 +1691,45 @@ impl Server {
         if rows.is_empty() {
             return true;
         }
-        let (db, rows) = (&self.db.clone(), &rows);
-        // a lost reply does not say the rows are not there, and a purchase undone over stored rows is
-        // a free rank at the next login: the replace can be repeated
-        // shortcut: two lost tries (the database went down in between) still undo; queue the rows
-        // through the writer if that is ever seen
-        repeat(2, "SaveAA", || async move {
-            let mut conn = db.conn().await?;
-            db.repo::<CharacterAlternateAbilities>()
-                .replace_many(&mut conn, rows)
-                .await?;
-            Ok(())
-        })
-        .await
+        let (cid, unspent, spent) = (c.character_id, { c.pp.aapoints }, { c.pp.aapoints_spent });
+        // as in delete_aa_rows: not for a locked character, nor under a queued save with the old points
+        if self.writer.is_locked(cid) || self.writer.wait_at(cid, "SaveAA").await.is_err() {
+            return false;
+        }
+        // Fixed vs C++: the points go with the rows. Left to the next character save, a crash before
+        // it keeps a bought rank and the points it cost
+        let sql = format!(
+            "UPDATE {} SET aa_points = {unspent}, aa_points_spent = {spent} WHERE id = {cid}",
+            self.db.t("character_data")
+        );
+        // a job of the save queue: without an answer it is written again until there is one, so a
+        // purchase is taken back only when the write was given up and the rows are not there
+        let job = Arc::new((rows, sql));
+        let mark = self.writer.mark(cid);
+        self.writer
+            .submit(cid, move |db| {
+                let job = job.clone();
+                async move {
+                    let (rows, sql) = &*job;
+                    let written = async {
+                        let mut conn = db.conn().await?;
+                        let mut tx = conn.start_transaction(Default::default()).await?;
+                        db.repo::<CharacterAlternateAbilities>()
+                            .replace_many(&mut tx, rows)
+                            .await?;
+                        eq_db_repos::repo::query_affected(&mut tx, sql).await?;
+                        tx.commit().await?;
+                        Ok::<_, mysql_async::Error>(())
+                    }
+                    .await;
+                    ok(written, "SaveAA");
+                }
+            })
+            .await;
+        if self.writer.wait_at(cid, "SaveAA").await.is_err() {
+            log!(Debug, "The AA ranks of character {cid} are still queued");
+        }
+        !mark.lost()
     }
 
     /// Client::PurchaseAlternateAdvancementRank

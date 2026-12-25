@@ -34,8 +34,6 @@
 //! The player event of a finished trade is `pe_trade`; the hook `ZoneHooks::player_trade` is called beside it.
 //! Not ported: bot trades.
 
-use std::collections::HashMap;
-
 use eq_rof2::ops::{
     OP_CancelTrade, OP_FinishTrade, OP_TradeAcceptClick, OP_TradeBusy, OP_TradeCoins,
     OP_TradeRequest, OP_TradeRequestAck,
@@ -451,9 +449,7 @@ impl Server {
             let log = self.player_trade_log(other, id);
             self.hooks.player_trade(self, &log);
             let (mine, theirs) = (self.trade_coin(id), self.trade_coin(other));
-            // FinishTrade(other); other->FinishTrade(this)
-            self.finish_trade(id, other, theirs).await;
-            self.finish_trade(other, id, mine).await;
+            self.trade_swap(id, other, mine, theirs).await;
             self.trade_reset_both(id, other);
         }
         // All done
@@ -461,6 +457,66 @@ impl Server {
             if let Some(c) = self.cl(i) {
                 c.queue(OP_FinishTrade, vec![]);
             }
+        }
+    }
+
+    /// `FinishTrade(other)`; `other->FinishTrade(this)`. What both give and get is one job of the save
+    /// queue and one transaction: every item and coin is with one of the two.
+    pub(crate) async fn trade_swap(&mut self, a: u16, b: u16, mine: [u32; 4], theirs: [u32; 4]) {
+        let [cid, other] =
+            [a, b].map(|i| self.entity.clients.get(&i).map_or(0, |c| c.character_id));
+        self.hold_pay(cid);
+        self.items.tx_with = Some(other);
+        self.finish_trade(a, b, theirs).await;
+        self.finish_trade(b, a, mine).await;
+        let ops = self.take_held_saves(true);
+        // the earlier saves of both go first, their later ones after
+        self.writer.order(other, cid).await;
+        let mark = self.writer.mark(cid);
+        self.submit_held_saves(cid, ops).await;
+        self.writer.order(cid, other).await;
+        self.watch_trade([cid, other], mark);
+    }
+
+    fn watch_trade(&mut self, cids: [u32; 2], mark: crate::writer::Mark) {
+        // a sync writer and no database keep no count of what was lost
+        if self.writer.is_sync() || self.db.pool.is_none() || !mark.queued() {
+            return;
+        }
+        let loop_tx = self.answers.sender();
+        tokio::spawn(async move {
+            // an error: the loop is gone, and nobody is left to tell
+            if mark.next_written().await == Some(false)
+                && loop_tx
+                    .send(Box::new(move |s: &mut Server| s.undo_trade(cids)))
+                    .is_err()
+            {
+                log!(Debug, "No zone loop left for the answer to a trade");
+            }
+        });
+    }
+
+    /// The trade's transaction was given up: the tables have what each had before and the memory does
+    /// not, so both read theirs anew.
+    // shortcut: a save of the purse queued behind the trade still lands; a mark on those if it is seen
+    fn undo_trade(&mut self, cids: [u32; 2]) {
+        log!(
+            Error,
+            "A trade between characters [{}] and [{}] was not stored",
+            cids[0],
+            cids[1]
+        );
+        for c in self.entity.clients.values_mut() {
+            if !cids.contains(&c.character_id) {
+                continue;
+            }
+            c.message(
+                chat_color::RED,
+                "Your trade could not be saved. Nothing has changed hands.",
+            );
+            // nothing more of either is written from this memory
+            (c.items.loaded, c.currency_loaded) = (false, false);
+            c.kick("the trade was not saved");
         }
     }
 
@@ -611,23 +667,30 @@ impl Server {
 
     /// `FinishTrade(tradingWith)` for a player: `giver` receives `coin_in` (what `with` put in the
     /// window) and its trade slots go to `with`. `with == giver` is the cancel: everything goes back.
-    /// The caller resets the trade.
+    /// Its saves are one transaction, or part of the caller's (`trade_swap`). The caller resets the trade.
     pub(crate) async fn finish_trade(&mut self, giver: u16, with: u16, coin_in: [u32; 4]) {
         log!(
             Trading,
             "Finishing trade with client [{}]",
             self.name_of(with)
         );
-        let taker = self.entity.clients.get(&with).map(|c| c.character_id);
-        // a slot is not cleared once a save of its item on the receiver is lost: marked per slot, at
-        // the first copy, so another refused save (the coin, another item) does not leave it here
-        // shortcut: whatever the receiver queues between that copy and the clear counts too; a mark per
-        // job if an unrelated refusal in there ever leaves a slot with the giver
-        let mut marks: HashMap<i16, crate::writer::Mark> = HashMap::new();
+        let cid = self
+            .entity
+            .clients
+            .get(&giver)
+            .map_or(0, |c| c.character_id);
+        let outer = self.saves_held(cid);
+        if !outer {
+            self.hold_pay(cid);
+        }
+        // the coin leaves the window of `with` as it reaches `giver`: `saved_pp` counts it once
+        if let Some(c) = self.cl(with) {
+            c.trade.coin = [0; 4];
+        }
         self.add_money_to_pp(giver, coin_of(coin_in)).await;
         let same = giver == with;
         if !same && coin_in != [0; 4] {
-            Box::pin(self.save_coin_moved(with)).await;
+            Box::pin(self.save_coin(with)).await;
         }
         let allow = same || self.can_trade_fv_no_drop_item(giver);
         let range = invslot::TRADE_BEGIN..=invslot::TRADE_END;
@@ -638,19 +701,11 @@ impl Server {
                     continue;
                 };
                 if inst.is_class_bag() && inst.contents.is_empty() != filled {
-                    let mark = taker.map(|c| {
-                        marks
-                            .entry(slot)
-                            .or_insert_with(|| self.writer.mark(c))
-                            .clone()
-                    });
-                    self.trade_give(giver, with, slot, inst, allow, mark).await;
+                    self.trade_give(giver, with, slot, inst, allow).await;
                 }
             }
         }
         // step 2a: stackables into the partial stacks of the receiver
-        // set once a slot gave part of its units: only memory says so until the merge below is written
-        let mut split: Option<crate::writer::Mark> = None;
         for slot in range.clone() {
             for _ in 0..64 {
                 let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
@@ -691,12 +746,6 @@ impl Server {
                 if let Some(g) = self.cl(giver).and_then(|c| c.items.inv.get_mut(slot)) {
                     g.charges = left as i16;
                 }
-                let mark = taker.map(|c| {
-                    marks
-                        .entry(slot)
-                        .or_insert_with(|| self.writer.mark(c))
-                        .clone()
-                });
                 if !self
                     .put_item_in_inventory(with, part_slot, part, true)
                     .await
@@ -707,25 +756,13 @@ impl Server {
                     break;
                 }
                 if left == 0 {
-                    self.items.behind = mark;
                     self.delete_item_in_inventory(giver, slot, 0, false, true)
                         .await;
-                    self.items.behind = None;
                     break;
                 }
-                split = split.or(mark);
             }
         }
         // step 2b: merge partial stacks inside the window, so step 3 does not overwrite one
-        // one transaction for the giver: the slot that empties goes only with the one that took its units
-        // (step 3 leaves the giver's rows as they are when the receiver's write is lost), and not at
-        // all when what step 2a gave the receiver is lost
-        let cid = self
-            .entity
-            .clients
-            .get(&giver)
-            .map_or(0, |c| c.character_id);
-        self.hold_pay(cid);
         for slot in range.clone().rev() {
             let Some(c) = self.cl(giver) else { break };
             let Some(inst) = c.items.inv.get(slot).cloned() else {
@@ -763,12 +800,6 @@ impl Server {
             if let Some(g) = c.items.inv.get_mut(slot) {
                 g.charges = left as i16;
             }
-            // units of one slot are in the other now: neither is cleared unless all of them arrived
-            if let Some(mark) = &split {
-                for s in filled.iter().chain([&slot]) {
-                    marks.insert(*s, mark.clone());
-                }
-            }
             for bias in filled {
                 self.inv_save(giver, crate::inventory::Save::Slot(bias))
                     .await;
@@ -781,29 +812,20 @@ impl Server {
                     .await;
             }
         }
-        self.items.behind = split;
-        self.commit_pay(cid).await;
-        self.items.behind = None;
         // step 3: everything else
         for slot in range {
             let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
                 continue;
             };
-            let mark = taker.map(|c| {
-                marks
-                    .entry(slot)
-                    .or_insert_with(|| self.writer.mark(c))
-                    .clone()
-            });
-            self.trade_give(giver, with, slot, inst, allow, mark).await;
+            self.trade_give(giver, with, slot, inst, allow).await;
+        }
+        if !outer {
+            self.commit_pay(cid).await;
         }
     }
 
     /// One item of step 1 / step 3 of `FinishTrade`: into the receiver's free slot, or back onto the
-    /// giver's cursor when it cannot go (no drop, no room); then out of the trade slot. The
-    /// receiver's copy is saved (and waited for: the characters' saves are on separate queues) before the
-    /// giver's slot is cleared, so a crash in between duplicates the item at worst (the trade slot comes back
-    /// into the inventory at the next login).
+    /// giver's cursor when it cannot go (no drop, no room); then out of the trade slot.
     async fn trade_give(
         &mut self,
         giver: u16,
@@ -811,7 +833,6 @@ impl Server {
         slot: i16,
         inst: ItemInstance,
         allow_no_drop: bool,
-        mark: Option<crate::writer::Mark>,
     ) {
         let kind = if inst.is_class_bag() {
             "container"
@@ -884,15 +905,8 @@ impl Server {
             log!(Trading, "Item [{}] returned to the giver", inst.item.name());
             self.push_item_on_cursor(giver, inst, true).await;
         }
-        // the two characters' saves run on separate queues: the receiver's copy reaches the database
-        // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at
-        // worst), and the slot is not cleared at all when the copy was lost
-        if placed {
-            self.items.behind = mark;
-        }
         self.delete_item_in_inventory(giver, slot, 0, false, true)
             .await;
-        self.items.behind = None;
     }
 
     /// `Handle_OP_CancelTrade` (and the cleanup of a disconnect, zone change or death) for a player
@@ -935,11 +949,10 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::inventory_profile::invslot;
 
-    /// FinishTrade between two players: the item reaches the receiver, and the receiver's saves are waited
-    /// for before the giver's trade slot is cleared (the two characters' saves are on separate queues).
-    /// Before, the giver's clear could reach the database first, and a crash lost the item.
+    /// FinishTrade between two players: the item reaches the receiver, and the receiver's copy and the
+    /// giver's cleared slot are saved as one batch.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_traded_item_is_saved_on_the_receiver_before_it_leaves_the_giver() {
+    async fn a_traded_item_is_saved_with_the_slot_it_left() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
         let mut ids = vec![];
         for (n, name) in [(31u32, "Giver"), (32, "Taker")] {
@@ -965,8 +978,7 @@ mod tests {
             .items
             .inv
             .put_item(invslot::TRADE_BEGIN, inst);
-        let f0 = s.writer.flushes(32);
-        s.finish_trade(giver, taker, [0; 4]).await;
+        s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
         assert!(
             s.cl(giver)
                 .unwrap()
@@ -985,10 +997,10 @@ mod tests {
                 .is_some_and(|i| i.id() == 1234)),
             "the taker has it"
         );
-        assert_eq!(
-            s.writer.flushes(32) - f0,
-            1,
-            "the taker's save was waited for"
-        );
+        let [batch] = &s.items.batches[..] else {
+            panic!("one batch: {:?}", s.items.batches)
+        };
+        assert!(batch.contains(&format!("slot {}", invslot::TRADE_BEGIN)));
+        assert!(batch.iter().any(|op| op == "of 32"), "{batch:?}");
     }
 }

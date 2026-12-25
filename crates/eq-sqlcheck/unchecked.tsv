@@ -322,8 +322,6 @@ dynamic	crates/zone/src/task_manager.rs	call 1
 dynamic	crates/zone/src/task_manager.rs	call 2
 dynamic	crates/zone/src/trader.rs	call 1
 dynamic	crates/zone/src/trader.rs	call 2
-dynamic	crates/zone/src/trader.rs	call 3
-dynamic	crates/zone/src/trader.rs	call 4
 dynamic	crates/zone/src/tradeskills.rs	call 1
 dynamic	crates/zone/src/tradeskills.rs	call 2
 dynamic	crates/zone/src/world_containers_tests.rs	call 1
@@ -1850,7 +1848,7 @@ unread	crates/zone/src/spawngroup.rs	table name {sg} is built at run time: SELEC
 unread	crates/zone/src/task_manager.rs	cannot be prepared as written: REPLACE INTO character_activities (charid, taskid, activityid, donecount, completed) VALUES 1
 unread	crates/zone/src/task_manager.rs	table name {ca_repo::table_name} is built at run time: SELECT 1 FROM {ca_repo::table_name} WHERE `charid` = 1 ORDER BY `taskid` ASC, `activityid` ASC
 unread	crates/zone/src/task_manager.rs	table name {comp_repo::table_name} is built at run time: SELECT 1 FROM {comp_repo::table_name} WHERE `charid` = 1 ORDER BY `completedtime` ASC, `taskid` ASC,
-unread	crates/zone/src/trader.rs	cannot be prepared as written: CREATE TRIGGER _full BEFORE INSERT ON 1 FOR EACH ROW BEGIN IF NEW.1 = 991002 THEN 1; END IF; END
+unread	crates/zone/src/trader.rs	cannot be prepared as written: CREATE TRIGGER _full BEFORE INSERT ON 1 FOR EACH ROW BEGIN IF NEW.1 = 1 THEN 1; END IF; END
 unread	crates/zone/src/tradeskills.rs	cannot be prepared as written: INSERT INTO char_recipe_list (char_id, recipe_id, madecount) VALUES 1 ON DUPLICATE KEY UPDATE char_i
 unread	crates/zone/src/tradeskills.rs	cannot be prepared as written: SELECT id FROM tradeskill_recipe WHERE learned_by_item_id = 1 1
 unread	crates/zone/src/tradeskills.rs	cannot be prepared as written: SELECT tr.id, tr.name, tr.trivial, SUM(tre.componentcount), tr.tradeskill, tr.must_learn FROM trades

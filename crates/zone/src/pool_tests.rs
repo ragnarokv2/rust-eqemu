@@ -14,6 +14,7 @@ use eq_rof2::ops::{OP_GMKick, OP_SpecialMesg};
 
 use crate::client::Client;
 use crate::db::Db;
+use crate::inventory::InvOp;
 use crate::itest::{pool_of_one, server, with_scratch};
 
 /// Longer than any of these takes; without the second connection they never end.
@@ -144,8 +145,7 @@ async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
             .await
             .unwrap();
         faults.down.store(true, Ordering::SeqCst);
-        let mark = s.writer.mark(7);
-        in_time(s.delete_claimed_parcel(claim, 7, &p, true, mark)).await;
+        assert!(in_time(s.commit_claimed_parcel(claim, 7, &p, vec![])).await);
         tokio::time::sleep(Duration::from_millis(500)).await;
         faults.down.store(false, Ordering::SeqCst);
         in_time(s.writer.hold_at(7, "test")).await.unwrap();
@@ -282,62 +282,39 @@ async fn raw(db: &Db, sql: String) {
     assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
 }
 
-/// The queued delete of a paid parcel is made however late it runs, and only of the row that was paid.
+/// The queued delete is only of the row that was paid.
 #[tokio::test]
-async fn a_late_delete_of_a_claimed_parcel_is_made_and_only_of_that_row() {
-    let tables: &[(&str, &str)] = &[("character_parcels", ""), ("character_data", "")];
-    with_scratch(tables, |db| async move {
+async fn a_queued_parcel_delete_is_only_of_that_row() {
+    with_scratch(&[("character_parcels", "")], |db| async move {
         let p = a_parcel(&db).await;
         let t = db.t("character_parcels");
-        raw(
-            &db,
-            format!(
-                "INSERT INTO {} (id, account_id, name, last_login) VALUES (7, 1, 'a', {})",
-                db.t("character_data"),
-                eq_db_repos::now() + 600
-            ),
-        )
-        .await;
+        // the id is another character's parcel by now
+        raw(&db, format!("UPDATE {t} SET char_id = 8 WHERE id = 1")).await;
         let (mut s, _rx) = server(0, db.clone(), vec![]);
         s.writer.set_sync(false);
-        let id = client(&mut s, 7);
-        holding(&s, 7).await;
         let claim = db.own_conn().await.unwrap();
-        let mark = s.writer.mark(7);
-        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
+        // a save that fails on the claim's connection, so that the queue makes it
+        let ops = vec![InvOp::Sql("SIGNAL SQLSTATE '40001'".into())];
+        s.commit_claimed_parcel(claim, 7, &p, ops).await;
+        let claim = db.own_conn().await.unwrap();
+        assert!(s.commit_claimed_parcel(claim, 7, &p, vec![]).await);
         s.writer.hold_at(7, "test").await.unwrap();
         let count = format!("SELECT COUNT(*) FROM {t}");
-        assert_eq!(one_u32(&db, count.clone()).await, 0, "made though late");
-        // the id is another character's parcel by now
-        raw(
-            &db,
-            format!("INSERT INTO {t} (id, char_id, item_id, quantity) VALUES (1, 8, 1001, 1)"),
-        )
-        .await;
-        let claim = db.own_conn().await.unwrap();
-        let mark = s.writer.mark(7);
-        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
-        s.writer.hold_at(7, "test").await.unwrap();
         assert_eq!(one_u32(&db, count).await, 1, "another's row stays");
-        let _ = id;
     })
     .await;
 }
 
-/// A paid parcel's delete waits behind the payment; the payment is then refused: the parcel stays.
+/// What a parcel paid is refused: the parcel stays.
 #[tokio::test]
-async fn a_queued_parcel_delete_is_not_made_when_what_it_paid_is_lost() {
+async fn a_parcel_whose_payment_is_refused_stays() {
     with_scratch(&[("character_parcels", "")], |db| async move {
         let p = a_parcel(&db).await;
         let (mut s, _rx) = server(0, db.clone(), vec![]);
         s.writer.set_sync(false);
-        let mark = s.writer.mark(7);
-        s.writer
-            .submit(7, |_| async { crate::db::note_refused() })
-            .await;
         let claim = db.own_conn().await.unwrap();
-        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
-        s.writer.hold_at(7, "test").await.unwrap();
+        let ops = vec![InvOp::Sql("SIGNAL SQLSTATE '45000'".into())];
+        assert!(!s.commit_claimed_parcel(claim, 7, &p, ops).await);
         let count = format!("SELECT COUNT(*) FROM {}", db.t("character_parcels"));
         assert_eq!(one_u32(&db, count).await, 1);
     })
@@ -384,12 +361,19 @@ async fn a_trade_whose_receiver_is_not_saved_takes_nothing_from_the_giver() {
         let t = db.t("inventory");
         raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.character_id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
         let (mut s, giver, taker) = a_trade(&db).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
+        s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
         s.writer.hold_all().await.unwrap();
         assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 0);
         assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 1, "the giver keeps it");
-        assert!(s.writer.flush(32).await.is_err(), "told once");
-        assert!(s.writer.flush(32).await.is_ok());
+        assert!(s.writer.flush(31).await.is_err(), "told once");
+        assert!(s.writer.flush(31).await.is_ok());
+        // both read what they have anew
+        s.finish_one().await;
+        s.run_deferred().await;
+        for id in [giver, taker] {
+            let c = s.cl(id).unwrap();
+            assert!(!c.items.loaded && !c.currency_loaded);
+        }
     })
     .await;
 }
@@ -413,7 +397,7 @@ async fn a_trade_of_two_part_stacks_whose_receiver_is_not_saved_loses_no_units()
         }
         raw(&db, format!("DELETE FROM {t}")).await;
         raw(&db, format!("INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (31, {first}, 1001, 5, '', 0), (31, {first} + 1, 1001, 5, '', 0)")).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
+        s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
         s.writer.hold_all().await.unwrap();
         let units = format!("SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {t} WHERE character_id = 31");
         assert_eq!(one_u32(&db, units).await, 10);
@@ -441,28 +425,10 @@ async fn a_trade_into_a_part_stack_that_is_not_saved_loses_no_units() {
         raw(&db, format!("DELETE FROM {t}")).await;
         raw(&db, format!("INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (31, {first}, 1001, 5, '', 0), (31, {first} + 1, 1001, 18, '', 0), (32, {held}, 1001, 18, '', 0)")).await;
         raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.character_id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
+        s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
         s.writer.hold_all().await.unwrap();
         let units = format!("SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {t} WHERE character_id = 31");
         assert_eq!(one_u32(&db, units).await, 23);
-    })
-    .await;
-}
-
-/// A refused save of something else of the receiver (the coin) does not leave the given item with
-/// the giver as well.
-#[tokio::test]
-async fn an_unrelated_refused_save_of_the_receiver_does_not_keep_the_giver_the_item() {
-    let tables = [INVENTORY_TABLES, &[("character_currency", "")]].concat();
-    with_scratch(&tables, |db| async move {
-        let t = db.t("character_currency");
-        raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
-        let (mut s, giver, taker) = a_trade(&db).await;
-        s.finish_trade(giver, taker, [1, 0, 0, 0]).await;
-        s.writer.hold_all().await.unwrap();
-        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 1);
-        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 0);
-        assert!(s.writer.flush(32).await.is_err(), "the coin was refused");
     })
     .await;
 }
@@ -491,28 +457,29 @@ async fn a_trade_after_a_dropped_save_is_not_made() {
     .await;
 }
 
-/// The giver's save waited and the character has entered a zone since: the receiver has the item, so
-/// its removal is made all the same.
+/// The trade waited and one of the two has entered a zone since: none of it is made.
 #[tokio::test]
-async fn a_late_removal_of_a_traded_item_is_made() {
-    with_scratch(INVENTORY_TABLES, |db| async move {
-        raw(
-            &db,
-            format!(
-                "INSERT INTO {} (id, account_id, name, last_login) VALUES (31, 1, 'a', {})",
-                db.t("character_data"),
-                eq_db_repos::now() + 600
-            ),
-        )
+async fn a_late_trade_is_not_made_when_either_side_has_entered_a_zone() {
+    for entered in [31, 32] {
+        with_scratch(INVENTORY_TABLES, |db| async move {
+            raw(
+                &db,
+                format!(
+                    "INSERT INTO {} (id, account_id, name, last_login) VALUES ({entered}, 1, 'a', {})",
+                    db.t("character_data"),
+                    eq_db_repos::now() + 600
+                ),
+            )
+            .await;
+            let (mut s, giver, taker) = a_trade(&db).await;
+            holding(&s, 31).await;
+            s.trade_swap(giver, taker, [0; 4], [0; 4]).await;
+            s.writer.hold_all().await.unwrap();
+            assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 0, "{entered}");
+            assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 1, "{entered}");
+        })
         .await;
-        let (mut s, giver, taker) = a_trade(&db).await;
-        holding(&s, 31).await;
-        s.finish_trade(giver, taker, [0; 4]).await;
-        s.writer.hold_all().await.unwrap();
-        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 1);
-        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 0);
-    })
-    .await;
+    }
 }
 
 /// A sale's writes (the coin, the slot cleared) with the database away and the full save queued behind

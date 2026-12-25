@@ -225,7 +225,11 @@ pub fn build_inventory(
             Error,
             "Error loading inventory for char_id {char_id} from the database."
         );
-        return built;
+        // fixed: the C++ stops here even with a shared bank, and a put into one of its slots then
+        // replaces the item it did not show
+        if raw.bank_rows.is_empty() {
+            return built;
+        }
     }
     for r in &raw.rows {
         if r.guid != 0 {
@@ -459,8 +463,7 @@ impl Db {
         Ok(())
     }
 
-    /// The read half of GetInventory + GetSharedBank. Empty `rows` mean the character has no
-    /// inventory rows (the shared bank is then not read either, as in the C++).
+    /// The read half of GetInventory + GetSharedBank.
     pub async fn read_inventory_raw(&self, c: &mut Conn, char_id: u32) -> R<InventoryRaw> {
         let rows = self
             .repo::<Inventory>()
@@ -481,9 +484,6 @@ impl Db {
             evolving,
             ..Default::default()
         };
-        if raw.rows.is_empty() {
-            return Ok(raw);
-        }
         raw.timestamps = self.item_recast_timestamps(c, char_id).await?;
         raw.bank_account = self.account_id_by_char(c, char_id).await?;
         if raw.bank_account != 0 {
@@ -495,8 +495,8 @@ impl Db {
         Ok(raw)
     }
 
-    /// SharedDatabase::GetInventory(Client*): Ok(false) when the character has no inventory rows
-    /// (the shared bank is then not read either, as in the C++).
+    /// SharedDatabase::GetInventory(Client*): Ok(false) when the character has no inventory rows and
+    /// its account no shared bank ones.
     pub async fn get_inventory(
         &self,
         c: &mut Conn,

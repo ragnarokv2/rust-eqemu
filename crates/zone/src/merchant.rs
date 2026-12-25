@@ -634,12 +634,14 @@ pub(crate) fn add_copper(pp: &mut PlayerProfile_Struct, mut copper: u64) {
     pp.copper = pp.copper.saturating_add(copper as i32);
 }
 
-/// A sale whose transaction is queued: what the leaving character's save needs to know of it.
+/// A sale or a purchase whose transaction is queued: what the character's next save needs to know of it.
 #[derive(Clone)]
 pub struct PendingSale {
     key: u64,
     pub(crate) mark: Mark,
     pub(crate) price: u32,
+    /// a purchase: the price has left the purse already, and goes back when it was not stored
+    pub(crate) bought: bool,
 }
 
 /// What is left of a sale once its transaction is over (`finish_sale`).
@@ -1456,7 +1458,9 @@ impl Server {
             }
         }
         self.hold_coin(id);
+        let mark = self.writer.mark(char_id);
         self.commit_pay(char_id).await;
+        self.watch_buy(id, mark, total_price);
 
         let mpo = Merchant_Sell_Struct {
             npcid: mp.npcid,
@@ -1666,6 +1670,7 @@ impl Server {
                 key: sale.key,
                 mark: mark.clone(),
                 price,
+                bought: false,
             });
         }
         // nothing queued (a locked character, nothing loaded to write): nothing is sold
@@ -1688,6 +1693,67 @@ impl Server {
                 }));
             }
         });
+    }
+
+    /// A purchase shows at once, as upstream; what its transaction came to is looked at when it is over.
+    ///
+    /// shortcut: another coin save before the answer writes the purse without the price, and a temporary
+    /// merchant's stock stays reduced; holding the purchase until its commit would close both.
+    fn watch_buy(&mut self, id: u16, mark: Mark, price: u32) {
+        // a sync writer and no database keep no count of what was lost
+        if self.writer.is_sync() || self.db.pool.is_none() || !mark.queued() {
+            return;
+        }
+        let key: u64 = rand::random();
+        let Some(c) = self.cl(id) else { return };
+        c.pending_sales.push(PendingSale {
+            key,
+            mark: mark.clone(),
+            price,
+            bought: true,
+        });
+        let loop_tx = self.answers.sender();
+        tokio::spawn(async move {
+            if let Some(written) = mark.next_written().await {
+                // an error: the loop is gone, and nobody is left to tell
+                if loop_tx
+                    .send(Box::new(move |s: &mut Server| s.finish_buy(key, written)))
+                    .is_err()
+                {
+                    log!(Debug, "No zone loop left for the answer to a purchase");
+                }
+            }
+        });
+    }
+
+    /// The end of a purchase's transaction. Refused: the tables have neither the item nor the price, so
+    /// the purse gets the price back and the buyer reads both anew (the memory has an item they do not).
+    fn finish_buy(&mut self, key: u64, written: bool) {
+        // by the key: a death gives the buyer a new entity id. A session that left is not here: its
+        // leaving save has added the price
+        let found = self.entity.clients.values_mut().find_map(|c| {
+            let n = c.pending_sales.iter().position(|p| p.key == key)?;
+            let price = c.pending_sales.remove(n).price;
+            Some((c, price))
+        });
+        let Some((c, price)) = found else { return };
+        if written {
+            return;
+        }
+        log!(
+            Error,
+            "A purchase by character [{}] was not stored",
+            c.character_id
+        );
+        c.add_money_to_pp(u64::from(price), false);
+        c.send_money_update();
+        c.message(
+            chat_color::RED,
+            "Your purchase could not be saved. You have not been charged.",
+        );
+        // nothing more of the inventory is written from this memory
+        c.items.loaded = false;
+        c.kick("the purchase was not saved");
     }
 
     /// The rest of `handle_shop_player_sell` once its transaction is over. The session that sold may
@@ -2232,7 +2298,7 @@ impl Server {
 // -------------------------------------------------------------------------
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #[test]
     fn add_money_to_pp_saturates_instead_of_wrapping() {
         let rules = Default::default();
@@ -2392,7 +2458,7 @@ mod tests {
         (s, id, npc)
     }
 
-    fn row(slot: u32, f: impl FnOnce(&mut MerchantEntry)) -> MerchantEntry {
+    pub(crate) fn row(slot: u32, f: impl FnOnce(&mut MerchantEntry)) -> MerchantEntry {
         let mut e = MerchantEntry {
             merchant_id: 77,
             slot,
@@ -3112,7 +3178,7 @@ end
 
     /// Character 991003 with 10 platinum and `charges` of a ware to sell (more than one: a stack), rows
     /// and all, the writes queued as in a running zone: (server, client, merchant, slot, the sale of one).
-    async fn a_seller(
+    pub(crate) async fn a_seller(
         db: &crate::db::Db,
         charges: i16,
     ) -> (Server, u16, u16, i16, Merchant_Purchase_Struct) {
@@ -3159,7 +3225,7 @@ end
         (s, id, npc, slot, sell)
     }
 
-    const SELLER_TABLES: &[(&str, &str)] = &[
+    pub(crate) const SELLER_TABLES: &[(&str, &str)] = &[
         ("inventory", ""),
         ("character_currency", ""),
         ("character_data", ""),
@@ -3168,7 +3234,7 @@ end
     ];
 
     /// The coin of the seller's row, in copper.
-    async fn coin_row(db: &crate::db::Db) -> i64 {
+    pub(crate) async fn coin_row(db: &crate::db::Db) -> i64 {
         let sql = format!(
             "SELECT platinum * 1000 + gold * 100 + silver * 10 + copper FROM {} WHERE id = 991003",
             db.t("character_currency")

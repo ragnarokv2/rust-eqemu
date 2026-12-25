@@ -9,11 +9,13 @@
 //! veteran rewards are read when the first client asks (a reload keeps them), a reward claim does
 //! not save the character at once (the inventory write is queued as every item move is).
 
+use eq_db_repos::repo::query_affected;
 use eq_db_repos::tables::{
     account_rewards::AccountRewards, character_evolving_items::CharacterEvolvingItems,
     veteran_reward_templates::VeteranRewardTemplates,
 };
 use eq_rof2::ops::*;
+use mysql_async::prelude::Queryable;
 
 use crate::Server;
 use crate::db::ok;
@@ -324,6 +326,15 @@ impl Server {
         let Some(account) = self.cl(id).map(|c| c.account_id) else {
             return;
         };
+        // a claim still in the save queue is not in the list it asks for
+        if let Some(cid) = self.cl(id).map(|c| c.character_id)
+            && self.writer.wait_at(cid, "vet rewards").await.is_err()
+        {
+            log!(
+                Debug,
+                "The vet rewards list is read with saves still queued"
+            );
+        }
         let db = self.db.clone();
         let rows: Vec<AccountRewards> = ok(
             async {
@@ -351,14 +362,20 @@ impl Server {
     /// `Client::TryReward`: a free general slot, the reward on the account and in the templates;
     /// one is taken off the account and the item (with the others inside when it is a bag) goes
     /// in the free slot. A lore conflict still uses the reward up (as upstream).
+    /// The one taken off and the item are one transaction (the C++ writes them apart), and nothing is
+    /// given unless that one row was taken off.
     async fn try_reward(&mut self, id: u16, claim: u32) -> bool {
         let Some(c) = self.cl(id) else { return false };
-        let account = c.account_id;
+        let (account, cid, loaded) = (c.account_id, c.character_id, c.items.loaded);
         let Some(slot) =
             (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).find(|s| c.items.inv.get(*s).is_none())
         else {
             return false;
         };
+        // the item can be saved, and the claim before this one is in the tables
+        if !loaded || self.writer.flush_at(cid, "vet claim").await.is_err() {
+            return false;
+        }
         let db = self.db.clone();
         let rows = async {
             let mut c = db.conn().await?;
@@ -386,30 +403,55 @@ impl Server {
         else {
             return false;
         };
+        // run twice it takes one off: the save queue repeats a transaction whose COMMIT reply was lost
+        let table = self.db.t("account_rewards");
+        let row = format!("`account_id` = {account} AND `reward_id` = {claim}");
         let sql = if amount == 1 {
-            format!(
-                "DELETE FROM `account_rewards` WHERE `account_id` = {account} AND `reward_id` = {claim}"
-            )
+            format!("DELETE FROM `{table}` WHERE {row} AND `amount` = 1")
         } else {
-            format!(
-                "UPDATE `account_rewards` SET `amount` = (`amount` - 1) WHERE `account_id` = {account} AND `reward_id` = {claim}"
-            )
+            let left = amount - 1;
+            format!("UPDATE `{table}` SET `amount` = {left} WHERE {row} AND `amount` = {amount}")
         };
-        crate::db::ok(
-            async {
-                let mut c = db.conn().await?;
-                eq_db_repos::repo::query_affected(&mut c, &sql).await
+        // the row is taken first and stays locked until the item is committed with it: a second claim
+        // of the account waits here and finds it gone
+        let taken = async {
+            let mut c = self.db.own_conn().await?;
+            c.query_drop("START TRANSACTION").await?;
+            let n = query_affected(&mut c, &sql).await?;
+            Ok::<_, mysql_async::Error>((c, n))
+        }
+        .await;
+        let conn = match taken {
+            Ok((c, 1..)) => c,
+            Ok(_) => return false,
+            Err(e) => {
+                ok::<()>(Err(e), "AccountRewardsRepository::UpdateOne");
+                return false;
             }
-            .await,
-            "account reward claim",
-        );
-        let Some((first, charges, _)) = reward.items.first().cloned() else {
+        };
+        self.hold_pay(cid);
+        self.give_reward(id, slot, &reward).await;
+        let ops = self.take_held_saves(true);
+        if self
+            .commit_claimed(conn, cid, ops, sql, "vet reward claim")
+            .await
+        {
             return true;
+        }
+        // nothing is written and the claim stays: the item goes again
+        self.delete_item_in_inventory(id, slot, 0, true, false)
+            .await;
+        false
+    }
+
+    async fn give_reward(&mut self, id: u16, slot: i16, reward: &VetReward) {
+        let Some((first, charges, _)) = reward.items.first().cloned() else {
+            return;
         };
         let ids: Vec<u32> = reward.items.iter().map(|i| i.0).collect();
         self.load_items(ids).await;
         let Some(base) = self.get_item(first) else {
-            return true;
+            return;
         };
         let is_bag = base.ItemClass == 1;
         let mut conflict = self
@@ -442,11 +484,10 @@ impl Server {
             claim_inst.contents.insert((y - 1) as u8, inst);
         }
         if conflict {
-            return true;
+            return;
         }
         Box::pin(self.put_item_in_inventory(id, slot, claim_inst.clone(), false)).await;
         self.send_item_packet(id, slot, &claim_inst, packet_type::TRADE);
-        true
     }
 
     /// `Handle_OP_KickPlayers`: KickPlayers_Struct {name[64], unknown, kick_expedition,

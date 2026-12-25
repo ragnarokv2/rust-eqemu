@@ -240,10 +240,16 @@ impl Server {
         }
     }
 
-    /// Client::SaveCurrency of the coin moves
-    async fn save_coin(&mut self, id: u16) {
-        if let Some(c) = self.entity.clients.get(&id) {
-            let (cid, pp) = (c.character_id, c.pp.clone());
+    /// Client::SaveCurrency: part of the held transaction when there is one (written on its own it would
+    /// land before the items, and a later held row would override it)
+    pub(crate) async fn save_coin(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (cid, pp, items) = (c.character_id, c.saved_pp(), c.items.loaded);
+        if items && self.saves_held(cid) {
+            self.hold_coin(id);
+        } else {
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
     }
@@ -284,6 +290,19 @@ impl Server {
         let coin = c.trade.coin;
         c.trade = TradeState::default();
         c.queue(OP_FinishTrade, vec![]);
+        let cid = c.character_id;
+        // what the NPC takes and what it pays are one transaction: a lost write keeps both as they were
+        self.hold_pay(cid);
+        // the saved cursor counted the window's coin until now
+        if coin != [0; 4] {
+            self.save_coin(id).await;
+        }
+        self.npc_hand_in(id, npc, coin).await;
+        self.commit_pay(cid).await;
+    }
+
+    /// FinishTrade(npc), inside the transaction `handle_trade_accept_click` holds open
+    async fn npc_hand_in(&mut self, id: u16, npc: u16, coin: [u32; 4]) {
         // take ownership of all trade slot items; the instances wait in `handin_items` for the
         // hand-in to give back what the NPC does not use
         let mut items = vec![];
@@ -820,8 +839,7 @@ impl Server {
         // `FinishTrade(this)` is `AddMoneyToPP(trade cp.., true)` (trading.cpp:330, client_packet.cpp:4341): the client is
         // sent its purse after the cancel, coin or not
         send_purse(c);
-        let (cid, pp) = (c.character_id, c.pp.clone());
-        crate::writer::save_currency(&self.writer, cid, &pp).await;
+        self.save_coin(id).await;
         self.trade_return_items(id).await;
     }
 
@@ -872,10 +890,7 @@ impl Server {
         for id in ids {
             self.trade_return_items(id).await;
             // FinishTrade's AddMoneyToPP saves the coin that came back (trade_npc_removed)
-            if let Some(c) = self.entity.clients.get(&id) {
-                let (cid, pp) = (c.character_id, c.pp.clone());
-                crate::writer::save_currency(&self.writer, cid, &pp).await;
-            }
+            self.save_coin(id).await;
         }
     }
 
@@ -910,6 +925,12 @@ impl Server {
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
+        // this can run inside a hand-in's transaction (another player's return): that one is set aside, not dropped
+        let outer = (
+            std::mem::take(&mut self.items.tx_ops),
+            self.items.tx_open,
+            self.items.tx_only,
+        );
         self.hold_inventory_saves();
         // ResetTrade / FinishTrade(this) show each item where it went (`SendItemPacket`, trading.cpp:309)
         self.put_item_in_inventory(id, to, inst, client_update)
@@ -917,7 +938,32 @@ impl Server {
         self.inv_save(id, Save::Clear(from)).await;
         let ops = self.take_held_saves(true);
         self.submit_held_saves(cid, ops).await;
+        (self.items.tx_ops, self.items.tx_open, self.items.tx_only) = outer;
     }
+}
+
+impl crate::client::Client {
+    /// The profile as it is saved: coin in a trade window is its owner's until it changes hands, so it is
+    /// written as coin on their cursor (the purse is saved without it, as upstream).
+    pub(crate) fn saved_pp(&self) -> Box<crate::structs::emu::PlayerProfile_Struct> {
+        let mut pp = self.pp.clone();
+        park_coin(&mut pp, self.trade.coin);
+        pp
+    }
+
+    /// The purse, as the columns copper, silver, gold, platinum.
+    pub(crate) fn purse(&self) -> [i32; 4] {
+        let pp = &self.pp;
+        [pp.copper, pp.silver, pp.gold, pp.platinum]
+    }
+}
+
+/// The window's coin onto the cursor of a profile about to be saved.
+pub(crate) fn park_coin(pp: &mut crate::structs::emu::PlayerProfile_Struct, coin: [u32; 4]) {
+    pp.copper_cursor = pp.copper_cursor.saturating_add_unsigned(coin[0]);
+    pp.silver_cursor = pp.silver_cursor.saturating_add_unsigned(coin[1]);
+    pp.gold_cursor = pp.gold_cursor.saturating_add_unsigned(coin[2]);
+    pp.platinum_cursor = pp.platinum_cursor.saturating_add_unsigned(coin[3]);
 }
 
 /// The window's coin back into the purse, which holds no more than `i32::MAX` of a type.

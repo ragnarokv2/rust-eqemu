@@ -30,5 +30,5 @@ clippy::let_underscore_must_use	server	9
 clippy::let_underscore_must_use	tools	7
 clippy::let_underscore_must_use	ucs	6
 clippy::let_underscore_must_use	world	36
-clippy::let_underscore_must_use	zone	317
+clippy::let_underscore_must_use	zone	316
 clippy::undocumented_unsafe_blocks	eq-bot	3

@@ -2487,9 +2487,8 @@ impl Server {
                 };
                 if c.take_money_from_pp(copper, update_client) {
                     // SaveCurrency (RecalcWeight: RoF2 coin has no weight)
-                    let (cid, loaded, pp) = (c.character_id, c.currency_loaded, c.pp.clone());
-                    if loaded {
-                        crate::writer::save_currency(&self.writer, cid, &pp).await;
+                    if c.currency_loaded {
+                        self.save_coin(client as u16).await;
                     }
                 }
             }

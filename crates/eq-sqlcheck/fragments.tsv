@@ -15,3 +15,6 @@ zone/src/guild_bank.rs:cursor_filter	`character_id` = 1 AND (`slot_id` = 1 OR `s
 # temporary copies of a row, so they have the columns of the table they are copied from
 eq-bot/tests/diff_spells/mod.rs:t_b	npc_types
 eq-bot/tests/diff_spells/mod.rs:t_s	spawn2
+zone/src/itest_save_safety.rs:held	inventory
+zone/src/itest_save_safety.rs:event	INSERT
+zone/src/itest_save_safety.rs:when	FALSE

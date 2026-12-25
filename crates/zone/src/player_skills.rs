@@ -537,7 +537,7 @@ impl Server {
         if amount > 0
             && let Some(c) = self.entity.clients.get(&id)
         {
-            let (cid, pp) = (c.character_id, c.pp.clone());
+            let (cid, pp) = (c.character_id, c.saved_pp());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         self.check_increase_skill(id, SKILL_BEGGING, None, -10);

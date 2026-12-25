@@ -406,7 +406,20 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     assert!(parcels(&db).await.is_empty(), "nothing was sent to nobody");
 
     // ---- A sends the sword to B ----
-    // A's saves wait, and A counts as having entered a zone since: the sword still leaves
+    // A's saves come to wait once the send is under way (behind them already, it is refused), and A counts
+    // as having entered a zone since: the sword still leaves
+    let slow = |on: bool| {
+        let t = db.t("character_parcels");
+        let sql = if on {
+            format!("CREATE TRIGGER {t}_slow BEFORE INSERT ON {t} FOR EACH ROW DO SLEEP(3)")
+        } else {
+            format!("DROP TRIGGER {t}_slow")
+        };
+        let db = db.clone();
+        async move {
+            db.conn().await.unwrap().query_drop(sql).await.unwrap();
+        }
+    };
     let late = |at: i64| {
         let sql = format!(
             "UPDATE {} SET last_login = {at} WHERE id = {}",
@@ -419,10 +432,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         }
     };
     let wait = |w: crate::writer::DbWriter| async move {
-        w.submit(cids[0], |_| tokio::time::sleep(Duration::from_secs(7)))
+        w.submit(cids[0], |_| tokio::time::sleep(Duration::from_secs(10)))
             .await;
     };
-    wait(writer.clone()).await;
+    slow(true).await;
     late(eq_db_repos::now() + 600).await;
     a.send(
         ops::OP_ShopSendParcel,
@@ -435,7 +448,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
             "here is a sword",
         )),
     );
+    a.pump(500).await;
+    wait(writer.clone()).await;
     settle(&mut a, &[ops::OP_ShopSendParcel, ops::OP_ShopParcelIcon]).await;
+    slow(false).await;
     let sent = parcels(&db).await;
     assert_eq!(
         sent,
@@ -462,6 +478,8 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     })
     .await;
     late(0).await;
+    // (what waited behind has run before the next send)
+    while writer.wait_at(cids[0], "test").await.is_err() {}
 
     // ---- world delivers: B is told and the icon lights ----
     world
@@ -529,12 +547,12 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     for v in [1i32, 3, 3, 3, 40] {
         mc.extend(v.to_le_bytes());
     }
-    // the save of the coin moved into the window waits too: the one at the send is made
-    wait(writer.clone()).await;
-    late(eq_db_repos::now() + 600).await;
+    // the same for coin: the save at the send is made
     a.send(ops::OP_MoveCoin, &mc);
     a.pump(200).await;
     a.got.clear();
+    slow(true).await;
+    late(eq_db_repos::now() + 600).await;
     a.send(
         ops::OP_ShopSendParcel,
         epod::bytes(&parcel_struct(
@@ -546,7 +564,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
             "money",
         )),
     );
+    a.pump(500).await;
+    wait(writer.clone()).await;
     settle(&mut a, &[ops::OP_ShopSendParcel]).await;
+    slow(false).await;
     let sent = parcels(&db).await;
     assert_eq!(
         sent,
@@ -568,6 +589,8 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     })
     .await;
     late(0).await;
+    // (what waited behind has run before the next send)
+    while writer.wait_at(cids[0], "test").await.is_err() {}
 
     // B's window is open: the new parcel appears in it, and B takes the coin
     b.got.clear();
@@ -765,13 +788,12 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     b.got.clear();
     b.send(ops::OP_ShopRetrieveParcel, &arrows);
     settle(&mut b, &[ops::OP_ShopDeleteParcel]).await;
-    let sum = format!(
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut conn = db.conn().await.unwrap();
+    let got: Option<u32> = conn.query_first(format!(
         "SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {} WHERE character_id = {} AND item_id = {ARROW_ID}",
         db.t("inventory"),
         cids[1]
-    );
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let mut conn = db.conn().await.unwrap();
-    let got: Option<u32> = conn.query_first(sum).await.unwrap();
+    )).await.unwrap();
     assert_eq!(got, Some(30), "none of it is lost with the row");
 }

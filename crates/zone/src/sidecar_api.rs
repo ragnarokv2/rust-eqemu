@@ -215,7 +215,11 @@ impl Server {
         let Some(z) = self.zone.as_ref() else {
             return (HTTP_RESPONSE_BAD_REQUEST, j.to_string());
         };
-        if z.spawns.loot.table(table_id).is_none() {
+        if z.spawns
+            .loot
+            .table_passing(table_id, &self.content)
+            .is_none()
+        {
             j["error"] = json!(format!("Loot table not found [{table_id}]"));
             return (HTTP_RESPONSE_BAD_REQUEST, j.to_string());
         }
@@ -223,11 +227,11 @@ impl Server {
             let cache = &z.spawns.loot;
             let mut out = vec![];
             for e in cache.table_entries(tid) {
-                if cache.drop(e.lootdrop_id).is_none() {
+                if cache.drop(e.lootdrop_id, &self.content).is_none() {
                     continue;
                 }
                 let items: Vec<Value> = cache
-                    .drop_entries(e.lootdrop_id)
+                    .drop_entries(e.lootdrop_id, &self.content)
                     .iter()
                     .enumerate()
                     .map(|(slot, f)| {

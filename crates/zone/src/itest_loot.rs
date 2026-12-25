@@ -599,11 +599,11 @@ async fn a_zones_npc_data_is_the_same_at_once_and_one_by_one() {
                 format!("{:?}", a.table_entries(e.loottable_id)),
                 format!("{:?}", b.table_entries(e.loottable_id))
             );
-            let d = a.drop_entries(e.lootdrop_id);
+            let d = a.drop_entries(e.lootdrop_id, &Default::default());
             seen += d.len();
             assert_eq!(
                 format!("{d:?}"),
-                format!("{:?}", b.drop_entries(e.lootdrop_id))
+                format!("{:?}", b.drop_entries(e.lootdrop_id, &Default::default()))
             );
         }
         assert!(seen > 100, "{seen} drops");

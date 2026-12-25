@@ -370,6 +370,45 @@ async fn a_bought_rank_is_stored_with_the_points_it_cost() {
     .await;
 }
 
+/// The database goes away at the rank's COMMIT, made or not: the points stay spent, and the rank and its
+/// cost are both there when it is back. Given back, they would come on top of a rank that was stored.
+#[tokio::test]
+async fn a_bought_rank_without_an_answer_stays_bought() {
+    use crate::aa_tests::{BUYER_TABLES, a_buyer};
+    for cut in [Cut::CommitReplyAndGone, Cut::BeforeCommitAndGone] {
+        with_scratch(BUYER_TABLES, move |db| async move {
+            let t = db.t("character_data");
+            db.raw(&format!(
+                "INSERT INTO {t} (id, name, aa_points) VALUES (16705, 'Buyer', 3)"
+            ))
+            .await;
+            let (through, faults) = db_through_proxy(&db).await;
+            let (mut s, id) = a_buyer(through);
+            arm(&faults, cut);
+            s.purchase_aa_rank(id, 500).await;
+            assert!(faults.down.load(Ordering::SeqCst), "{cut:?}: cut");
+            let c = &s.entity.clients[&id];
+            assert_eq!({ c.pp.aapoints }, 2, "{cut:?}: spent");
+            assert!(c.aa.ranks.contains_key(&50), "{cut:?}: bought");
+            faults.down.store(false, Ordering::SeqCst);
+            s.writer.hold_at(0x4141, "test").await.unwrap();
+            let r = db
+                .raw(&format!(
+                    "SELECT aa_points, aa_points_spent FROM {t} WHERE id = 16705"
+                ))
+                .await;
+            let got: Vec<_> = r[0].iter().map(|v| v.as_deref().unwrap()).collect();
+            assert_eq!(got, [&b"2"[..], &b"1"[..]], "{cut:?}");
+            assert_eq!(
+                crate::aa::load_aa_rows(&db, 0x4141).await.len(),
+                1,
+                "{cut:?}"
+            );
+        })
+        .await;
+    }
+}
+
 /// The looter zoned while their save waited: it is still made, so the coin does not leave both rows.
 #[tokio::test]
 async fn coin_looted_from_a_corpse_is_saved_after_the_looter_zoned() {

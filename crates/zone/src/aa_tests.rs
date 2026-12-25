@@ -1656,6 +1656,7 @@ async fn a_purchase_that_cannot_be_stored_keeps_the_points() {
             .await
             .unwrap();
             s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
             s.purchase_aa_rank(id, 500).await;
             let c = &s.entity.clients[&id];
             assert_eq!({ c.pp.aapoints }, 3, "the points stay");
@@ -2160,6 +2161,7 @@ pub(crate) fn a_buyer(db: crate::db::Db) -> (crate::Server, u16) {
         crate::itest::dead_db(),
         vec![crate::itest::test_zone_row()],
     );
+    s.writer = crate::writer::DbWriter::new(db.clone());
     s.db = db;
     s.zone = Some(crate::zone::Zone::new(
         &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,

@@ -2659,7 +2659,7 @@ mod accept_tests {
         let id = s.entity.add_client(c);
         let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
         npc.id = NPC;
-        s.entity.npcs.insert(NPC, npc);
+        s.entity.npcs.insert(NPC, npc.into());
         (s, id)
     }
 

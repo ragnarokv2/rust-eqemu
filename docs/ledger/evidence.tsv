@@ -1601,7 +1601,7 @@ functions	zone/entity.cpp EntityList::GetEntityObject	present	crates/zone/src/en
 functions	zone/entity.cpp EntityList::IsMobInZone	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
 functions	zone/entity.cpp Entity::Entity	present	crates/zone/src/entity.rs	pub struct EntityList {
 functions	zone/entity.cpp Entity::CastToClient	present	crates/zone/src/entity.rs	pub clients: BTreeMap<u16, Client>,
-functions	zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	pub npcs: BTreeMap<u16, crate::npc::Npc>,
+functions	zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	pub npcs: BTreeMap<u16, Box<crate::npc::Npc>>,
 functions	zone/entity.cpp Entity::CastToMob	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
 functions	zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	pub doors: BTreeMap<u16, crate::doors::Door>,
 functions	zone/entity.cpp Entity::CastToObject	present	crates/zone/src/entity.rs	pub objects: BTreeMap<u16, crate::doors::Object>,

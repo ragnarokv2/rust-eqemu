@@ -313,7 +313,7 @@ async fn a_death_keeps_the_open_container_with_the_client() {
     c.current_hp = 1;
     let mut npc = crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
     npc.id = 500;
-    s.entity.npcs.insert(500, npc);
+    s.entity.npcs.insert(500, npc.into());
     let hit = eq_formulas::combat::DamageHitInfo {
         damage_done: 600,
         ..Default::default()
@@ -473,7 +473,7 @@ async fn a_sacrifice_keeps_the_open_container_with_the_client() {
     s.handle_click_object(id, &click(id, oid)).await;
     let mut npc = crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
     npc.id = 500;
-    s.entity.npcs.insert(500, npc);
+    s.entity.npcs.insert(500, npc.into());
     let c = s.cl(id).unwrap();
     c.conn_state = crate::client::ConnState::ClientConnectFinished;
     c.level = 50;

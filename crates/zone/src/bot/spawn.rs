@@ -544,7 +544,7 @@ impl Server {
         if self.npcs.ts_first_spawn.is_none() {
             self.npcs.ts_first_spawn = Some(crate::timer::current_time());
         }
-        self.entity.npcs.insert(id, n);
+        self.entity.npcs.insert(id, n.into());
         // EntityList::AddBot: EVENT_SPAWN (before SetSpawned)
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         id

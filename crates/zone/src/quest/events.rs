@@ -228,7 +228,7 @@ impl Server {
         let npc_type = known
             .map(|k| k.0)
             .filter(|n| n.id == npc)
-            .or_else(|| self.entity.npcs.get(&npc))
+            .or_else(|| self.entity.npcs.get(&npc).map(|n| &**n))
             .filter(|n| n.bot.is_none() && n.merc.is_none() && event.lua_event() == event)
             .map(|n| n.npc_type.npc_id);
         if let (Some(t), Some(q)) = (npc_type, &self.quests)
@@ -256,12 +256,12 @@ impl Server {
         // (the zone controller's event knows the dying NPC without being about its own scripts)
         let known_npc = known.map(|k| k.0).filter(|n| n.id == npc);
         let is_bot = known_npc
-            .or_else(|| self.entity.npcs.get(&npc))
+            .or_else(|| self.entity.npcs.get(&npc).map(|n| &**n))
             .is_some_and(|n| n.bot.is_some());
         // a merc's are `parse->EventMerc`: `merc.lua` (a merc is never `IsBot()`)
         let is_merc = !is_bot
             && known_npc
-                .or_else(|| self.entity.npcs.get(&npc))
+                .or_else(|| self.entity.npcs.get(&npc).map(|n| &**n))
                 .is_some_and(|n| n.merc.is_some());
         // set before the call: what the script says goes out while it still runs
         let departed = known_npc.map(|n| {

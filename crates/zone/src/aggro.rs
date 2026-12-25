@@ -628,7 +628,7 @@ impl Server {
                 g.near(at, radius)
                     .into_iter()
                     .filter(|&other| {
-                        other != id && self.entity.npcs.get(&other).is_some_and(eligible)
+                        other != id && self.entity.npcs.get(&other).is_some_and(|n| eligible(n))
                     })
                     .collect()
             } else {

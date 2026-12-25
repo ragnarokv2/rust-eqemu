@@ -91,7 +91,7 @@ zone/api_service.cpp CheckLogin	present	crates/world/src/console_cmds.rs	-
 zone/api_service.cpp RegisterApiLogEvent	present	crates/zone/src/api_service.rs	-	
 zone/api_service.cpp RegisterApiService	present	crates/zone/src/api_service.rs	-	
 zone/attack.cpp Client::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
-zone/attack.cpp Client::CheckDoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	
+zone/attack.cpp Client::CheckDoubleRangedAttack	present	crates/zone/src/special_attacks/ranged.rs	-	
 zone/attack.cpp Client::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Client::CheckIfAlreadyDead	present	crates/zone/src/death.rs	-	
 zone/attack.cpp Client::CheckTripleAttack	present	crates/eq-formulas/src/formulas.rs	-	
@@ -116,7 +116,7 @@ zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/com
 zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
 zone/attack.cpp Mob::DoAttack	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::DoDamageCaps	present	crates/zone/src/combat.rs	-	
-zone/attack.cpp Mob::DoMainHandAttackRounds	present	crates/zone/src/special_attacks.rs	-	
+zone/attack.cpp Mob::DoMainHandAttackRounds	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/attack.cpp Mob::DoOffHandAttackRounds	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::DoRiposte	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::DoShieldDamageOnShielder	present	crates/zone/src/player_skills.rs	-	
@@ -3588,7 +3588,7 @@ zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/sr
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	excluded	trivial: destructor that only calls ClearGuilds (frees the guild map); Rust drops the HashMap	-	evidence.tsv
 zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/death.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
+zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::Find	present	crates/zone/src/hate_list.rs	-	evidence.tsv
@@ -7416,7 +7416,7 @@ zone/mob.cpp Mob::Shout	present	crates/zone/src/adventure.rs	-
 zone/mob.cpp Mob::ShowBuffs	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::ShowStats	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/mob.cpp Mob::SlowMitigation	present	crates/zone/src/quest_mob_query_mut.rs	-	
-zone/mob.cpp Mob::StartSpecialAbilityTimer	present	crates/zone/src/special_attacks.rs	-	
+zone/mob.cpp Mob::StartSpecialAbilityTimer	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/mob.cpp Mob::StopMoving	excluded	only bots call it; NPC stops go through MobMovementManager::StopNavigation	-	evidence.tsv
 zone/mob.cpp Mob::StopSpecialAbilityTimer	present	crates/zone/src/quest_act_npc.rs	-	
 zone/mob.cpp Mob::TarGlobal	present	crates/eq-quest-lua/src/data_api.rs	-	
@@ -7453,16 +7453,16 @@ zone/mob_ai.cpp Mob::AI_ShutDown	excluded	disables the timers before teardown; t
 zone/mob_ai.cpp Mob::AI_Start	present	crates/zone/src/npc.rs	-	
 zone/mob_ai.cpp Mob::AI_Stop	present	crates/zone/src/client_fear.rs	-	
 zone/mob_ai.cpp Mob::AddRampage	present	crates/zone/src/combat.rs	-	
-zone/mob_ai.cpp Mob::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
+zone/mob_ai.cpp Mob::AreaRampage	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/mob_ai.cpp Mob::ClearRampage	present	crates/zone/src/ai.rs	-	
-zone/mob_ai.cpp Mob::Flurry	present	crates/zone/src/special_attacks.rs	-	
+zone/mob_ai.cpp Mob::Flurry	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/mob_ai.cpp Mob::GetLevelCon	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob_ai.cpp Mob::IsEnraged	present	crates/zone/src/combat.rs	-	
-zone/mob_ai.cpp Mob::ProcessEnrage	present	crates/zone/src/special_attacks.rs	-	
+zone/mob_ai.cpp Mob::ProcessEnrage	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/mob_ai.cpp Mob::ProcessForcedMovement	present	crates/zone/src/forced_movement.rs	-	
-zone/mob_ai.cpp Mob::Rampage	present	crates/zone/src/special_attacks.rs	-	
+zone/mob_ai.cpp Mob::Rampage	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/mob_ai.cpp Mob::RemoveFromRampageList	present	crates/zone/src/mob.rs	-	
-zone/mob_ai.cpp Mob::StartEnrage	present	crates/zone/src/special_attacks.rs	-	
+zone/mob_ai.cpp Mob::StartEnrage	present	crates/zone/src/special_attacks/npc.rs	-	
 zone/mob_ai.cpp NPC::AICastSpell	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AIDoSpellCast	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AISpellsList	present	crates/zone/src/gmcmd_sub_gap.rs	-	
@@ -10708,8 +10708,8 @@ zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroups	present	crates/zone/src/spawng
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroupsByID	present	crates/zone/src/spawngroup.rs	-	
 zone/special_attacks.cpp Client::DoClassAttacks	present	crates/zone/src/client_charm.rs	-	
 zone/special_attacks.cpp Client::OPCombatAbility	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/special_attacks/ranged.rs	-	
+zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_attacks/ranged.rs	-	
 zone/special_attacks.cpp Mob::CanDoSpecialAttack	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 zone/special_attacks.cpp Mob::DoArcheryAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::DoMeleeSkillAttackDmg	present	crates/eq-quest-lua/src/mob_api.rs	-	
@@ -10720,7 +10720,7 @@ zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/
 zone/special_attacks.cpp Mob::InstillDoubt	present	crates/zone/src/player_skills.rs	-	
 zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks/ranged.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	excluded	only Perl calls it	-	evidence.tsv
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	present	crates/zone/src/spell_projectile.rs	-	
@@ -10730,7 +10730,7 @@ zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attack
 zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
 zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/quest_act_npc.rs	-	
-zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks/ranged.rs	-	
 zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	
 zone/spell_effects.cpp Client::BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	

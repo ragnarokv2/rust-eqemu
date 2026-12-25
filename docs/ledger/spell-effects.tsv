@@ -347,7 +347,7 @@ unit	state	rust	eq-bot	note
 344 ChannelChanceItems	present	crates/zone/src/npc_spells.rs	-	argument
 345 AssassinateLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 346 HeadShotLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
-347 DoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	argument
+347 DoubleRangedAttack	present	crates/zone/src/special_attacks/ranged.rs	-	argument
 348 LimitManaMin	present	crates/zone/src/buffs.rs	-	match arm
 349 ShieldEquipDmgMod	present	crates/zone/src/aa_bonuses.rs	-	match arm
 350 ManaBurn	present	crates/zone/src/spell_effects.rs	-	match arm

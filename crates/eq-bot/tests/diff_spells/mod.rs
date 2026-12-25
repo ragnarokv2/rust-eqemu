@@ -331,15 +331,16 @@ pub fn dummy_sql(short: &str) -> Vec<String> {
         let rows = ROWS.lock().unwrap();
         for (name, id, body, types) in BODIES {
             if rows.iter().any(|r| types.contains(&r.target_type)) {
+                let (t_b, t_s) = (format!("t_b{id}"), format!("t_s{id}"));
                 bodies.extend([
-                    format!("CREATE TEMPORARY TABLE t_b{id} SELECT * FROM npc_types WHERE id = 99990001"),
-                    format!("UPDATE t_b{id} SET id = {id}, name = '{name}', bodytype = {body}, special_abilities = '39,1', hp = 100000000"),
-                    format!("INSERT INTO npc_types SELECT * FROM t_b{id}"),
+                    format!("CREATE TEMPORARY TABLE {t_b} SELECT * FROM npc_types WHERE id = 99990001"),
+                    format!("UPDATE {t_b} SET id = {id}, name = '{name}', bodytype = {body}, special_abilities = '39,1', hp = 100000000"),
+                    format!("INSERT INTO npc_types SELECT * FROM {t_b}"),
                     format!("INSERT INTO spawngroup (id, name) VALUES ({id}, 'sweep{id}')"),
                     format!("INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"),
-                    format!("CREATE TEMPORARY TABLE t_s{id} SELECT * FROM spawn2 WHERE id = 99990001"),
-                    format!("UPDATE t_s{id} SET id = {id}, spawngroupID = {id}"),
-                    format!("INSERT INTO spawn2 SELECT * FROM t_s{id}"),
+                    format!("CREATE TEMPORARY TABLE {t_s} SELECT * FROM spawn2 WHERE id = 99990001"),
+                    format!("UPDATE {t_s} SET id = {id}, spawngroupID = {id}"),
+                    format!("INSERT INTO spawn2 SELECT * FROM {t_s}"),
                 ]);
             }
         }

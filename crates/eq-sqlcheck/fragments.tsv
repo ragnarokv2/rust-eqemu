@@ -11,3 +11,7 @@ dynamic_zone_members_table	dynamic_zone_members
 bot_data_table	bot_data
 queryserv/src/lfguild.rs:t	lfguild
 zone/src/gmcmd_gearup.rs:table	tool_gearup_armor_sets
+zone/src/guild_bank.rs:cursor_filter	`character_id` = 1 AND (`slot_id` = 1 OR `slot_id` BETWEEN 1 AND 1)
+# temporary copies of a row, so they have the columns of the table they are copied from
+eq-bot/tests/diff_spells/mod.rs:t_b	npc_types
+eq-bot/tests/diff_spells/mod.rs:t_s	spawn2

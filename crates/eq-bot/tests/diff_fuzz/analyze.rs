@@ -323,7 +323,7 @@ pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
 
 /// A `cut` whose end is the character's own death (`Action::Cut`: the last digit is how).
 fn asked_to_die(w: &WinRec) -> bool {
-    w.kind == "cut" && w.cell.ends_with('1')
+    w.kind == "die" || (w.kind == "cut" && w.cell.ends_with('1'))
 }
 
 /// The dice of one window (see `dice`).
@@ -918,6 +918,11 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         // what a cut leaves of its window is no roll either, also when the cut is a death both stacks asked for
         if !other_life && a.kind == "cut" {
             social_diffs(a, b, &mut out);
+        }
+        // a death that was asked for and that both got brings them into the same new life: what follows compares again
+        if a.kind == "die" && dead(a) && dead(b) {
+            other_life = false;
+            continue;
         }
         other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
         if other_life {

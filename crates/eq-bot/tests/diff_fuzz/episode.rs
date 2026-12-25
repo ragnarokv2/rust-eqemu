@@ -131,6 +131,20 @@ pub enum Action {
     /// open a window and cut it short, `what * 10 + how`: a cast (1), a trade (2) or a merchant (3) cut by a death (1), a
     /// camp (2) or a feign (3). The last action of an episode: what was in the window must end up in one place
     Cut(u32),
+    /// walk out from the NPC, in one of 8 directions, and stay there
+    Walk(u32),
+    /// OP_Consider on the NPC
+    Consider,
+    /// walk to the NPC's corpse, open it, take from the first slots, close
+    Loot,
+    /// die of a fall, follow to the bind point, walk back to the NPC
+    Die,
+    /// OP_Forage
+    Forage,
+    /// the carried fishing pole into the primary slot, OP_Fishing, the two swapped back
+    Fish,
+    /// walk to the n-th door of the zone, click it, walk back
+    Door(u32),
 }
 
 pub const CUT_CAST: u32 = 1;
@@ -183,6 +197,13 @@ impl Action {
             Action::Disc(_) => "disc",
             Action::Lead(_) => "lead",
             Action::Cut(_) => "cut",
+            Action::Walk(_) => "walk",
+            Action::Consider => "consider",
+            Action::Loot => "loot",
+            Action::Die => "die",
+            Action::Forage => "forage",
+            Action::Fish => "fish",
+            Action::Door(_) => "door",
         }
     }
     /// the spell, skill or command it is about
@@ -195,6 +216,8 @@ impl Action {
             | Action::Trade(n)
             | Action::MateCast(n)
             | Action::Disc(n)
+            | Action::Walk(n)
+            | Action::Door(n)
             | Action::Cut(n) => Some(*n),
             Action::Click(s) => Some(u32::from(*s)),
             Action::Cast(n)
@@ -224,6 +247,8 @@ impl Action {
             | Action::Trade(a)
             | Action::MateCast(a)
             | Action::Disc(a)
+            | Action::Walk(a)
+            | Action::Door(a)
             | Action::Cut(a) => {
                 format!("{}:{a}", self.kind())
             }
@@ -407,6 +432,13 @@ impl Episode {
                         "disc" => Action::Disc(n()?),
                         "lead" => Action::Lead(n()?),
                         "cut" => Action::Cut(n()?),
+                        "walk" => Action::Walk(n()?),
+                        "consider" => Action::Consider,
+                        "loot" => Action::Loot,
+                        "die" => Action::Die,
+                        "forage" => Action::Forage,
+                        "fish" => Action::Fish,
+                        "door" => Action::Door(n()?),
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -437,7 +469,23 @@ impl Episode {
         Ok(out)
     }
 
-    /// Every episode that drops one action, or a half of them: what the shrinker tries.
+    /// does it have an act only a session has
+    pub fn is_session(&self) -> bool {
+        self.actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::Walk(_)
+                    | Action::Consider
+                    | Action::Loot
+                    | Action::Die
+                    | Action::Forage
+                    | Action::Fish
+                    | Action::Door(_)
+            )
+        })
+    }
+    /// Every episode that drops one action, or a half of them (a long one: a quarter down to a sixteenth too): what the
+    /// shrinker tries, the biggest drops first.
     pub fn smaller(&self) -> Vec<Episode> {
         let n = self.actions.len();
         let mut out = vec![];
@@ -468,6 +516,16 @@ impl Episode {
             with(self.actions[..n / 2].to_vec());
             with(self.actions[n / 2..].to_vec());
         }
+        if n > 16 {
+            for parts in [4, 8, 16] {
+                let size = n.div_ceil(parts);
+                for start in (0..n).step_by(size) {
+                    let mut a = self.actions.clone();
+                    a.drain(start..n.min(start + size));
+                    with(a);
+                }
+            }
+        }
         for i in 0..n {
             let mut a = self.actions.clone();
             a.remove(i);
@@ -492,10 +550,20 @@ fn on_self(s: &SpellRow) -> bool {
 
 /// The episode of `seed`: a pure function of the catalog. None when the catalog has nothing to build one from.
 pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
+    generate_for(seed, cat, None)
+}
+
+/// `generate` for a given class and level (a session's further acts).
+fn generate_for(seed: u64, cat: &Catalog, who: Option<(u32, u32)>) -> Option<Episode> {
     let mut r = Rng(seed ^ 0xE0E0_1234_5678_9ABC);
     r.next();
-    let cc = r.pick(&cat.classes)?;
-    let level = 1 + r.below(60) as u32;
+    let drawn = r.pick(&cat.classes)?;
+    let cc = match who {
+        Some((c, _)) => cat.classes.iter().find(|x| x.class == c)?,
+        None => drawn,
+    };
+    let drawn = 1 + r.below(60) as u32;
+    let level = who.map_or(drawn, |w| w.1);
     // the NPC: the closest level to the character's, within a band of 3 when there is one
     let band: Vec<&(u32, u32)> = cat
         .npcs
@@ -789,6 +857,64 @@ pub fn test_catalog() -> Catalog {
     }
 }
 
+/// the fishing pole and the bait a session carries, in general slots `generate` leaves free
+const FISHING: [(u8, u32); 2] = [(31, 13100), (32, 13101)];
+
+/// A play session of `seed`: one character does `len` or more things. Its setup is the episode of `seed`; the acts are
+/// those of further episodes of its class and level, with movement, consider, loot, death and return, foraging, fishing
+/// and doors between them. No cut: a session goes on.
+pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
+    let mut s = generate(seed, cat)?;
+    let who = Some((s.class, s.level));
+    s.actions.retain(|a| !matches!(a, Action::Cut(_)));
+    s.gear.extend(FISHING);
+    let mut distinct = s.spells();
+    let mut r = Rng(seed ^ 0x5E55_1011);
+    let mut k = 0u64;
+    while s.actions.len() < len && k < len as u64 {
+        k += 1;
+        for a in generate_for(seed.wrapping_add(k * 0x9E37_79B9), cat, who)?.actions {
+            let fits = match a {
+                // (its gear is the first episode's)
+                Action::Cut(_) | Action::Click(_) => false,
+                Action::Trade(n) => s.gear.iter().any(|g| u32::from(g.0) == n),
+                Action::MateCast(n) => s.mate_spells.contains(&n),
+                ref a => !a.needs_mates() || !s.mates.is_empty(),
+            };
+            if !fits {
+                continue;
+            }
+            if let Some(sp) = a.spell()
+                && !distinct.contains(&sp)
+            {
+                if distinct.len() == 8 {
+                    continue;
+                }
+                distinct.push(sp);
+            }
+            s.actions.push(a);
+        }
+        for _ in 0..=r.below(4) {
+            let a = match r.below(16) {
+                0..=2 => Action::Walk(r.below(8) as u32),
+                3 | 4 => Action::Consider,
+                5 | 6 => Action::Loot,
+                7 => Action::Die,
+                8 => Action::Forage,
+                9 => Action::Fish,
+                10 => Action::Door(r.below(4) as u32),
+                _ => {
+                    // a fight is followed by its loot
+                    s.actions.push(Action::Melee(*r.pick(MELEE_SECONDS)?));
+                    Action::Loot
+                }
+            };
+            s.actions.push(a);
+        }
+    }
+    Some(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -854,6 +980,27 @@ mod tests {
         assert!(
             (30..=120).contains(&grouped),
             "{grouped} of 300 have a group"
+        );
+    }
+
+    #[test]
+    fn a_session_is_long_keeps_its_setup_and_reads_back() {
+        let cat = test_catalog();
+        let s = session(3, &cat, 60).unwrap();
+        assert!(s.actions.len() >= 60 && s.is_session());
+        assert_eq!(session(3, &cat, 60).unwrap(), s);
+        assert_eq!(Episode::parse(&s.to_text()).unwrap(), s);
+        let base = generate(3, &cat).unwrap();
+        assert_eq!(
+            (s.class, s.level, s.npc),
+            (base.class, base.level, base.npc)
+        );
+        assert!(!s.actions.iter().any(|a| matches!(a, Action::Cut(_))));
+        assert!(!s.mates.is_empty() || !s.actions.iter().any(Action::needs_mates));
+        // (a long one is cut in big pieces first)
+        assert_eq!(
+            s.smaller()[2].actions.len(),
+            s.actions.len() - s.actions.len().div_ceil(4)
         );
     }
 

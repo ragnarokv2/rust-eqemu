@@ -43,6 +43,24 @@ EQBOT_FUZZ=1 EQBOT_FUZZ_MINUTES=90 EQBOT_FUZZ_SEED=1 EQBOT_FUZZ_OUT=target/fuzz 
 clusters shrunk), `EQBOT_FUZZ_DEBUG=1` (every window's tokens in the log). Replay: `EQBOT_FUZZ_REPLAY=<episodes.txt or
 a file with one episode>`. The test fails only when no batch could run; differences are the report's, not a failure.
 
+## Play sessions
+
+`EQBOT_FUZZ_SESSION=<n>` plays one character for `n` or more acts in place of a short episode (150 is about a quarter
+of an hour). The setup is the episode of the seed; the acts are those of further episodes of its class and level
+(melee, casts, skills, pet, group, raid, trade, merchant, camp), with a walk, a consider, a loot, a death and the way
+back, foraging, fishing and doors between them. The NPC comes back after 30 s. A death does not end it.
+
+```
+EQBOT_FUZZ=1 EQBOT_FUZZ_SESSION=150 EQBOT_FUZZ_MINUTES=120 EQBOT_FUZZ_BATCH=8 EQBOT_FUZZ_SEED=1 \
+  EQBOT_FUZZ_OUT=target/sessions cargo test -p eq-bot --test diff_cpp diff_fuzz_run -- --nocapture --test-threads 1
+```
+
+The reducer drops halves, quarters and down to sixteenths of a session before single acts, and replays each candidate
+on both stacks until no smaller one shows the difference or the time is up.
+
+The acts of one session share its history, so after a roll went differently (a kill on one side only) the later
+windows can differ for that reason alone: a difference counts when a cut-down session shows it again.
+
 ## Limits (phase 1)
 
 - Groups: a quarter of the episodes have one or two mates (other characters, any class, the episode's level, no gear or spells)

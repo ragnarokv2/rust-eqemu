@@ -438,8 +438,10 @@ pub async fn prepare(
             format!(
                 "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"
             ),
+            // (a session's NPC comes back: it is fought again)
             format!(
-                "UPDATE t_sp SET id = {id}, spawngroupID = {id}, x = {nx}, y = {ny}, z = {z}, heading = 0, respawntime = 640000, variance = 0, pathgrid = 0"
+                "UPDATE t_sp SET id = {id}, spawngroupID = {id}, x = {nx}, y = {ny}, z = {z}, heading = 0, respawntime = {}, variance = 0, pathgrid = 0",
+                if e.is_session() { 30 } else { 640_000 }
             ),
             "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
         ];
@@ -692,9 +694,11 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
             res.rows = char_rows(db, &char_name(i)).await;
             // a corpse row is a death the bot did not see (the NPC fights on while the character camps), unless the episode
             // ended in a death of its own: then the corpse is what is compared
-            let asked = eps.get(i).is_some_and(
-                |e| matches!(e.actions.last(), Some(Action::Cut(c)) if c % 10 == episode::CUT_DIE),
-            );
+            // (a session dies and goes on: its corpses are rows to compare)
+            let asked = eps.get(i).is_some_and(|e| {
+                e.is_session()
+                    || matches!(e.actions.last(), Some(Action::Cut(c)) if c % 10 == episode::CUT_DIE)
+            });
             if !asked && res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
                 res.died = true;
                 res.rows.clear();
@@ -922,7 +926,8 @@ async fn episode(
     tokio::time::sleep(Duration::from_secs(3)).await;
     let enter = since(&cap, 0);
     let me_enter = bot.with_model(|m| m.me.id);
-    let npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
+    let mut npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
+    let session = ep.is_session();
     {
         let ids = vec![(0u8, me_enter), (1, npc)];
         let (mine, names): (Vec<u16>, Vec<String>) = (
@@ -945,6 +950,10 @@ async fn episode(
     let before: Vec<u16> = bot.with_model(|m| m.spawns.keys().copied().collect());
     for (n, a) in ep.actions.iter().enumerate() {
         starts.push((a.cell(), t0.elapsed().as_secs_f32()));
+        // a session's NPC has another id once it respawned (and once the character zoned in again)
+        if session && let Some(id) = bot.with_model(|m| find_mob(m, &mob, false)) {
+            npc = id;
+        }
         let from = mark(&cap);
         for m in mates.iter_mut() {
             m.mark = mark(&m.cap);
@@ -1040,6 +1049,18 @@ async fn episode(
         if bot.with_model(|m| m.dead.contains_key(&m.me.id)) {
             w.tokens.insert("died".into());
             res.wins.push(w);
+            // a session goes on from the bind point
+            if session
+                && bot
+                    .wait_until(
+                        |m| m.zoned_in() && !m.dead.contains_key(&m.me.id),
+                        Duration::from_secs(30),
+                    )
+                    .await
+                    .is_ok()
+            {
+                continue;
+            }
             res.died = true;
             return Ok(());
         }
@@ -1244,6 +1265,51 @@ fn nearest_merchant(bot: &Bot) -> Option<u32> {
     })
 }
 
+/// The NPC named `mob` in the zone: the live one, or its corpse.
+fn find_mob(m: &eq_bot::model::Model, mob: &str, corpse: bool) -> Option<u16> {
+    let want = mob.to_lowercase();
+    m.spawns
+        .iter()
+        .find(|(id, s)| {
+            let name = s.info.name.to_lowercase();
+            name.contains(&want) && (m.dead.contains_key(id) || name.contains("corpse")) == corpse
+        })
+        .map(|s| *s.0)
+}
+
+/// Walks there; a walk that does not arrive is not an error (both stacks' windows tell).
+async fn go(bot: &mut Bot, (x, y, z): (f32, f32, f32)) {
+    let far = bot.with_model(|m| (x - m.me.x).hypot(y - m.me.y));
+    let _ = bot
+        .move_to_and_wait(x, y, z, Duration::from_secs_f32(far / 28.0 + 15.0))
+        .await;
+}
+
+/// Walks to `gap` short of the spawn and faces it.
+async fn approach(bot: &mut Bot, id: u16, gap: f32) {
+    let at = bot.with_model(|m| {
+        m.spawns.get(&id).map(|s| {
+            let (x, y) = super::stand_before((m.me.x, m.me.y), (s.info.x, s.info.y), gap);
+            ((x, y, s.info.z), (s.info.x, s.info.y))
+        })
+    });
+    if let Some((stand, npc)) = at {
+        go(bot, stand).await;
+        bot.face(npc.0, npc.1);
+    }
+}
+
+/// The client reports a fall that kills (EnvDamage2_Struct: id, damage at 6, type at 26, 0xFFFF at 33).
+async fn fall(bot: &mut Bot, me: u32) {
+    let mut fall = [0u8; 39];
+    fall[..4].copy_from_slice(&me.to_le_bytes());
+    fall[6..10].copy_from_slice(&1_000_000u32.to_le_bytes());
+    fall[26] = 0xFC;
+    fall[33..35].fill(0xFF);
+    bot.send_raw(eq_rof2::ops::OP_EnvDamage, fall.to_vec());
+    act(bot, Act::Wait(8000)).await;
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn do_action(
     bot: &mut Bot,
@@ -1425,14 +1491,7 @@ async fn do_action(
             // the cut
             match how {
                 episode::CUT_DIE => {
-                    // the client reports its own fall (EnvDamage2_Struct: id, damage at 6, type at 26, 0xFFFF at 33)
-                    let mut fall = [0u8; 39];
-                    fall[..4].copy_from_slice(&me.to_le_bytes());
-                    fall[6..10].copy_from_slice(&1_000_000u32.to_le_bytes());
-                    fall[26] = 0xFC;
-                    fall[33..35].fill(0xFF);
-                    bot.send_raw(eq_rof2::ops::OP_EnvDamage, fall.to_vec());
-                    act(bot, Act::Wait(8000)).await;
+                    fall(bot, me).await;
                 }
                 episode::CUT_CAMP => rezone(bot, cap, cfg, acct, name).await?,
                 _ => {
@@ -1482,6 +1541,86 @@ async fn do_action(
         }
         // (the harness's own window, never an act of an episode)
         Action::Enter => {}
+        Action::Walk(n) => {
+            let angle = *n as f32 * std::f32::consts::FRAC_PI_4;
+            let (x, y, z) = bot.with_model(|m| {
+                m.spawns
+                    .get(&(npc as u16))
+                    .map_or((m.me.x, m.me.y, m.me.z), |s| (s.info.x, s.info.y, s.info.z))
+            });
+            go(bot, (x + 40.0 * angle.cos(), y + 40.0 * angle.sin(), z)).await;
+        }
+        Action::Consider => {
+            // RoF2 Consider_Struct: who asks, about whom
+            let mut b = vec![0u8; 20];
+            b[..4].copy_from_slice(&me.to_le_bytes());
+            b[4..8].copy_from_slice(&npc.to_le_bytes());
+            bot.send_raw(eq_rof2::ops::OP_Consider, b);
+            act(bot, Act::Wait(1000)).await;
+        }
+        Action::Loot => {
+            if let Some(c) = bot.with_model(|m| find_mob(m, mob, true)) {
+                approach(bot, c, 5.0).await;
+                act(bot, Act::Target(c)).await;
+                bot.loot_request(u32::from(c));
+                act(bot, Act::Wait(1200)).await;
+                for slot in 23..27 {
+                    bot.loot_item(u32::from(c), slot);
+                    act(bot, Act::Wait(300)).await;
+                }
+                bot.end_loot(u32::from(c));
+                act(bot, Act::Wait(600)).await;
+            }
+        }
+        Action::Die => {
+            fall(bot, me).await;
+            let _ = bot
+                .wait_until(
+                    |m| m.zoned_in() && !m.dead.contains_key(&m.me.id),
+                    Duration::from_secs(30),
+                )
+                .await;
+            act(bot, Act::Wait(2000)).await;
+            if let Some(id) = bot.with_model(|m| find_mob(m, mob, false)) {
+                approach(bot, id, 10.0).await;
+            }
+        }
+        Action::Forage => {
+            bot.send_raw(eq_rof2::ops::OP_Forage, vec![]);
+            act(bot, Act::Wait(1500)).await;
+        }
+        Action::Fish => {
+            // general slot 31 (the session's pole) and the primary hand
+            bot.move_item((0, 31), (0, 13), 0);
+            act(bot, Act::Wait(500)).await;
+            bot.send_raw(eq_rof2::ops::OP_Fishing, vec![]);
+            act(bot, Act::Wait(1500)).await;
+            bot.move_item((0, 13), (0, 31), 0);
+            act(bot, Act::Wait(500)).await;
+        }
+        Action::Door(n) => {
+            let back = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+            // one of the four nearest doors
+            let door = bot.with_model(|m| {
+                let d = |x: f32, y: f32| (x - m.me.x).hypot(y - m.me.y);
+                let mut all: Vec<_> = m
+                    .doors
+                    .values()
+                    .map(|o| (d(o.x, o.y), o.id, (o.x, o.y, o.z)))
+                    .collect();
+                all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                all.truncate(4);
+                all.get(*n as usize % all.len().max(1)).copied()
+            });
+            if let Some((far, id, at)) = door
+                && far < 600.0
+            {
+                go(bot, at).await;
+                bot.click_door(id);
+                act(bot, Act::Wait(1500)).await;
+                go(bot, back).await;
+            }
+        }
         Action::Shop(n) => {
             // the merchant that stands next to the NPC (class 41, the nearest)
             let shop = nearest_merchant(bot).ok_or("no merchant")?;
@@ -1920,7 +2059,11 @@ fn diff_fuzz_run() {
     // the last fifth of the time is for shrinking
     while started.elapsed() + slowest < budget.mul_f64(0.8) {
         let eps: Vec<Episode> = (0..size)
-            .filter_map(|k| episode::generate(next + k, &cat))
+            // (EQBOT_FUZZ_SESSION=<n>: play sessions of n acts instead of short episodes)
+            .filter_map(|k| match env_u64("EQBOT_FUZZ_SESSION", 0) {
+                0 => episode::generate(next + k, &cat),
+                n => episode::session(next + k, &cat, n as usize),
+            })
             .collect();
         next += size;
         let t = Instant::now();
@@ -1964,7 +2107,8 @@ fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Du
         .div_ceil(parallel() as u64)
         .max(1);
     let wave_time = slowest.div_f64(waves as f64);
-    for round in 0..3 {
+    // (a long session halves many times: the budget and a round without progress end it)
+    for round in 0..40 {
         let left = budget.saturating_sub(started.elapsed());
         let fit = (left.as_secs_f64() / wave_time.as_secs_f64().max(1.0)) as usize;
         if fit < 2 || best.is_empty() {

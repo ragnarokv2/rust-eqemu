@@ -384,12 +384,14 @@ impl Server {
 
     /// `Mob::PassCharismaCheck` for a lull: a resist check with the caster's charisma, which must not resist at all.
     fn harmony_charisma_passes(&mut self, target: u16, caster: u16, spell: &SpellData) -> bool {
-        let (Some(t), Some(c)) = (self.spell_mob(target), self.spell_mob(caster)) else {
+        let (Some(mut t), Some(mut c)) = (self.spell_mob(target), self.spell_mob(caster)) else {
             return false;
         };
         if spell.formula.resist_difficulty <= -600 {
             return true;
         }
+        c.in_combat_range = self.in_combat_range_of(caster, target);
+        let owner = self.tic_resist_inputs(target, caster, spell, &mut t, Some(&mut c));
         let Some(z) = self.zone.as_mut() else {
             return true;
         };
@@ -401,7 +403,7 @@ impl Server {
             spell.id,
             &spell.formula,
             Some(&c),
-            None,
+            owner.as_deref(),
             eq_formulas::spells::ResistOptions {
                 charisma_check: true,
                 ..Default::default()

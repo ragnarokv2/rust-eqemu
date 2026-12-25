@@ -524,7 +524,7 @@ impl Server {
         }
     }
 
-    /// What `Mob::ResistSpell` adds on every call, a tic's break check too (spells.cpp): the caster's resist rate
+    /// What `Mob::ResistSpell` adds on every call, a tic's break check and a lull's second check too (spells.cpp): the caster's resist rate
     /// focus and the target's incoming resist focus. Answers the owner a pet resists with.
     pub(crate) fn tic_resist_inputs(
         &mut self,
@@ -564,7 +564,6 @@ impl Server {
         if spell.formula.no_resist != 0 {
             return true;
         }
-        let owner = self.tic_resist_inputs(target, caster, spell, &mut t, Some(&mut c));
         let Some(z) = self.zone.as_mut() else {
             return true;
         };
@@ -572,6 +571,10 @@ impl Server {
         if z.spawns.random.int(0, 99) > self.rules.i("Spells:CharmBreakCheckChance") {
             return true;
         }
+        let owner = self.tic_resist_inputs(target, caster, spell, &mut t, Some(&mut c));
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
         let mut rng = crate::combat::FormulaRandom(z.spawns.random.as_mut());
         let resist = self.rules.f().resist_spell(
             &t,

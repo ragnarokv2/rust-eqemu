@@ -100,7 +100,7 @@ impl Server {
             .is_some_and(|c| c.combat.feigned)
     }
 
-    /// `EntityList::ClearFeignAggro`, for a player or a pet: every NPC that hates (or remembers) it forgets it, unless it is
+    /// `EntityList::ClearFeignAggro`, for a player or a pet: every NPC that hates it (or remembers the player) forgets it, unless it is
     /// immune; one of level 35 and up remembers 60 percent of the time, the others let go of the XTarget slot.
     pub(crate) fn clear_feign_aggro(&mut self, id: u16) {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
@@ -109,7 +109,8 @@ impl Server {
                 continue;
             };
             // Mob::IsOnFeignMemory
-            let has_aggro = n.combat.hate.contains(id) || n.combat.feign_memory.contains(&id);
+            let has_aggro = n.combat.hate.contains(id)
+                || self.entity.clients.contains_key(&id) && n.combat.feign_memory.contains(&id);
             if !has_aggro || n.ai.special[FEIGN_DEATH_IMMUNITY] != 0 {
                 continue;
             }

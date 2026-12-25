@@ -2744,18 +2744,39 @@ impl Server {
                             break;
                         }
                     }
-                    if effect == ROOT {
-                        let owner = self.tic_resist_inputs(
-                            id,
-                            buff.caster,
-                            &entry,
-                            &mut target,
-                            caster.as_deref_mut(),
-                        );
-                        let mut rng =
-                            FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
-                        if rng.roll(self.rules.i("Spells:RootBreakCheckChance"))
-                            && self.rules.f().resist_spell(
+                    // DoBuffTic SE_Root and SE_Fear: a resist check may break it, with a charisma check for a fear
+                    let check = match effect {
+                        ROOT => Some((
+                            "Spells:RootBreakCheckChance",
+                            ResistOptions {
+                                is_root: true,
+                                ..Default::default()
+                            },
+                        )),
+                        23 => Some((
+                            "Spells:FearBreakCheckChance",
+                            ResistOptions {
+                                charisma_check: true,
+                                ..Default::default()
+                            },
+                        )),
+                        _ => None,
+                    };
+                    if let Some((chance, options)) = check {
+                        let chance = self.rules.i(chance);
+                        let random = self.zone.as_mut().unwrap().spawns.random.as_mut();
+                        // `ResistSpell` runs only when the roll succeeds: its foci use up a charge and draw dice
+                        if FormulaRandom(random).roll(chance) {
+                            let owner = self.tic_resist_inputs(
+                                id,
+                                buff.caster,
+                                &entry,
+                                &mut target,
+                                caster.as_deref_mut(),
+                            );
+                            let mut rng =
+                                FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
+                            let resist = self.rules.f().resist_spell(
                                 &target,
                                 &self.rules.formula,
                                 entry.formula.resist_type as u8,
@@ -2763,52 +2784,16 @@ impl Server {
                                 &entry.formula,
                                 caster.as_deref(),
                                 owner.as_deref(),
-                                ResistOptions {
-                                    is_root: true,
-                                    ..Default::default()
-                                },
+                                options,
                                 &mut rng,
-                            ) < 100.0
-                        {
-                            // `if (!TryFadeEffect(slot)) BuffFadeBySlot(slot)`
-                            if !self.try_fade_effect(id, slot) {
-                                self.fade_spell_buff(id, slot);
+                            );
+                            if resist < 100.0 {
+                                // `if (!TryFadeEffect(slot)) BuffFadeBySlot(slot)`
+                                if !self.try_fade_effect(id, slot) {
+                                    self.fade_spell_buff(id, slot);
+                                }
+                                break;
                             }
-                            break;
-                        }
-                    }
-                    // DoBuffTic SE_Fear: like the root, a resist check may break it (a charisma check)
-                    if effect == 23 {
-                        let owner = self.tic_resist_inputs(
-                            id,
-                            buff.caster,
-                            &entry,
-                            &mut target,
-                            caster.as_deref_mut(),
-                        );
-                        let mut rng =
-                            FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
-                        if rng.roll(self.rules.i("Spells:FearBreakCheckChance"))
-                            && self.rules.f().resist_spell(
-                                &target,
-                                &self.rules.formula,
-                                entry.formula.resist_type as u8,
-                                entry.id,
-                                &entry.formula,
-                                caster.as_deref(),
-                                owner.as_deref(),
-                                ResistOptions {
-                                    charisma_check: true,
-                                    ..Default::default()
-                                },
-                                &mut rng,
-                            ) < 100.0
-                        {
-                            // `if (!TryFadeEffect(slot)) BuffFadeBySlot(slot)`
-                            if !self.try_fade_effect(id, slot) {
-                                self.fade_spell_buff(id, slot);
-                            }
-                            break;
                         }
                     }
                     // DoBuffTic: the invisibility effects
@@ -5977,6 +5962,46 @@ pub(crate) mod tests {
                 }
                 // a focus keeps the spell on; the owner's resist breaks it off the pet
                 assert_eq!(holds > 5, holder != "owner", "{effect} {holder}: {holds}");
+            }
+        }
+    }
+
+    /// `Mob::DoBuffTic` calls `ResistSpell` only when the break chance's roll succeeds (spell_effects.cpp SE_Root, SE_Fear;
+    /// aggro.cpp PassCharismaCheck): a failed roll uses no charge of a resist focus.
+    #[tokio::test]
+    async fn a_tic_that_rolls_no_break_check_uses_no_resist_focus_charge() {
+        for effect in [ROOT, 23, crate::pet_kinds::SE_CHARM] {
+            for (chance, charges) in [("0", 5), ("100", 4)] {
+                let (mut s, client, npc) = zone_fixture();
+                s.rules.set("Spells:RootBreakCheckChance", chance);
+                s.rules.set("Spells:FearBreakCheckChance", chance);
+                // `Int(0, 99) > chance`: only -1 never checks
+                let charm = if chance == "0" { "-1" } else { chance };
+                s.rules.set("Spells:CharmBreakCheckChance", charm);
+                let mut hold = spell(101, effect, 0, 10, true);
+                hold.formula.resist_type = 2;
+                s.spells.insert_for_test(hold.clone());
+                let mut focus = spell(104, 126, 1_000_000, 10, false);
+                focus.numhits = 5;
+                focus.numhits_type = 7; // NumHit::MatchingSpells
+                s.spells.insert_for_test(focus.clone());
+                let mob = s.spell_mob(client).unwrap();
+                s.land_spell(client, client, &mob, &focus).await;
+                hold.formula.resist_difficulty = -1000;
+                s.spells.insert_for_test(hold.clone());
+                s.land_spell(client, npc, &mob, &hold).await;
+                hold.formula.resist_difficulty = 0;
+                s.spells.insert_for_test(hold);
+                crate::timer::set_for_test(6001);
+                s.process_spell_ticks().await;
+                let left = s.entity.clients[&client]
+                    .buffs
+                    .slots
+                    .iter()
+                    .flatten()
+                    .find(|b| b.row.spell_id == 104)
+                    .map(|b| b.row.numhits);
+                assert_eq!(left, Some(charges), "{effect} {chance}");
             }
         }
     }

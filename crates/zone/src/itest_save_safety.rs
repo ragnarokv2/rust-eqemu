@@ -3,6 +3,8 @@
 
 use std::sync::atomic::Ordering;
 
+use mysql_async::prelude::Queryable;
+
 use crate::Server;
 use crate::client::{Client, ClientState, ConnState};
 use crate::db::Db;
@@ -173,9 +175,21 @@ async fn a_guild_bank_deposit_from_a_long_cursor_keeps_every_sword() {
     assert!(got == (1, 210) || got == (-1, -1), "{got:?}");
 }
 
-/// One of `amount` sword rewards claimed with the connection cut as `arm` says: (claims left on the
-/// account, swords saved). None without a database.
-async fn claim_cut(amount: u32, arm: fn(&Faults)) -> Option<(i64, i64)> {
+/// What stands in the way of a claim.
+#[derive(Clone, Copy, PartialEq)]
+enum Before {
+    Nothing,
+    /// the tables take no sword
+    ItemRefused,
+    /// a save still queued takes the account's claims away
+    ClaimsQueued,
+    /// another session holds the row, takes the claim and commits after ours has asked
+    TakenByAnother,
+}
+
+/// One of `amount` sword rewards claimed with `before` in the way and the connection cut as `arm`
+/// says: (claims left on the account, swords saved). None without a database.
+async fn claim_cut(amount: u32, before: Before, arm: fn(&Faults)) -> Option<(i64, i64)> {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
     let out = seen.clone();
     let tables = [("account_rewards", ""), ("inventory", "")];
@@ -198,33 +212,92 @@ async fn claim_cut(amount: u32, arm: fn(&Faults)) -> Option<(i64, i64)> {
         let mut p = vec![0u8; 76];
         p[64] = 1;
         arm(&faults);
-        s.handle_vet_claim_request(id, &p).await;
-        s.writer.flush(CID).await.unwrap();
+        match before {
+            Before::Nothing => s.handle_vet_claim_request(id, &p).await,
+            Before::ItemRefused => {
+                let inventory = db.t("inventory");
+                db.raw_ok(&format!(
+                    "ALTER TABLE {inventory} ADD CONSTRAINT no_sword CHECK (item_id <> {SWORD})"
+                ))
+                .await
+                .unwrap();
+                s.handle_vet_claim_request(id, &p).await;
+            }
+            Before::ClaimsQueued => {
+                let sql = format!("DELETE FROM {table}");
+                s.writer
+                    .submit(CID, move |db| {
+                        let sql = sql.clone();
+                        async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                            db.raw_ok(&sql).await.unwrap();
+                        }
+                    })
+                    .await;
+                s.handle_vet_claim_request(id, &p).await;
+            }
+            Before::TakenByAnother => {
+                let mut other = db.own_conn().await.unwrap();
+                other.query_drop("START TRANSACTION").await.unwrap();
+                other
+                    .query_drop(format!("DELETE FROM {table}"))
+                    .await
+                    .unwrap();
+                tokio::join!(s.handle_vet_claim_request(id, &p), async {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    other.query_drop("COMMIT").await.unwrap();
+                });
+            }
+        }
+        // a refused save is reported here
+        let _flushed = s.writer.flush(CID).await;
         let left = db
             .raw(&format!("SELECT COALESCE(SUM(amount), 0) FROM {table}"))
             .await;
         let left = String::from_utf8_lossy(left[0][0].as_ref().unwrap())
             .parse()
             .unwrap();
-        *out.lock().unwrap() = Some((left, count(&db, "inventory").await));
+        let held = s.cl(id).unwrap().items.inv.get(invslot::GENERAL_BEGIN);
+        let swords = count(&db, "inventory").await;
+        assert_eq!(i64::from(held.is_some()), swords, "in memory as saved");
+        *out.lock().unwrap() = Some((left, swords));
     })
     .await;
     *seen.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_reward_claim_is_taken_and_given_together_or_not_at_all() {
+    for (before, want) in [
+        (Before::ItemRefused, (1, 0)),
+        (Before::ClaimsQueued, (0, 0)),
+        (Before::TakenByAnother, (0, 0)),
+    ] {
+        if let Some(r) = claim_cut(1, before, |_| {}).await {
+            assert_eq!(r, want, "before {}", before as u8);
+        }
+    }
 }
 
 type Arm = fn(&Faults);
 
 #[tokio::test]
 async fn a_reward_claim_cut_anywhere_gives_one_item_for_one_claim() {
-    let cuts: [(u32, Arm); 4] = [
-        (1, |f| *f.cut_before.lock().unwrap() = Some("DELETE")),
-        (1, |f| arm(f, Cut::BeforeCommit)),
-        (1, |f| arm(f, Cut::CommitReply)),
-        (2, |f| arm(f, Cut::CommitReply)),
+    // (claims on the account, the cut, what is left and saved)
+    let cuts: [(u32, Arm, (i64, i64)); 4] = [
+        // the claim itself never got through: nothing is given
+        (
+            1,
+            |f| *f.cut_before.lock().unwrap() = Some("DELETE"),
+            (1, 0),
+        ),
+        (1, |f| arm(f, Cut::BeforeCommit), (0, 1)),
+        (1, |f| arm(f, Cut::CommitReply), (0, 1)),
+        (2, |f| arm(f, Cut::CommitReply), (1, 1)),
     ];
-    for (i, (amount, cut)) in cuts.into_iter().enumerate() {
-        if let Some(r) = claim_cut(amount, cut).await {
-            assert_eq!(r, (i64::from(amount) - 1, 1), "cut {i}");
+    for (i, (amount, cut, want)) in cuts.into_iter().enumerate() {
+        if let Some(r) = claim_cut(amount, Before::Nothing, cut).await {
+            assert_eq!(r, want, "cut {i}");
         }
     }
 }

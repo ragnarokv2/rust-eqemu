@@ -1455,10 +1455,33 @@ impl Server {
     /// was lost, so nothing is written and the parcel stays.
     pub(crate) async fn commit_claimed_parcel(
         &mut self,
-        mut claim: Conn,
+        claim: Conn,
         cid: u32,
         p: &CharacterParcels,
+        ops: Vec<InvOp>,
+    ) -> bool {
+        let (pid, item) = (p.id, p.item_id);
+        let again = format!(
+            "DELETE FROM {} WHERE `id` = {pid} AND `char_id` = {cid} AND `item_id` = {item}",
+            self.db.t("character_parcels")
+        );
+        let what = format!(
+            "Parcel id {pid} (item {item} x {} from {})",
+            p.quantity, p.from_name
+        );
+        self.commit_claimed(claim, cid, ops, again, &what).await
+    }
+
+    /// Commits `ops` in the transaction of `claim`, which has taken a row. When it fails, `ops` and
+    /// `again` (the statement that took the row, harmless run twice) go to the save queue as one job.
+    /// False: that job was lost, so nothing is written.
+    pub(crate) async fn commit_claimed(
+        &mut self,
+        mut claim: Conn,
+        cid: u32,
         mut ops: Vec<InvOp>,
+        again: String,
+        what: &str,
     ) -> bool {
         let r = async {
             for op in &ops {
@@ -1477,27 +1500,21 @@ impl Server {
             }
             Err(e) => e,
         };
-        let (pid, item) = (p.id, p.item_id);
         log!(
             Error,
-            "Parcel id {pid} (item {item} x {} from {}, character {cid}) is not saved yet, queued: {e}",
-            p.quantity,
-            p.from_name
+            "{what}, character {cid}, is not saved yet, queued: {e}"
         );
         // closing it rolls the claim back
         drop(claim);
-        ops.push(InvOp::Sql(format!(
-            "DELETE FROM {} WHERE `id` = {pid} AND `char_id` = {cid} AND `item_id` = {item}",
-            self.db.t("character_parcels")
-        )));
+        ops.push(InvOp::Sql(again));
         let ops = std::sync::Arc::new(ops);
         let mark = self.writer.mark(cid);
         self.writer
             .submit(cid, move |db| write_inventory(db, cid, ops.clone(), true))
             .await;
         // still waiting for the database: it is written, parcel and all, when that is back
-        if self.writer.flush_at(cid, "parcel retrieve").await.is_err() {
-            log!(Debug, "The retrieved parcel is still queued");
+        if self.writer.flush_at(cid, "claimed row").await.is_err() {
+            log!(Debug, "{what} is still queued");
         }
         !mark.lost()
     }

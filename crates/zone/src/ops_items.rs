@@ -9,15 +9,17 @@
 //! veteran rewards are read when the first client asks (a reload keeps them), a reward claim does
 //! not save the character at once (the inventory write is queued as every item move is).
 
+use eq_db_repos::repo::query_affected;
 use eq_db_repos::tables::{
     account_rewards::AccountRewards, character_evolving_items::CharacterEvolvingItems,
     veteran_reward_templates::VeteranRewardTemplates,
 };
 use eq_rof2::ops::*;
+use mysql_async::prelude::Queryable;
 
 use crate::Server;
 use crate::db::ok;
-use crate::inventory::{InvOp, packet_type};
+use crate::inventory::packet_type;
 use crate::inventory_profile::invslot;
 use crate::item_data::ItemData;
 use crate::item_instance::ItemInstance;
@@ -360,8 +362,8 @@ impl Server {
     /// `Client::TryReward`: a free general slot, the reward on the account and in the templates;
     /// one is taken off the account and the item (with the others inside when it is a bag) goes
     /// in the free slot. A lore conflict still uses the reward up (as upstream).
-    /// The one taken off and the item are one transaction (the C++ writes them apart).
-    // shortcut: another character of the account in another zone is not waited for; a row lock if two can be in
+    /// The one taken off and the item are one transaction (the C++ writes them apart), and nothing is
+    /// given unless that one row was taken off.
     async fn try_reward(&mut self, id: u16, claim: u32) -> bool {
         let Some(c) = self.cl(id) else { return false };
         let (account, cid, loaded) = (c.account_id, c.character_id, c.items.loaded);
@@ -405,16 +407,41 @@ impl Server {
         let table = self.db.t("account_rewards");
         let row = format!("`account_id` = {account} AND `reward_id` = {claim}");
         let sql = if amount == 1 {
-            format!("DELETE FROM `{table}` WHERE {row}")
+            format!("DELETE FROM `{table}` WHERE {row} AND `amount` = 1")
         } else {
             let left = amount - 1;
             format!("UPDATE `{table}` SET `amount` = {left} WHERE {row} AND `amount` = {amount}")
         };
+        // the row is taken first and stays locked until the item is committed with it: a second claim
+        // of the account waits here and finds it gone
+        let taken = async {
+            let mut c = self.db.own_conn().await?;
+            c.query_drop("START TRANSACTION").await?;
+            let n = query_affected(&mut c, &sql).await?;
+            Ok::<_, mysql_async::Error>((c, n))
+        }
+        .await;
+        let conn = match taken {
+            Ok((c, 1..)) => c,
+            Ok(_) => return false,
+            Err(e) => {
+                ok::<()>(Err(e), "AccountRewardsRepository::UpdateOne");
+                return false;
+            }
+        };
         self.hold_pay(cid);
-        self.save_op(cid, InvOp::Sql(sql)).await;
         self.give_reward(id, slot, &reward).await;
-        self.commit_pay(cid).await;
-        true
+        let ops = self.take_held_saves(true);
+        if self
+            .commit_claimed(conn, cid, ops, sql, "vet reward claim")
+            .await
+        {
+            return true;
+        }
+        // nothing is written and the claim stays: the item goes again
+        self.delete_item_in_inventory(id, slot, 0, true, false)
+            .await;
+        false
     }
 
     async fn give_reward(&mut self, id: u16, slot: i16, reward: &VetReward) {

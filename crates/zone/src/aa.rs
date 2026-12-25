@@ -2059,19 +2059,27 @@ impl Server {
             self.db.t("aa_ability")
         );
         // what RefundAA below gives back
-        let given: Vec<(i32, i32, i32)> =
+        let given: Vec<(i32, i32, &Ability)> =
             c.aa.ranks
                 .iter()
                 .filter_map(|(&aa, &(value, charges))| {
                     let (ability, rank) = data.ability_and_rank(aa, value as i32)?;
                     let kept = (ability.charges > 0 && charges < 1) || ability.grant_only;
-                    (!kept).then_some((aa, rank.total_cost, ability.first_rank_id))
+                    (!kept).then_some((aa, rank.total_cost, ability))
                 })
                 .collect();
         let back = given.iter().map(|g| g.1).fold(0i32, i32::wrapping_add);
         // RefundAA alone deletes only what it gives back: a stored rank the load left out keeps its row
         if !clear {
-            let ids: String = given.iter().map(|g| format!(",{}", g.2)).collect();
+            // the load takes a row stored under any rank of the ability, so all of them go
+            let ids: String = given
+                .iter()
+                .flat_map(|g| {
+                    std::iter::successors(data.rank(g.2.first_rank_id), |r| data.next_of(r))
+                        .take(data.ranks.len())
+                })
+                .map(|r| format!(",{}", r.id))
+                .collect();
             filter = format!("`id` = {cid} AND `aa_id` IN (0{ids})");
         }
         let points = c.pp.aapoints.wrapping_add(back.max(0) as u32);

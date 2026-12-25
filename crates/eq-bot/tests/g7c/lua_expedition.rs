@@ -292,3 +292,48 @@ end
         let _ = std::fs::remove_file(global.join("global_player.lua"));
     });
 }
+
+/// A GM past `Expedition:MinStatusToBypassPlayerCountRequirements` is told of the bypass only when the request is
+/// not refused for something else (`ExpeditionRequest::CanMembersJoin`): the second request, already in an
+/// expedition, says nothing.
+#[test]
+fn group7c_refused_expedition_has_no_gm_bypass_notice() {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
+    run_with(vec![], |st| async move {
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        let script = r#"function event_say(e)
+  if string.sub(e.message, 1, 2) == 'mk' then
+    e.self:CreateExpedition(eq.get_zone_id(), 0, 3600, 'G7c Alone', 2, 6)
+    eq.set_data('g7c:done' .. e.message, '1')
+  end
+end
+"#;
+        std::fs::write(global.join("global_player.lua"), script).unwrap();
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        let mut bot = st.new_gm("dzgm", "Dzgm").await;
+        st.enter(&mut bot, "Dzgm").await;
+        tokio::time::sleep(Duration::from_millis(2000)).await;
+        let notices = |bot: &eq_bot::Bot| {
+            let texts = bot.model().texts;
+            texts
+                .iter()
+                .filter(|t| t.contains("bypass expedition minimum"))
+                .count()
+        };
+        for (say, what) in [("mk1", "the first, allowed"), ("mk2", "the refused one")] {
+            bot.say(say);
+            wait_key(&mut c, &p, &format!("done{say}")).await;
+            tokio::time::sleep(Duration::from_millis(3000)).await;
+            assert_eq!(notices(&bot), 1, "after {what}: {:?}", bot.model().texts);
+        }
+        let rows: Option<i64> = c
+            .query_first(format!("SELECT COUNT(*) FROM {p}dynamic_zones"))
+            .await
+            .unwrap();
+        assert_eq!(rows, Some(1), "the second request was refused");
+        std::fs::remove_file(global.join("global_player.lua")).unwrap();
+    });
+}

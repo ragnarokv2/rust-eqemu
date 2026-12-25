@@ -60,6 +60,8 @@ struct Window {
     /// the HP and buff packets of the spell's windows with the time since the cast (ms), and the marks
     /// (second cast, #showstats, end): the reading aid of a FAIL (`SPTIME`)
     timeline: Vec<String>,
+    /// (spell, tics left) of the buff lists, before `rx` blanks them
+    tics: Vec<(u32, i32)>,
 }
 
 static WINDOWS: Mutex<BTreeMap<bool, Vec<Window>>> = Mutex::new(BTreeMap::new());
@@ -67,6 +69,30 @@ static WINDOWS: Mutex<BTreeMap<bool, Vec<Window>>> = Mutex::new(BTreeMap::new())
 fn kind_is_stack(kind: &str) -> bool {
     kind == "spst"
 }
+
+/// The sweep (`spell-sweep.py`): the spells are given by id, and the targets a spell needs are put in the zone.
+fn by_id() -> bool {
+    std::env::var("EQBOT_SPELL_IDS").is_ok_and(|v| !v.is_empty())
+}
+
+/// `EQBOT_SPELL_FAST=1`: short windows for a first pass over thousands of spells; a difference is run again without it.
+fn fast() -> bool {
+    std::env::var("EQBOT_SPELL_FAST").is_ok_and(|v| v == "1")
+}
+
+/// The target types that want a body type of their own (spdat.h `ST_Animal`, `ST_Undead`, `ST_Summoned` and the AE ones
+/// of the last two): (NPC name, npc_types id, body type, target types).
+const BODIES: &[(&str, u32, u8, &[u32])] = &[
+    ("Beast", 99990002, 21, &[9]),
+    ("Ghoul", 99990003, 3, &[10, 24]),
+    ("Elemental", 99990004, 24, &[11, 25]),
+];
+
+/// A magician's pet (Greater Vocaration: Water), for the spells that are cast on the caster's pet (`ST_Pet`).
+const PET_SPELL: u32 = 1676;
+
+/// The effects that leave the caster a pet: the next spell starts without it.
+const PET_EFFECTS: &[&str] = &["33", "71", "106", "108"];
 
 /// The effect ids no worker of this area covers: pets, and the effects that take the character out of the zone
 /// (Gate, Teleport, Evacuate, Translocate, ...).
@@ -253,6 +279,33 @@ pub fn seed_sql(p: &str, name: &str) -> Vec<String> {
     v
 }
 
+/// Where the new character starts: the floor of the sweep's map lies under it.
+pub static START_Z: Mutex<f32> = Mutex::new(0.0);
+
+/// The C++ zone without a map file dereferences a null `zonemap` in `Map::FindCeiling` (a feared or blinded mob,
+/// `Mob::CalculateNewFearpoint`), so the sweep gives both zones the same one: a flat floor under the start point, as a
+/// V1 file (`Map::LoadV1`).
+pub fn write_floor(maps: &std::path::Path, zone: &str) {
+    if !by_id() {
+        return;
+    }
+    const R: f32 = 30000.0;
+    let z = *START_Z.lock().unwrap() - 4.0;
+    let mut b = vec![];
+    b.extend(0x0100_0000u32.to_le_bytes());
+    b.extend(2u32.to_le_bytes()); // faces, then the node and face list counts nothing reads
+    b.extend([0u8; 6]);
+    for tri in [[(-R, -R), (R, -R), (R, R)], [(-R, -R), (R, R), (-R, R)]] {
+        let verts = tri.iter().flat_map(|&(x, y)| [x, y, z]);
+        // the normal of the plane and its distance
+        for v in verts.chain([0.0, 0.0, 1.0, -z]) {
+            b.extend(v.to_le_bytes());
+        }
+    }
+    std::fs::create_dir_all(maps.join("base")).unwrap();
+    std::fs::write(maps.join("base").join(format!("{zone}.map")), b).unwrap();
+}
+
 /// The Dummy: nothing else in the zone, a lot of hit points, no melee (a swing would interrupt nothing here but is a
 /// packet), no aggro.
 pub fn dummy_sql(short: &str) -> Vec<String> {
@@ -273,6 +326,24 @@ pub fn dummy_sql(short: &str) -> Vec<String> {
             ids.join(",")
         ));
     }
+    let mut bodies = vec![];
+    if by_id() {
+        let rows = ROWS.lock().unwrap();
+        for (name, id, body, types) in BODIES {
+            if rows.iter().any(|r| types.contains(&r.target_type)) {
+                bodies.extend([
+                    format!("CREATE TEMPORARY TABLE t_b{id} SELECT * FROM npc_types WHERE id = 99990001"),
+                    format!("UPDATE t_b{id} SET id = {id}, name = '{name}', bodytype = {body}, special_abilities = '39,1', hp = 100000000"),
+                    format!("INSERT INTO npc_types SELECT * FROM t_b{id}"),
+                    format!("INSERT INTO spawngroup (id, name) VALUES ({id}, 'sweep{id}')"),
+                    format!("INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"),
+                    format!("CREATE TEMPORARY TABLE t_s{id} SELECT * FROM spawn2 WHERE id = 99990001"),
+                    format!("UPDATE t_s{id} SET id = {id}, spawngroupID = {id}"),
+                    format!("INSERT INTO spawn2 SELECT * FROM t_s{id}"),
+                ]);
+            }
+        }
+    }
     v.extend(vec![
         format!("DELETE FROM spawn2 WHERE zone = '{short}' AND id <> 99990001"),
         // freeportwest is a no combat zone: upstream refuses a detrimental spell there (spells.cpp:698), which the
@@ -285,6 +356,7 @@ pub fn dummy_sql(short: &str) -> Vec<String> {
         // Major Shielding: one OP_HPUpdate of 2571 + 9 on one side). Regen a buff itself gives stays
         format!("UPDATE base_data SET hp_regen = 0 WHERE class = {CLASS}"),
     ]);
+    v.extend(bodies);
     v
 }
 
@@ -392,15 +464,42 @@ async fn settle() {
 /// phase is a stack's own: an OP_HPUpdate of the tic is in the window of one stack or the other (Placate, Shrink, Cloak
 /// and the like came up with one more or less). At full health the tic sends nothing. (A heal is cast at a mob at full
 /// health, so the size of a heal is not compared: DIFF_SPELLS.md.)
-async fn clear(bot: &Bot, ids: [u16; 3]) {
-    for id in ids {
+async fn clear(bot: &Bot, ids: &[u16]) {
+    let gap = Duration::from_millis(if fast() { 80 } else { 350 });
+    for &id in ids {
         bot.target_id(id);
-        settle().await;
+        tokio::time::sleep(gap).await;
         bot.say("#nukebuffs");
-        settle().await;
+        tokio::time::sleep(gap).await;
         bot.say("#set hp_full");
+        tokio::time::sleep(gap).await;
+    }
+    if fast() {
         settle().await;
     }
+}
+
+/// The tics of the buffs a window's buff lists name (the layout `blank_buff_tics` reads).
+fn buff_tics(t: &[diff::Entry]) -> Vec<(u32, i32)> {
+    let mut out = BTreeMap::new();
+    for e in t {
+        if !matches!(e.op.as_str(), "OP_BuffCreate" | "OP_TargetBuffs") || e.body.len() < 11 {
+            continue;
+        }
+        let b = &e.body;
+        let mut at = 11;
+        for _ in 0..u16::from_le_bytes([b[9], b[10]]) {
+            if at + 16 > b.len() {
+                break;
+            }
+            let spell = u32::from_le_bytes(b[at + 4..at + 8].try_into().unwrap());
+            let tics = i32::from_le_bytes(b[at + 8..at + 12].try_into().unwrap());
+            out.entry(spell).or_insert(tics);
+            let name = b[at + 16..].iter().position(|&x| x == 0).unwrap_or(0);
+            at += 16 + name + 1;
+        }
+    }
+    out.into_iter().collect()
 }
 
 pub async fn step(
@@ -432,11 +531,43 @@ pub async fn step(
     let me = u32::from(bot.with_model(|m| m.me.id));
     let id_b = b.with_model(|m| m.me.id);
     let stack = kind_is_stack(kind);
-    let mut windows = vec![];
+    // the extra NPCs of the sweep, by target type
+    let mut bodies: Vec<(u16, &[u32])> = vec![];
+    for (name, _, _, types) in BODIES {
+        if by_id() && rows.iter().any(|r| types.contains(&r.target_type)) {
+            let id = bot.with_model(|m| {
+                m.spawns
+                    .iter()
+                    .find(|(_, s)| s.info.is_npc && s.info.name.starts_with(name))
+                    .map(|(k, _)| *k)
+            });
+            bodies.push((id.ok_or_else(|| format!("no {name}"))?, types));
+        }
+    }
+    let mut mobs = vec![me as u16, npc, id_b];
+    mobs.extend(bodies.iter().map(|b| b.0));
+    WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(rust, vec![]);
+    let mut pet = false;
     for r in rows.iter() {
-        clear(bot, [me as u16, npc, id_b]).await;
+        if by_id() && pet {
+            bot.pet_command(29, 0); // /pet get lost
+            settle().await;
+            pet = false;
+        }
+        clear(bot, &mobs).await;
+        if by_id() && r.target_type == 14 {
+            bot.say(&format!("#castspell {PET_SPELL}"));
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            pet = true;
+        }
+        pet |= r.fx.split(',').any(|f| PET_EFFECTS.contains(&f));
         let t = if stack {
             me
+        } else if let Some(b) = bodies.iter().find(|b| b.1.contains(&r.target_type)) {
+            u32::from(b.0)
         } else {
             target_of(r, me, u32::from(npc))
         };
@@ -445,7 +576,14 @@ pub async fn step(
         let (start, start_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
         let t0 = std::time::Instant::now();
         bot.say(&format!("#castspell {}", r.spell));
-        tokio::time::sleep(Duration::from_millis(if stack { 1800 } else { 2500 })).await;
+        let wait = if stack {
+            1800
+        } else if fast() {
+            1300
+        } else {
+            2500
+        };
+        tokio::time::sleep(Duration::from_millis(wait)).await;
         let t_second = t0.elapsed().as_millis();
         if let Some((second, _)) = &r.second {
             bot.say(&format!("#castspell {second}"));
@@ -455,7 +593,7 @@ pub async fn step(
         // the numbers after the effect
         let t_stats = t0.elapsed().as_millis();
         bot.say("#showstats");
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        tokio::time::sleep(Duration::from_millis(if fast() { 450 } else { 800 })).await;
         let end = cap.lock().unwrap().len();
         let (c, cb) = (cap.lock().unwrap(), cap_b.lock().unwrap());
         let cast = rx(&diff::trace(&c[start..mid]), npc);
@@ -498,19 +636,22 @@ pub async fn step(
                 ));
             }
         }
+        let tics = buff_tics(&diff::trace(&c[start..mid]));
         drop((c, cb));
-        windows.push(Window {
-            cast,
-            stats,
-            member,
-            timeline,
-        });
+        WINDOWS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(rust)
+            .or_default()
+            .push(Window {
+                cast,
+                stats,
+                member,
+                timeline,
+                tics,
+            });
     }
-    WINDOWS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(rust, windows);
-    clear(bot, [me as u16, npc, id_b]).await;
+    clear(bot, &mobs).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     Ok(())
@@ -735,14 +876,6 @@ fn phase_op(kind: &str, spell: u32, line: &str) -> bool {
 
 /// The per-spell table (`SPRESULT` lines) and the failure when any spell differs.
 pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) {
-    assert!(
-        cpp_err.is_none(),
-        "{kind}: C++ scenario failed: {cpp_err:?}"
-    );
-    assert!(
-        rust_err.is_none(),
-        "{kind}: Rust scenario failed: {rust_err:?}"
-    );
     let rows = ROWS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -752,10 +885,9 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = w.get(&false).cloned().unwrap_or_default();
     let rust = w.get(&true).cloned().unwrap_or_default();
-    assert_eq!(cpp.len(), rows.len(), "{kind}: the C++ run stopped early");
-    assert_eq!(rust.len(), rows.len(), "{kind}: the Rust run stopped early");
     let mut failed = vec![];
-    for (i, r) in rows.iter().enumerate() {
+    // the rows both stacks finished: the table of a run that stopped early still says how far it got
+    for (i, r) in rows.iter().take(cpp.len().min(rust.len())).enumerate() {
         let mut d = vec![];
         for (what, a, b) in [
             ("cast", &cpp[i].cast, &rust[i].cast),
@@ -778,6 +910,15 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
                 detail(kind, r, what, a, b, &x);
             }
             d.extend(x.into_iter().map(|x| format!("{what}: {x}")));
+        }
+        let (a, b) = (&cpp[i].tics, &rust[i].tics);
+        // a tic of the 6 s buff timer may fall in one window and not the other
+        if a.len() != b.len()
+            || a.iter()
+                .zip(b)
+                .any(|(x, y)| x.0 != y.0 || x.1.abs_diff(y.1) > 1)
+        {
+            d.push(format!("tics: C++ {a:?} Rust {b:?}"));
         }
         let verdict = if d.is_empty() { "PASS" } else { "FAIL" };
         if !d.is_empty() {
@@ -805,6 +946,16 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
             failed.push(format!("{} {:?}: {}", r.spell, r.name, d.join(" | ")));
         }
     }
+    assert!(
+        cpp_err.is_none(),
+        "{kind}: C++ scenario failed: {cpp_err:?}"
+    );
+    assert!(
+        rust_err.is_none(),
+        "{kind}: Rust scenario failed: {rust_err:?}"
+    );
+    assert_eq!(cpp.len(), rows.len(), "{kind}: the C++ run stopped early");
+    assert_eq!(rust.len(), rows.len(), "{kind}: the Rust run stopped early");
     assert!(
         failed.is_empty(),
         "{kind}: spells that differ:\n{}",

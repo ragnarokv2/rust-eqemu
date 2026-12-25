@@ -384,6 +384,22 @@ impl Server {
         already
     }
 
+    /// The (source, target) `Mob::SpellOnTarget` writes into its action packets and the OP_Damage after them
+    /// (spells.cpp:3964-3999): a hidden GM's cast names the target as its source, so does a harmful spell of a client
+    /// on a client, and BindSight names the caster as its target
+    fn spell_action_ids(&self, caster: u16, target: u16, entry: &SpellData) -> (u16, u16) {
+        let from_target = self.entity.clients.get(&caster).is_some_and(|c| {
+            c.gm_hide_me || (entry.formula.detrimental && self.entity.clients.contains_key(&target))
+        });
+        let source = if from_target { target } else { caster };
+        let target = if entry.formula.effect_id.contains(&73) {
+            caster
+        } else {
+            target
+        };
+        (source, target)
+    }
+
     /// SpellOnTarget's "actual cast action" (zone/spells.cpp:3957-4021): "we do this first, that way we get the
     /// particles even if the spell doesn't land": the caster, the target and those near the target get the action
     /// (effect_flag 0) before the checks that can end the landing (the target's level for a buff, a blocked buff,
@@ -400,8 +416,7 @@ impl Server {
             return;
         };
         let mut action: Action_Struct = pod::zeroed();
-        action.target = target;
-        action.source = caster;
+        (action.source, action.target) = self.spell_action_ids(caster, target, entry);
         action.level = u16::from(m.level);
         action.instrument_mod = imod as _;
         action.hit_heading = from.pos[3];
@@ -520,16 +535,6 @@ impl Server {
         }
         let imod = self.instrument_mod(caster, entry);
         self.send_spell_action(caster, target, m, entry, imod);
-        // SpellOnTarget "check for AE_Undead": an undead area spell touches undead, summoned undead and vampires only
-        // (zone/spells.cpp:4297; after the cast action, without a word)
-        if self.spell_data_target_type(entry) == crate::spell_targets::st::UNDEAD_AE
-            && !self
-                .entity
-                .mob_ref(target)
-                .is_some_and(|t| matches!(t.bodytype, 3 | 8 | 12))
-        {
-            return false;
-        }
         // SpellOnTarget: DoCastingChecksOnTarget again, "to account for AE checks" (spells.cpp:4038)
         // (all of `DoCastingChecksOnTarget(false)`, spells.cpp:786-890: the cast restriction, the combat state, the level restriction,
         // shield, life tap and sacrifice on oneself, Harmony and charm restrictions)
@@ -596,6 +601,16 @@ impl Server {
         }
         // SE_Charm: the target restrictions and the charm immunities
         if Self::is_charm_spell(entry) && !self.charm_allowed(caster, target, entry) {
+            return false;
+        }
+        // SpellOnTarget "check for AE_Undead": an undead area spell touches undead, summoned undead and vampires only
+        // (zone/spells.cpp:4297; without a word, after the immunities have had theirs)
+        if self.spell_data_target_type(entry) == crate::spell_targets::st::UNDEAD_AE
+            && !self
+                .entity
+                .mob_ref(target)
+                .is_some_and(|t| matches!(t.bodytype, 3 | 8 | 12))
+        {
             return false;
         }
         // SE_BlockNextSpellFocus: a buff of the caster swallows its next matching spell
@@ -959,8 +974,7 @@ impl Server {
             && let Some(from) = self.combat_body(caster)
         {
             let mut action: Action_Struct = pod::zeroed();
-            action.target = target;
-            action.source = caster;
+            (action.source, action.target) = self.spell_action_ids(caster, target, entry);
             action.level = u16::from(m.level);
             action.instrument_mod = imod as _;
             action.hit_heading = from.pos[3];
@@ -997,8 +1011,8 @@ impl Server {
                     crate::filtered_msgs::F_NPC_SPELLS
                 };
                 let damage = eq_rof2::structs::emu::CombatDamage_Struct {
-                    target,
-                    source: caster,
+                    target: action.target,
+                    source: action.source,
                     r#type: action.r#type,
                     spellid: entry.id,
                     damage: 0,
@@ -1108,7 +1122,7 @@ impl Server {
                 announced.map(|window| std::mem::replace(&mut buff.row.numhits, window));
             // SpellEffect returns false: a buff that cannot be added (it does not stack)
             let holder = self.buff_holder(caster, target, entry);
-            let Some(slot) = self.add_spell_buff(holder, entry, buff) else {
+            let Some(slot) = self.add_spell_buff_aimed(holder, target, entry, buff) else {
                 return false;
             };
             if let Some(hits) = rune_hits

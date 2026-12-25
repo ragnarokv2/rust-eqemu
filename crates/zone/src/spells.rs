@@ -14,6 +14,7 @@ use crate::Server;
 use crate::combat::{Body, FormulaRandom};
 use crate::inventory_profile::{INV_WHERE_PERSONAL, INV_WHERE_WORN};
 use crate::spell_data::SpellData;
+use crate::spell_targets::direct_finish_finds_no_target;
 use crate::timer::Timer;
 
 /// `InterruptSpell()` with no message: the spell picks it ("Your song ends abruptly." for a bard song)
@@ -526,7 +527,28 @@ impl Server {
 
     /// `Mob::SpellFinished` with its `isproc` argument: a proc (`ExecWeaponProc`, the defensive procs) lands the spell
     /// at once with `SpellOnTarget`, where a normal cast of a target optional spell sends a projectile.
+    /// A direct call (`from_casted_spell` false) runs DoCastingChecksOnTarget, which refuses a spell that
+    /// DetermineSpellTargets left without a target, without a word (spells.cpp:2453-2462).
     pub(crate) async fn spell_finished_ex(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        is_proc: bool,
+    ) {
+        if direct_finish_finds_no_target(entry)
+            && !(is_proc && self.is_innate_proc_override(caster, entry.id))
+        {
+            self.spell_finished_false = true;
+            return;
+        }
+        self.spell_finished_unchecked(caster, target, entry, is_proc)
+            .await;
+    }
+
+    /// `SpellFinished` without the checks of a direct call: what an NPC's instant cast reaches
+    /// (CastedSpellFinished passes `from_casted_spell` true).
+    pub(crate) async fn spell_finished_unchecked(
         &mut self,
         caster: u16,
         target: u16,
@@ -2234,6 +2256,10 @@ impl Server {
             }
             return false;
         };
+        // an instant AA or discipline is a direct SpellFinished (aa.cpp:1342, effects.cpp:952)
+        if !casted && direct_finish_finds_no_target(entry) {
+            return false;
+        }
         let ae = !matches!(
             crate::spell_targets::cast_action(entry.formula.target_type, entry.range),
             crate::spell_targets::CastAction::Single

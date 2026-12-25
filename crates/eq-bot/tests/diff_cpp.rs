@@ -2119,6 +2119,7 @@ fn agree_class_seeded(kind: &'static str, class: u32) {
 /// A scenario that ends in a second zone, the destination of a zone line the run inserts
 fn two_zones(kind: &str) -> bool {
     kind == "zoning"
+        || diff_fuzz::owns(kind)
         || diff_cast::zones_twice(kind)
         || diff_zoning::owns(kind)
         || diff_pets::zones_twice(kind)
@@ -2902,7 +2903,7 @@ async fn run(
     if diff_cast::is(kind) {
         diff_cast::prepare(&mut conn, kind, &short, &spec).await;
     }
-    if kind.starts_with("aa") || two_zones(kind) {
+    if kind.starts_with("aa") || (two_zones(kind) && !diff_fuzz::owns(kind)) {
         // no faction fights between NPCs: the C++ zone here has no map, and a fleeing NPC dereferences it
         // (Mob::CalculateNewFearpoint -> Map::FindCeiling on null), which takes the oracle down. A two-zone scenario
         // stays long enough in its second zone (qeynos) for a fight there to get that far

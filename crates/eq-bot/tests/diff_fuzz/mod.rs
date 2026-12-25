@@ -363,6 +363,10 @@ pub async fn prepare(
             .ok_or("the start point")?,
     };
     *lock(&START) = Some((spec.start_zone, x, y, z));
+    let (dest_id, dest) = super::DEST_ZONE
+        .get()
+        .cloned()
+        .ok_or("no destination zone")?;
     if live() {
         // C++ loads maps/base/<map_file_name, else the short name>.map
         let name: Option<Option<String>> = c
@@ -388,7 +392,11 @@ pub async fn prepare(
         format!(
             "CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"
         ),
-        format!("DELETE FROM spawn2 WHERE zone = '{short}'"),
+        // (the second zone is empty: the C++ one has no map, where a fleeing NPC takes it down)
+        format!("DELETE FROM spawn2 WHERE zone IN ('{short}', '{dest}')"),
+        // zones stay loaded while nobody is in them
+        "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:AutoShutdownDelay', '3600000')".to_string(),
+        "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:KillProcessOnDynamicShutdown', 'false')".to_string(),
     ] {
         c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
     }
@@ -477,6 +485,25 @@ pub async fn prepare(
             "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
         ];
         for q in qs {
+            c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        }
+        // a zone line on its spot into the second zone, and one there that leads back to beside it
+        let tx = 10.0 + 60.0 * i as f32;
+        for (zone, number, from, to, target) in [
+            (short, 100 + i, (nx, ny, z), (tx, 10.0, 3.0), dest_id),
+            (
+                dest.as_str(),
+                200 + i,
+                (tx, 10.0, 3.0),
+                (nx - 10.0, ny, z),
+                spec.start_zone,
+            ),
+        ] {
+            let q = format!(
+                "INSERT INTO zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) \
+                 VALUES ('{zone}', {number}, {}, {}, {}, 0, {target}, {}, {}, {}, 0, 4294967295)",
+                from.1, from.0, from.2, to.0, to.1, to.2
+            );
             c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
         }
     }
@@ -1743,6 +1770,17 @@ async fn do_action(
             )
             .await;
             tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        Action::Cross => {
+            // next to the NPC: the line on its spot is then the closest one
+            if let Some(id) = bot.with_model(|m| find_mob(m, mob, false)) {
+                approach(bot, id, 10.0).await;
+            }
+            let (home, dest) = super::diff_zoning::zone_ids(bot)?;
+            for zone in [dest, home] {
+                bot.zone_to(zone, 0);
+                super::diff_zoning::in_zone(bot, zone, 0, 60).await?;
+            }
         }
         Action::Zone => {
             rezone(bot, cap, cfg, acct, name).await?;

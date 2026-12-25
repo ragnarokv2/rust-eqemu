@@ -168,6 +168,8 @@ pub enum Action {
     Door(u32),
     /// combine what is in the session's kit (general slot 30, `KIT`)
     Craft,
+    /// through a zone line into the second zone and back through another
+    Cross,
 }
 
 pub const CUT_CAST: u32 = 1;
@@ -228,6 +230,7 @@ impl Action {
             Action::Fish => "fish",
             Action::Door(_) => "door",
             Action::Craft => "craft",
+            Action::Cross => "cross",
         }
     }
     /// the spell, skill or command it is about
@@ -464,6 +467,7 @@ impl Episode {
                         "fish" => Action::Fish,
                         "door" => Action::Door(n()?),
                         "craft" => Action::Craft,
+                        "cross" => Action::Cross,
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -508,6 +512,7 @@ impl Episode {
                     | Action::Fish
                     | Action::Door(_)
                     | Action::Craft
+                    | Action::Cross
             )
         })
     }
@@ -939,7 +944,7 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
             s.actions.push(a);
         }
         for _ in 0..=r.below(4) {
-            let a = match r.below(17) {
+            let a = match r.below(18) {
                 0..=2 => Action::Walk(r.below(8) as u32),
                 3 | 4 => Action::Consider,
                 5 | 6 => Action::Loot,
@@ -948,6 +953,7 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
                 9 => Action::Fish,
                 10 => Action::Door(r.below(4) as u32),
                 11 => Action::Craft,
+                12 => Action::Cross,
                 _ => {
                     // a fight is followed by its loot
                     s.actions.push(Action::Melee(*r.pick(MELEE_SECONDS)?));

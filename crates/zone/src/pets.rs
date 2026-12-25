@@ -286,6 +286,8 @@ pub enum Effect {
     /// `SetSpecialAbility(AggroImmunity, 0)` (`has_aggro_immunity` is read off the client, not the pet): the
     /// pet is left without an AggroImmunity of its own
     FeignAggroImmunity,
+    /// `mypet->SetFeigned(true)`: `EntityList::ClearFeignAggro`
+    ClearFeignAggro,
 }
 
 /// The inputs of the command state machine that are not the pet's own state.
@@ -586,6 +588,7 @@ impl PetState {
                         e.push(Effect::StopNavigation);
                         e.push(Effect::Appearance(3));
                         self.feigned = true;
+                        e.push(Effect::ClearFeignAggro);
                         e.push(Effect::ClearTarget);
                         e.push(Effect::Interrupt);
                     }
@@ -1674,6 +1677,7 @@ impl Server {
                     }
                 }
                 Effect::Interrupt => self.interrupt_active_spell(pet),
+                Effect::ClearFeignAggro => self.clear_feign_aggro(pet),
                 Effect::FeignAggroImmunity => {
                     let owner_has = self.spell_mob(owner).is_some_and(|m| {
                         m.special[crate::special_attacks::spec::AGGRO_IMMUNITY] != 0

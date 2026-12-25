@@ -100,7 +100,7 @@ impl Server {
             .is_some_and(|c| c.combat.feigned)
     }
 
-    /// `EntityList::ClearFeignAggro`: every NPC that hates (or remembers) the player forgets them, unless it is
+    /// `EntityList::ClearFeignAggro`, for a player or a pet: every NPC that hates (or remembers) it forgets it, unless it is
     /// immune; one of level 35 and up remembers 60 percent of the time, the others let go of the XTarget slot.
     pub(crate) fn clear_feign_aggro(&mut self, id: u16) {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
@@ -150,6 +150,7 @@ impl Server {
                 // (`SetTarget(GetMobWithMostHateOnList)`, mob.cpp:4960-4963)
                 n.try_depop_target_locked();
             }
+            // (a pet has no XTarget window: the removal below does nothing for one)
             if remember {
                 n.combat.add_feign_memory(id);
             } else {
@@ -212,18 +213,21 @@ impl Server {
         }
         let memory: Vec<u16> = n.combat.feign_memory.iter().copied().collect();
         for who in memory {
-            let gone = !self.entity.clients.contains_key(&who);
-            let standing = self
-                .entity
-                .clients
-                .get(&who)
-                .is_some_and(|c| !c.combat.feigned);
+            // `GetMob`: a player, or a pet that feigned
+            let feigned = match self.entity.clients.get(&who) {
+                Some(c) => Some(c.combat.feigned),
+                None => self
+                    .entity
+                    .npcs
+                    .get(&who)
+                    .map(|n| n.pet.as_ref().is_some_and(|p| p.feigned)),
+            };
             let Some(n) = self.entity.npcs.get_mut(&nid) else {
                 return;
             };
-            if gone {
+            if feigned.is_none() {
                 n.combat.remove_feign_memory(who);
-            } else if standing {
+            } else if feigned == Some(false) {
                 n.combat.remove_feign_memory(who);
                 // AddToHateList(remembered_mob, 1): the initial aggro bonus of a mob that is not on the list yet
                 self.npc_add_to_hate_list(nid, who, 1, true);
@@ -439,6 +443,57 @@ mod tests {
             .add_feign_memory(client);
         s.remove_entity(client, None);
         assert!(s.entity.npcs[&npc].combat.feign_memory.is_empty());
+    }
+
+    /// PET_FEIGN's `SetFeigned(true)` is `EntityList::ClearFeignAggro`: NPCs let the pet go, and one of level 35 and up
+    /// that remembers it hates it again when it gets up. Before, they kept attacking the feigned pet.
+    #[test]
+    fn a_feigned_pet_loses_the_aggro_of_the_npcs_until_it_gets_up() {
+        let (mut s, client, npc) = world(50);
+        let mut pet = crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
+        (pet.current_hp, pet.max_hp) = (100, 100);
+        let kind = crate::pets::pet_type::NORMAL;
+        pet.pet = Some(crate::pets::PetState::new(client, vec![], kind, 0, 0));
+        let pet = s.add_npc(pet);
+        let mut remembered = false;
+        for _ in 0..60 {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.clear();
+            n.combat.hate.add(pet, 100, 0);
+            let mut state = s.entity.npcs[&pet].pet.clone().unwrap();
+            let cx = crate::pets::CmdCtx {
+                feared: false,
+                aa: &|_| true,
+                feign_chance: 100,
+                feign_roll: 0,
+            };
+            let effects = state.command(crate::pets::cmd::FEIGN, &cx);
+            s.entity.npcs.get_mut(&pet).unwrap().pet = Some(state);
+            s.run_pet_effects(client, pet, effects);
+            let n = &s.entity.npcs[&npc];
+            assert!(!n.combat.hate.contains(pet));
+            if n.combat.feign_memory.contains(&pet) {
+                remembered = true;
+                break;
+            }
+        }
+        assert!(remembered, "60 percent");
+        // still down: it stays remembered
+        crate::timer::set_for_test(10_600);
+        s.npc_feign_memory_tick(npc);
+        assert!(s.entity.npcs[&npc].combat.feign_memory.contains(&pet));
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .feigned = false;
+        crate::timer::set_for_test(11_200);
+        s.npc_feign_memory_tick(npc);
+        let n = &s.entity.npcs[&npc];
+        assert!(n.combat.hate.contains(pet) && n.combat.feign_memory.is_empty());
     }
 
     /// `AI_Process`: an NPC that remembers a player who got up calls `AddToHateList(player, 1)`, so a player not on

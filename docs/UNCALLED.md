@@ -9,6 +9,7 @@ may use it, so it was not removed.
 
 | Name / behaviour | C++ callers | Outcome |
 |---|---|---|
+| `bot_set_endurance` | zone/spells.cpp:2772-2776 (`Bot::SetEndurance`, bot.cpp:6944) | fixed: a bot pays the endurance of what it casts; the function was inlined there |
 | `is_in_buyer_space` stall arcs | zone/trading.cpp:3157-3215 | fixed: uses eq-map `is_within_circular_arc` / `is_within_square` |
 | cross-zone buff target | zone/spell_effects.cpp:10639 | fixed: lands only on the listed mob. `apply_spell_buff` not used (kept) |
 | `get_bot_extra_haste_by_id` | zone/bot.cpp:484, mob.cpp:8521-8546 | fixed: a bot keeps its saved extra haste |

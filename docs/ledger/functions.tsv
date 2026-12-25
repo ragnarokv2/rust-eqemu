@@ -15,7 +15,7 @@ zone/aa.cpp Client::InspectBuffs	present	crates/zone/src/leadership.rs	-
 zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Client::ListPurchasedAAs	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/aa.cpp Client::PurchaseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::RefundAA	present	crates/zone/src/aa.rs	-	evidence.tsv
+zone/aa.cpp Client::RefundAA	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAA	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
@@ -251,7 +251,7 @@ zone/bot.cpp Bot::BotProcessBlind	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::BotPullerProcess	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotRangedAttack	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::BotRemoveEquipItem	present	crates/zone/src/bot/items.rs	-	
-zone/bot.cpp Bot::BotTradeAddItem	present	crates/zone/src/bot/items.rs	-	
+zone/bot.cpp Bot::BotTradeAddItem	present	crates/zone/src/bot/items.rs	-	evidence.tsv
 zone/bot.cpp Bot::CalcAGI	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::CalcATK	present	crates/zone/src/bot/calc.rs	-	
 zone/bot.cpp Bot::CalcBaseEndurance	present	crates/zone/src/bot/vitals.rs	-	
@@ -325,7 +325,7 @@ zone/bot.cpp Bot::DoBuffTic	excluded	only forwards to Mob::DoBuffTic	-	evidence.
 zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::DoClassAttacks	present	crates/zone/src/bot/class_attacks.rs	-	
 zone/bot.cpp Bot::DoCombatPositioning	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::DoEnduranceUpkeep	present	crates/zone/src/bot/endurance.rs	-	
+zone/bot.cpp Bot::DoEnduranceUpkeep	excluded	no caller upstream (bot.cpp:6953 is its only mention outside the header)	-	evidence.tsv
 zone/bot.cpp Bot::DoFinishedSpellGroupTarget	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::DoFinishedSpellSingleTarget	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::DoItemClick	present	crates/zone/src/bot/click.rs	-	
@@ -335,7 +335,7 @@ zone/bot.cpp Bot::DoResistCheckBySpellType	present	crates/zone/src/bot/spells/ca
 zone/bot.cpp Bot::DoRiposte	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/dye.rs	-	
-zone/bot.cpp Bot::EquipBot	present	crates/zone/src/bot/items.rs	-	
+zone/bot.cpp Bot::EquipBot	present	crates/zone/src/bot/db.rs	-	evidence.tsv
 zone/bot.cpp Bot::Escape	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::EvaluateCombatRange	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::FillNPCTypeStruct	present	crates/zone/src/bot/mod.rs	-	
@@ -355,7 +355,7 @@ zone/bot.cpp Bot::GetApplySpellList	present	crates/zone/src/bot/apply_spell.rs	-
 zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBaseSkillDamage	present	crates/zone/src/bot/class_attacks.rs	-	
 zone/bot.cpp Bot::GetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
-zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	present	crates/zone/src/bot/group.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::GetBotItemBySlot	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::GetBotItemSlots	present	crates/zone/src/bot/items.rs	-	
@@ -416,7 +416,7 @@ zone/bot.cpp Bot::GetNeedsCured	present	crates/zone/src/bot/spells/cure.rs	-
 zone/bot.cpp Bot::GetNeedsHateRedux	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
-zone/bot.cpp Bot::GetOwnerOrSelf	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::GetOwnerOrSelf	present	crates/zone/src/faction.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetParentSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::GetPetBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::GetPrimarySkillValue	present	crates/zone/src/bot/calc.rs	-	
@@ -457,7 +457,7 @@ zone/bot.cpp Bot::HealRotationChecks	present	crates/zone/src/bot/heal_rotation.r
 zone/bot.cpp Bot::HealRotationPokeTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::HealRotationTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::IsAIProcessValid	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
-zone/bot.cpp Bot::IsAtRange	present	crates/zone/src/bot/ranged.rs	-	
+zone/bot.cpp Bot::IsAtRange	excluded	no caller upstream (bot.cpp:7009 is its only definition)	-	evidence.tsv
 zone/bot.cpp Bot::IsBlockedBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::IsBlockedPetBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::IsBotAttackAllowed	present	crates/zone/src/special_attacks.rs	-	
@@ -480,7 +480,7 @@ zone/bot.cpp Bot::IsValidName	present	crates/zone/src/bot/commands/manage.rs	-	2
 zone/bot.cpp Bot::IsValidRaceClassCombo	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::IsValidSpellTypeBySpellID	present	crates/zone/src/bot/spells/mod.rs	-	
 zone/bot.cpp Bot::IsValidSpellTypeSubType	present	crates/zone/src/bot/spells/prioritized.rs	-	
-zone/bot.cpp Bot::IsValidSubType	present	crates/zone/src/bot/lua_ops.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/bot.cpp Bot::IsValidSubType	excluded	no caller: grep of IsValidSubType over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
 zone/bot.cpp Bot::IsValidTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::IsValidTargetType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -535,7 +535,7 @@ zone/bot.cpp Bot::SetCastedSpellType	present	crates/zone/src/bot/spells/nukes.rs
 zone/bot.cpp Bot::SetCombatJitter	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::SetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::SetEndurance	present	crates/zone/src/bot/endurance.rs	-	
+zone/bot.cpp Bot::SetEndurance	present	crates/zone/src/npc_spells.rs	-	
 zone/bot.cpp Bot::SetExpansionBitmask	present	crates/eq-quest-lua/src/host.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::SetFollowMob	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetGuardMode	present	crates/zone/src/bot/commands/orders.rs	-	
@@ -583,7 +583,7 @@ zone/bot.cpp EntityList::AddBot	present	crates/zone/src/bot/spawn.rs	-
 zone/bot.cpp EntityList::GetBotByBotID	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp EntityList::GetBotByBotName	present	crates/zone/src/bot/commands/copy_settings.rs	-	
 zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	present	crates/zone/src/bot/owner.rs	-	
-zone/bot.cpp EntityList::GetBotOwnerByBotID	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp EntityList::GetBotOwnerByBotID	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv
 zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bot/commands/actionable.rs	-	
 zone/bot.cpp EntityList::GetMobByBotID	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp EntityList::RemoveBot	present	crates/zone/src/bot/owner.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -7116,9 +7116,9 @@ zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	present	crates/zone/src/merc_c
 zone/merc.cpp Merc::GetBestMercSpellForAETaunt	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetBestMercSpellForCure	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetBestMercSpellForFastHeal	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	excluded	no caller upstream (merc.cpp:2909 is its only definition)	-	evidence.tsv
 zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	excluded	no caller upstream (merc.cpp:2868 is its only definition)	-	evidence.tsv
 zone/merc.cpp Merc::GetBestMercSpellForHate	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetBestMercSpellForNuke	present	crates/zone/src/merc_cast.rs	-	
@@ -7135,14 +7135,14 @@ zone/merc.cpp Merc::GetDefaultSize	present	crates/zone/src/merc_calc.rs	-
 zone/merc.cpp Merc::GetDisciplineRecastTimer	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetDisciplineRemainingTime	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetFirstMercSpellBySpellType	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	excluded	no caller upstream (merc.cpp:2801 is its only definition)	-	evidence.tsv
 zone/merc.cpp Merc::GetFocusEffect	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetGroupMemberCorpse	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	present	crates/zone/src/quest_merc.rs	-	
 zone/merc.cpp Merc::GetMercSpellBySpellID	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMercSpellsBySpellType	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMercSpellsForSpellEffect	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	excluded	no caller upstream (merc.cpp:2596 is its only definition)	-	evidence.tsv
 zone/merc.cpp Merc::GetMercenaryOwner	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::GetNeedsCured	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetOwner	present	crates/zone/src/death.rs	-	
@@ -7157,7 +7157,7 @@ zone/merc.cpp Merc::HasOrMayGetAggro	present	crates/zone/src/merc_cast.rs	-
 zone/merc.cpp Merc::HasSkill	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::IsMercCasterCombatRange	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::IsSitting	present	crates/zone/src/merc_process.rs	-	
-zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::LoadMercenary	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::LoadMercenarySpells	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::MaxSkill	present	crates/zone/src/merc_calc.rs	-	

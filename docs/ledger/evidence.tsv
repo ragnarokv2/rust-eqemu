@@ -1299,7 +1299,6 @@ functions	zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	present	crates
 functions	zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
 functions	zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
 functions	zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	present	crates/zone/src/aa.rs	r.effects.iter().any(|e| e.effect_id == 476)
-functions	zone/aa.cpp Client::RefundAA	present	crates/zone/src/aa.rs	Client::ResetAA and RefundAA
 functions	zone/aa.cpp Client::SendClearLeadershipAA	present	crates/zone/src/aa.rs	c.queue(OP_ClearLeadershipAbilities, vec![]);
 functions	zone/aa.cpp Client::SendClearPlayerAA	present	crates/zone/src/aa.rs	c.queue(OP_ClearAA, vec![]);
 functions	zone/aa.cpp Mob::CheckAATimer	present	crates/zone/src/spell_immunity.rs	c.combat.warcry.active()
@@ -4415,3 +4414,14 @@ functions	zone/bot.cpp Bot::IsValidSubType	excluded		no caller: grep of IsValidS
 quest-events	EVENT_SPELL_EFFECT_BOT	present	crates/zone/src/spell_effects.rs	crate::quest::Event::SpellEffectBot
 quest-events	EVENT_SPELL_EFFECT_BUFF_TIC_BOT	present	crates/zone/src/spell_effects.rs	crate::quest::Event::SpellEffectBuffTicBot
 lua-api	BotList.entries (property)	present	crates/eq-quest-lua/src/bot_api.rs	l.list(lua, refs)
+functions	zone/bot.cpp Bot::BotTradeAddItem	present	crates/zone/src/bot/items.rs	fn bot_items
+functions	zone/bot.cpp Bot::DoEnduranceUpkeep	excluded		no caller upstream (bot.cpp:6953 is its only mention outside the header)
+functions	zone/bot.cpp Bot::EquipBot	present	crates/zone/src/bot/db.rs	fn load_item_rows
+functions	zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	present	crates/zone/src/bot/group.rs	GetBotByBotClientOwnerAndBotName
+functions	zone/bot.cpp Bot::GetOwnerOrSelf	present	crates/zone/src/faction.rs	fn owner_or_self
+functions	zone/bot.cpp Bot::IsAtRange	excluded		no caller upstream (bot.cpp:7009 is its only definition)
+functions	zone/bot.cpp EntityList::GetBotOwnerByBotID	present	crates/eq-quest-lua/src/bot_api.rs	"GetBotOwnerByBotID"
+functions	zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	excluded		no caller upstream (merc.cpp:2909 is its only definition)
+functions	zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	excluded		no caller upstream (merc.cpp:2868 is its only definition)
+functions	zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	excluded		no caller upstream (merc.cpp:2801 is its only definition)
+functions	zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	excluded		no caller upstream (merc.cpp:2596 is its only definition)

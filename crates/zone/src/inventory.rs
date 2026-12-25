@@ -2497,6 +2497,40 @@ mod tests {
 
     use std::sync::Arc;
 
+    /// Client::IsValidSlot at the last slot the client has and the first it lacks
+    #[test]
+    fn a_slot_past_what_the_client_has_is_not_valid() {
+        let mut inv = InventoryProfile::new(-1, true, false);
+        inv.lookup.bank = 16;
+        inv.lookup.possessions = 1 << (invslot::GENERAL_BEGIN + 1);
+        let bags = invbag::GENERAL_BAGS_BEGIN as u32;
+        let size = invbag::SLOT_COUNT as u32;
+        let bank = invslot::BANK_BEGIN as u32;
+        let bank_bags = invbag::BANK_BAGS_BEGIN as u32;
+        for (slot, valid) in [
+            (bags + size - 1, false),
+            (bags + size, true),
+            (bags + 2 * size - 1, true),
+            (bags + 2 * size, false),
+            (bank + 15, true),
+            (bank + 16, false),
+            (bank_bags + 16 * size - 1, true),
+            (bank_bags + 16 * size, false),
+        ] {
+            assert_eq!(is_valid_slot(&inv, slot), valid, "slot {slot}");
+        }
+    }
+
+    /// Every serialized item gets a reference of its own, so the encoder finds each one
+    #[tokio::test]
+    async fn serialized_items_do_not_share_a_reference() {
+        let (mut s, id) = server_with_client();
+        let inst = ItemInstance::create_base(test_item(7702, |_| {}), 1, &mut s.items.serials);
+        let items = &mut s.cl(id).unwrap().items;
+        let (a, b) = (items.serialize(&inst, 23), items.serialize(&inst, 24));
+        assert_ne!(a[8..], b[8..]);
+    }
+
     /// An illusion changes `race`, not what the character may wear (C++ SwapItem takes GetBaseRace).
     #[tokio::test]
     async fn an_illusion_does_not_stop_equipping_own_armor() {
@@ -3485,6 +3519,20 @@ mod link_tests {
         assert_eq!(quest_saylink(1, false, "x").len(), 2 + 56 + 1);
         assert_eq!(quest_saylink(1, false, ""), "<LINKER ERROR>");
         assert_eq!(quest_saylink(1, false, &"a".repeat(257)), "<LINKER ERROR>");
+        assert_eq!(
+            quest_saylink(1, false, &"a".repeat(256)).len(),
+            2 + 56 + 256
+        );
+    }
+
+    /// `SetTaskUse`: the last 8 characters of the body are the task hash
+    #[test]
+    fn a_task_reward_link_ends_its_body_with_the_task_hash() {
+        let plain = item(13071, 0, "Rat Whiskers");
+        assert_eq!(
+            item_link_task(&plain, None),
+            item_link(Some(&plain)).replace("00000000Rat", "14505DC2Rat")
+        );
     }
 
     /// The links of `EQ::SayLinkEngine` for RoF2: 0x12, the 56 characters of

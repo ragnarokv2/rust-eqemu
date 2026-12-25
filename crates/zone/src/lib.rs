@@ -1665,7 +1665,9 @@ pub async fn serve(
         tokio::select! {
             due = tick.tick() => {
                 drain_link_events(&mut s, &mut rx).await;
-                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
+                // thread_cpu reads a file in /proc: only when something consumes the time
+                let (t0, c0) = (Instant::now(), s.timed().then(loop_stats::thread_cpu));
+                let cpu = || c0.map_or(Duration::ZERO, |c0| loop_stats::thread_cpu() - c0);
                 timer::set_current_time(start);
                 if let Some(m) = &s.metrics {
                     m.tick_lag.observe(t0.saturating_duration_since(due.into_std()));
@@ -1688,13 +1690,13 @@ pub async fn serve(
                 }
                 s.process().await;
                 if let Some(m) = &s.metrics {
-                    m.tick_done(t0.elapsed(), loop_stats::thread_cpu() - c0);
+                    m.tick_done(t0.elapsed(), cpu());
                     m.update(&s);
                 }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.tick_wall_us.push(t0.elapsed().as_micros() as u32);
-                    st.tick_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                    st.tick_cpu_us.push(cpu().as_micros() as u32);
                 }
             }
             _ = stream_tick.tick() => {
@@ -1721,14 +1723,15 @@ pub async fn serve(
                 }
             }
             Some((name, e)) = rx.recv() => {
-                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
+                let (t0, c0) = (Instant::now(), stats.is_some().then(loop_stats::thread_cpu));
                 s.on_link_event(name, e);
                 s.run_deferred().await;
                 s.pump_zoning();
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);
-                    st.link_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                    let cpu = c0.map_or(Duration::ZERO, |c0| loop_stats::thread_cpu() - c0);
+                    st.link_cpu_us.push(cpu.as_micros() as u32);
                 }
             }
             Some(finish) = answer_rx.recv() => {

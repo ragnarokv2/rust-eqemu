@@ -665,7 +665,13 @@ impl Server {
         {
             self.process_flee(id);
         }
-        if !self.entity.npcs.get(&id).is_some_and(|n| n.ai.engaged) {
+        // no assist call and no target for a mezzed or stunned NPC (npc.cpp:748-757)
+        if !self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.ai.engaged && !n.combat.stun.is_active() && !n.buffs.mezzed)
+        {
             return;
         }
         self.ai_assist_timers(id);
@@ -690,6 +696,10 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        // NPC::Process returns for a mezzed or stunned NPC before AI_Process (npc.cpp:748-757)
+        if n.combat.stun.is_active() || n.buffs.mezzed {
+            return;
+        }
         if engaged == (n.player_state & AGGRESSIVE != 0) {
             return;
         }
@@ -1578,6 +1588,31 @@ mod tests {
         s.ai_pass(id);
         assert!(sent(&mut s).contains(&eq_rof2::ops::OP_PlayerStateRemove));
         assert_eq!(s.entity.npcs[&id].player_state, 0);
+    }
+
+    /// `NPC::Process` returns for a mezzed or stunned NPC before `AI_Process` (npc.cpp:748-757): a mez that puts its
+    /// caster on the hate list announces no engagement until it ends. Before, the mezzed NPC turned aggressive at once.
+    #[test]
+    fn a_mezzed_npc_announces_no_engagement() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
+        let id = s.add_npc(crate::npc::Npc::new(t, 0, [0.0; 4], None));
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.buffs.mezzed = true;
+        n.combat.hate.add(998, 10, 0);
+        s.ai_pass(id);
+        assert_eq!(s.entity.npcs[&id].player_state, 0);
+        s.entity.npcs.get_mut(&id).unwrap().buffs.mezzed = false;
+        s.ai_pass(id);
+        assert_eq!(s.entity.npcs[&id].player_state, AGGRESSIVE);
     }
 
     /// Mob::AI_Process runs for a pet too: a pet's engagement is announced, and an NPC charmed out of

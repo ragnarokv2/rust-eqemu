@@ -1744,7 +1744,7 @@ zone/client_process.cpp Client::ClearHover	present	crates/zone/src/respawn.rs	-
 zone/client_process.cpp Client::DoEnduranceRegen	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client_process.cpp Client::DoEnduranceUpkeep	present	crates/zone/src/spell_invis.rs	-	
 zone/client_process.cpp Client::DoHPRegen	present	crates/zone/src/vitals.rs	-	evidence.tsv
-zone/client_process.cpp Client::DoManaRegen	present	crates/zone/src/special_attacks.rs	-	
+zone/client_process.cpp Client::DoManaRegen	present	crates/zone/src/vitals.rs	-	
 zone/client_process.cpp Client::DoStaminaHungerUpdate	present	crates/zone/src/food.rs	-	
 zone/client_process.cpp Client::DoTracking	present	crates/zone/src/player_skills.rs	-	
 zone/client_process.cpp Client::HandleLFGuildResponse	present	crates/zone/src/lfg.rs	-	evidence.tsv
@@ -10723,7 +10723,7 @@ zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/eq-quest-lua/sr
 zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	excluded	only Perl calls it	-	evidence.tsv
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
-zone/special_attacks.cpp Mob::SendItemAnimation	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::SendItemAnimation	present	crates/zone/src/spell_projectile.rs	-	
 zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/procs.rs	-	
 zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	

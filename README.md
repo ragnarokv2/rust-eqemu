@@ -104,7 +104,7 @@ and `crates/eq-events` (the HTTP event feed).
 
 ## Build and test
 
-Needs Rust stable (`rust-toolchain.toml` pins it; install with [rustup](https://rustup.rs)). The code
+Needs the Rust version that `rust-toolchain.toml` pins (install [rustup](https://rustup.rs); it fetches that version). The code
 is developed on Windows x64 with the MSVC toolchain and builds on Linux too (a C compiler and make for the
 vendored LuaJIT); `eqlaunch` and `shared_memory` have both Windows and Unix paths, and `rust-server` was
 developed and run on Linux. CI (`.github/workflows/ci.yml`) runs on Ubuntu 24.04 arm64, and

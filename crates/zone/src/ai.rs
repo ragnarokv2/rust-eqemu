@@ -1591,7 +1591,8 @@ mod tests {
     }
 
     /// `NPC::Process` returns for a mezzed or stunned NPC before `AI_Process` (npc.cpp:748-757): a mez that puts its
-    /// caster on the hate list announces no engagement until it ends. Before, the mezzed NPC turned aggressive at once.
+    /// caster on the hate list announces no engagement and gets no target until it ends. Before, the mezzed NPC turned
+    /// aggressive and targeted the caster at once.
     #[test]
     fn a_mezzed_npc_announces_no_engagement() {
         let (mut s, _) = crate::itest::server(
@@ -1603,16 +1604,23 @@ mod tests {
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
         let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
-        let id = s.add_npc(crate::npc::Npc::new(t, 0, [0.0; 4], None));
+        let id = s.add_npc(crate::npc::Npc::new(t.clone(), 0, [0.0; 4], None));
+        let other = s.add_npc(crate::npc::Npc::new(t, 0, [0.0; 4], None));
+        let o = s.entity.npcs.get_mut(&other).unwrap();
+        (o.spawned, o.current_hp) = (true, 100);
         let n = s.entity.npcs.get_mut(&id).unwrap();
-        n.spawned = true;
+        (n.spawned, n.current_hp) = (true, 100);
         n.buffs.mezzed = true;
-        n.combat.hate.add(998, 10, 0);
+        n.combat.hate.add(other, 10, 0);
         s.ai_pass(id);
+        s.scan_npc_aggro();
         assert_eq!(s.entity.npcs[&id].player_state, 0);
+        assert_eq!(s.entity.npcs[&id].combat.target, None);
         s.entity.npcs.get_mut(&id).unwrap().buffs.mezzed = false;
         s.ai_pass(id);
+        s.scan_npc_aggro();
         assert_eq!(s.entity.npcs[&id].player_state, AGGRESSIVE);
+        assert_eq!(s.entity.npcs[&id].combat.target, Some(other));
     }
 
     /// Mob::AI_Process runs for a pet too: a pet's engagement is announced, and an NPC charmed out of

@@ -616,6 +616,9 @@ impl Npc {
         lastname.truncate(63);
         let mut n = Npc {
             mob: MobState {
+                clear_wearchange_cache_timer: crate::timer::Timer::new(60 * 10 * 1000),
+                last_seen_wearchange: Default::default(),
+                last_wearchange_race: 0,
                 texture_profile: [0; 9],
                 appearance_effects: [(0, 0); 20],
                 id: 0,

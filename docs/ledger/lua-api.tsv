@@ -400,7 +400,7 @@ Client:GetWeight	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	met
 Client:GetZoneFlags	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:GoFish	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:GrantAllAAPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 3 overloads
-Client:GrantAlternateAdvancementAbility	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
+Client:GrantAlternateAdvancementAbility	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/aa_and_exp.rs	method, 2 overloads
 Client:GrantNameChange	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:GrantPetNameChange	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:GuildID	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
@@ -476,7 +476,7 @@ Client:QuestReadBook	present	crates/eq-quest-lua	tests/g7c/lua_client_book.rs	me
 Client:QuestReward	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 9 overloads
 Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
 Client:ReadBookByName	present	crates/eq-quest-lua	tests/g7c/lua_client_book.rs	method
-Client:RefundAA	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Client:RefundAA	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/aa_and_exp.rs	method
 Client:ReloadDataBuckets	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:RemoveAAPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:RemoveAllExpeditionLockouts	present	crates/eq-quest-lua	tests/g7c/lua_client_dz.rs	method, 2 overloads
@@ -498,7 +498,7 @@ Client:ResetItemCooldown	present	crates/eq-quest-lua	tests/g7c/lua_client_state.
 Client:ResetLeadershipAA	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:ResetTrade	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:RewardFaction	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method
-Client:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method, 2 overloads
+Client:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/ops_eq/aa_and_exp.rs	method, 2 overloads
 Client:ScribeSpell	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:ScribeSpells	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SendColoredText	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method
@@ -516,7 +516,7 @@ Client:SendWebLink	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	met
 Client:SendZoneFlagInfo	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetAAEXPModifier	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method, 3 overloads
 Client:SetAAEXPPercentage	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Client:SetAAPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/gm_events_points.rs	method
+Client:SetAAPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/aa_and_exp.rs tests/scenarios/gm_events_points.rs	method
 Client:SetAATitle	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:SetAFK	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetAccountBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
@@ -652,7 +652,7 @@ Corpse:RemoveItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	meth
 Corpse:RemoveItemByID	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method, 2 overloads
 Corpse:ResetDecayTimer	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:ResetLooter	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
-Corpse:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
+Corpse:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/ops_eq/aa_and_exp.rs	method
 Corpse:SetCash	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:SetDecayTimer	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:Summon	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
@@ -1925,7 +1925,7 @@ Mob:SetHate	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method, 3 over
 Mob:SetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Mob:SetInvisible	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
 Mob:SetInvul	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
-Mob:SetLevel	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
+Mob:SetLevel	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/aa_and_exp.rs	method, 2 overloads
 Mob:SetMana	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs tests/g7c/lua_spell_finished_mana.rs	method
 Mob:SetOOCRegen	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetPet	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -2143,7 +2143,7 @@ Object:GetY	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_do
 Object:GetZ	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/merchant_temp.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs tests/scenarios/gm_events_say_buff.rs	method
 Object:IsGroundSpawn	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
 Object:Repop	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
-Object:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
+Object:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/ops_eq/aa_and_exp.rs	method
 Object:SetEntityVariable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/gm_events_more.rs	method
 Object:SetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Object:SetID	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method

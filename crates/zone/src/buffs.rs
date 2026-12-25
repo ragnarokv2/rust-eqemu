@@ -648,6 +648,17 @@ impl Server {
         spell: &SpellData,
         buff: Buff,
     ) -> Option<usize> {
+        self.add_spell_buff_aimed(id, id, spell, buff)
+    }
+
+    /// `add_spell_buff` of a spell aimed at `aimed` whose buff goes on `id` (BindSight: the caster's)
+    pub(crate) fn add_spell_buff_aimed(
+        &mut self,
+        id: u16,
+        aimed: u16,
+        spell: &SpellData,
+        buff: Buff,
+    ) -> Option<usize> {
         let mob = self.spell_mob(id)?;
         let npc = mob.is_npc;
         // Client::GetFirstBuffSlot / Client::GetLastBuffSlot / Mob::GetLastBuffSlot: a song in the short slots, another buff in the long ones, an NPC's in 0..MaxBuffSlotsNPC
@@ -868,7 +879,22 @@ impl Server {
         self.recalculate_buffs(id);
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
         // puts the icon in the buff or song window (OP_Buff only updates a known buff)
-        self.send_buffs_to_own_client(id);
+        if id == aimed {
+            self.send_buffs_to_own_client(id);
+        } else {
+            // Mob::SpellEffect sends the list of `this`, the spell's target (spell_effects.cpp:150-156); the holder
+            // gets its own only from AddBuff, while it targets itself (spells.cpp:3756-3770)
+            self.queue_buffs_to_targeters(id);
+            if self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.combat.target == Some(id))
+            {
+                self.send_buffs_packet(id);
+            }
+            self.send_buffs_packet(aimed);
+        }
         Some(slot)
     }
 

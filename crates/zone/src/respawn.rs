@@ -162,6 +162,10 @@ impl Server {
             }
             self.client_save(id, 0).await;
             self.move_pc(id, z, i, pos);
+            // MovePC(.., ignorerestrictions 1): the hover timer is off, so a refusal would strand them
+            if let Some(c) = self.cl(id) {
+                c.zonesummon_ignorerestrictions = 1;
+            }
         }
     }
 

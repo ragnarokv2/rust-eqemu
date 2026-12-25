@@ -747,6 +747,17 @@ impl Server {
         if entry.formula.detrimental && caster != target {
             self.pvp_guard_assist(caster, target);
         }
+        // an AE duration spell goes to a beacon (spells.cpp:2467), which is no target: no sight or range check
+        if crate::beacons::is_ae_duration_spell(entry) {
+            let adjust = self
+                .script_resist_adjust
+                .take()
+                .unwrap_or_else(|| i32::from(entry.formula.resist_difficulty));
+            self.aim_beacon(caster, entry, Some(center), adjust);
+            crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
+            self.send_spell_nimbus(caster, entry.id);
+            return;
+        }
         // spells.cpp:2489-2552, after the guards are called: out of sight, out of range or too close ends SpellFinished
         // before the cost (a cast checked these at its start and again here)
         if let Err(m) = self.aim_range_check(caster, center, entry, &mob) {
@@ -2420,23 +2431,7 @@ impl Server {
             crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
         }
         if ae_duration {
-            // the beacon sits at the target (a point blank spell: at the caster); the heading
-            // stays north unless Spells:FixBeaconHeading, which nothing reads here
-            let at = if entry.formula.target_type == crate::spell_targets::st::AE_CASTER {
-                None
-            } else {
-                cast.target
-            };
-            // a ring spell: the beacon sits at the ring location
-            let ring = (entry.formula.target_type == crate::spell_targets::st::RING)
-                .then(|| self.target_ring_pos(id));
-            if let Some(mut pos) = ring.or_else(|| {
-                at.and_then(|t| self.mob_pos(t))
-                    .or_else(|| self.mob_pos(id))
-            }) {
-                pos[3] = 0.0;
-                self.add_beacon(pos, id, &cast.spell, cast.resist_adjust);
-            }
+            self.aim_beacon(id, &cast.spell, cast.target, cast.resist_adjust);
         }
         // SpellFinished: the caster shows the spell's nimbus unless it already wears it
         self.send_spell_nimbus(id, entry.id);

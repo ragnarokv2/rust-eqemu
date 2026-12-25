@@ -79,6 +79,26 @@ impl Server {
             && spell.formula.target_type != st::AE_CASTER
     }
 
+    /// IsAEDurationSpell (spells.cpp:2467): the beacon sits at the ring location of a ring spell, at the caster for a
+    /// point blank one, else at the target (at the caster without one).
+    pub(crate) fn aim_beacon(
+        &mut self,
+        caster: u16,
+        spell: &Arc<SpellData>,
+        target: Option<u16>,
+        adjust: i32,
+    ) {
+        let st = spell.formula.target_type;
+        let ring = (st == st::RING).then(|| self.target_ring_pos(caster));
+        let at = target.filter(|_| st != st::AE_CASTER);
+        if let Some(pos) = ring.or_else(|| {
+            at.and_then(|t| self.mob_pos(t))
+                .or_else(|| self.mob_pos(caster))
+        }) {
+            self.add_beacon(pos, caster, spell, adjust);
+        }
+    }
+
     /// Aim an AE duration spell at a beacon at `pos` (the cast's own landing is skipped).
     pub(crate) fn add_beacon(
         &mut self,
@@ -266,5 +286,14 @@ mod tests {
             assert_eq!(lost(&s, near), if old { 20 } else { 10 }, "old {old}");
             assert_eq!(lost(&s, far), 0);
         }
+    }
+
+    /// `Mob::SpellFinished` called directly (an instant `#castspell`, a proc, a script) puts an AE duration spell on
+    /// a beacon too (spells.cpp:2467). Before, it landed one wave at once and no other.
+    #[tokio::test]
+    async fn a_direct_finish_of_a_rain_aims_a_beacon() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.spell_finished(caster, npc, &rain(905, 7500)).await;
+        assert_eq!(s.beacons.len(), 1);
     }
 }

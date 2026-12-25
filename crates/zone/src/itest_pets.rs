@@ -46,7 +46,6 @@ async fn a_target_locked_pet_that_leaves_at_once_still_resets_the_pet_buttons() 
         .await
         .expect("the pet buttons were not reset");
         task.abort();
-        let _ = task.await;
     })
     .await;
 }

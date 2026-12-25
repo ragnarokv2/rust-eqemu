@@ -85,14 +85,20 @@ pub struct Catalog {
     pub nodrop: BTreeSet<u32>,
 }
 
+/// The first server slot inside the bag in general slot `general` (invbag::GENERAL_BAGS_BEGIN 4010, 200 a bag:
+/// rof2_limits.h:225).
+fn bag_slot(general: u8) -> u16 {
+    4010 + 200 * u16::from(general - 23)
+}
+
 /// Whether a client lets what general slot `slot` holds into a trade window: neither it nor anything in it is no-drop (the
 /// server kicks a client that tries).
 fn tradeable(slot: u8, gear: &[(u8, u32)], store: &[(u16, u32)], nodrop: &BTreeSet<u32>) -> bool {
-    let bag = 4010 + 10 * u16::from(slot - 23);
+    let bag = bag_slot(slot);
     let held = gear.iter().filter(|g| g.0 == slot).map(|g| g.1);
     let inside = store
         .iter()
-        .filter(|s| (bag..bag + 10).contains(&s.0))
+        .filter(|s| (bag..bag + 200).contains(&s.0))
         .map(|s| s.1);
     held.chain(inside).all(|id| !nodrop.contains(&id))
 }
@@ -770,7 +776,7 @@ fn generate_for(seed: u64, cat: &Catalog, who: Option<(u32, u32)>) -> Option<Epi
             actions.insert(r.below(actions.len() + 1), Action::MateCast(sp));
         }
     }
-    // a bag with things in it, and a few things in the bank (a bag's contents sit at 4010 + 10 * (slot - 23) + k)
+    // a bag with things in it, and a few things in the bank (a bag's contents sit at `bag_slot(slot) + k`)
     let mut store: Vec<(u16, u32)> = vec![];
     if !cat.bags.is_empty() && !cat.misc.is_empty() && r.chance(35) {
         let used = gear.iter().filter(|g| g.0 >= 23).count() as u8;
@@ -778,10 +784,7 @@ fn generate_for(seed: u64, cat: &Catalog, who: Option<(u32, u32)>) -> Option<Epi
         let (bag, size) = *r.pick(&cat.bags)?;
         gear.push((slot, bag));
         for k in 0..r.below(size as usize + 1) {
-            store.push((
-                4010 + 10 * u16::from(slot - 23) + k as u16,
-                *r.pick(&cat.misc)?,
-            ));
+            store.push((bag_slot(slot) + k as u16, *r.pick(&cat.misc)?));
         }
     }
     if !cat.misc.is_empty() && r.chance(35) {
@@ -1006,14 +1009,15 @@ mod tests {
         );
     }
 
-    /// Before, a session traded a bag with a no-drop item in it and both servers kicked the character.
+    /// Before, a session traded a bag with a no-drop item in it and both servers kicked the character; and what was
+    /// meant for the bag in slot 24 went into the one in slot 23, so no episode held a second bag's contents.
     #[test]
     fn a_bag_with_a_no_drop_item_is_not_traded() {
         let gear = [(23, 9500), (24, 9001)];
-        let store = [(4010, 9002), (4020, 9003)];
-        let nodrop = BTreeSet::from([9002]);
-        assert!(!tradeable(23, &gear, &store, &nodrop));
-        assert!(tradeable(24, &gear, &store, &nodrop));
+        let store = [(4010, 9002), (4210, 9003)];
+        let nodrop = BTreeSet::from([9003]);
+        assert!(tradeable(23, &gear, &store, &nodrop));
+        assert!(!tradeable(24, &gear, &store, &nodrop));
     }
 
     #[test]

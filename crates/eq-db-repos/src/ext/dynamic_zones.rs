@@ -76,8 +76,9 @@ impl Repo<DynamicZones> {
 
     pub fn all_with_instance_not_expired_sql(&self, instance_list_table: &str) -> String {
         format!(
-            "{} WHERE (instance_list.start_time + instance_list.duration) > UNIX_TIMESTAMP() AND instance_list.never_expires = 0",
-            self.select_dynamic_zone_join_instance_sql(instance_list_table)
+            "{} WHERE (instance_list.start_time + instance_list.duration) > {sql_unix} AND instance_list.never_expires = 0",
+            self.select_dynamic_zone_join_instance_sql(instance_list_table),
+            sql_unix = eq_clock::sql_unix_time()
         )
     }
 
@@ -398,8 +399,9 @@ impl Repo<DynamicZones> {
         dynamic_zone_members_table: &str,
     ) -> String {
         format!(
-            "SELECT dynamic_zones.id FROM `{}` AS dynamic_zones LEFT JOIN `{instance_list_table}` AS instance_list ON dynamic_zones.instance_id = instance_list.id LEFT JOIN (SELECT dynamic_zone_id, COUNT(*) AS member_count FROM `{dynamic_zone_members_table}` GROUP BY dynamic_zone_id) AS dynamic_zone_members ON dynamic_zone_members.dynamic_zone_id = dynamic_zones.id WHERE instance_list.id IS NULL OR dynamic_zone_members.member_count IS NULL OR dynamic_zone_members.member_count = 0 OR ((instance_list.start_time + instance_list.duration) <= UNIX_TIMESTAMP() AND instance_list.never_expires = 0)",
-            self.table_name()
+            "SELECT dynamic_zones.id FROM `{}` AS dynamic_zones LEFT JOIN `{instance_list_table}` AS instance_list ON dynamic_zones.instance_id = instance_list.id LEFT JOIN (SELECT dynamic_zone_id, COUNT(*) AS member_count FROM `{dynamic_zone_members_table}` GROUP BY dynamic_zone_id) AS dynamic_zone_members ON dynamic_zone_members.dynamic_zone_id = dynamic_zones.id WHERE instance_list.id IS NULL OR dynamic_zone_members.member_count IS NULL OR dynamic_zone_members.member_count = 0 OR ((instance_list.start_time + instance_list.duration) <= {sql_unix} AND instance_list.never_expires = 0)",
+            self.table_name(),
+            sql_unix = eq_clock::sql_unix_time()
         )
     }
 
@@ -684,10 +686,11 @@ impl Repo<CharacterExpeditionLockouts> {
         let joined_ids: Vec<String> = char_ids.iter().map(|id| id.to_string()).collect();
         let in_clause = joined_ids.join(",");
         let sql = format!(
-            "SELECT character_id, UNIX_TIMESTAMP(expire_time), duration, event_name, from_expedition_uuid FROM `{}` WHERE character_id IN ({in_clause}) AND expire_time > NOW() AND expedition_name = '{}' ORDER BY FIELD(character_id, {in_clause}), FIELD(event_name, '{}') DESC",
+            "SELECT character_id, UNIX_TIMESTAMP(expire_time), duration, event_name, from_expedition_uuid FROM `{}` WHERE character_id IN ({in_clause}) AND expire_time > {sql_now} AND expedition_name = '{}' ORDER BY FIELD(character_id, {in_clause}), FIELD(event_name, '{}') DESC",
             self.table_name(),
             escape(expedition),
-            escape(replay_timer)
+            escape(replay_timer),
+            sql_now = eq_clock::sql_now()
         );
 
         let rows = query_raw(db, &sql).await?;
@@ -715,7 +718,10 @@ impl Repo<CharacterExpeditionLockouts> {
     ) -> R<Vec<CharacterExpeditionLockouts>> {
         self.get_where(
             db,
-            &format!("character_id = {char_id} AND expire_time > NOW()"),
+            &format!(
+                "character_id = {char_id} AND expire_time > {sql_now}",
+                sql_now = eq_clock::sql_now()
+            ),
         )
         .await
     }
@@ -733,10 +739,11 @@ impl Repo<CharacterExpeditionLockouts> {
         }
         let escaped: Vec<String> = names.iter().map(|n| format!("'{}'", escape(n))).collect();
         let sql_filter = format!(
-            "character_id IN (SELECT id FROM `{character_data_table}` WHERE name IN ({})) AND expire_time > NOW() AND expedition_name = '{}' AND event_name = '{}' LIMIT 1",
+            "character_id IN (SELECT id FROM `{character_data_table}` WHERE name IN ({})) AND expire_time > {sql_now} AND expedition_name = '{}' AND event_name = '{}' LIMIT 1",
             escaped.join(","),
             escape(expedition),
-            escape(event)
+            escape(event),
+            sql_now = eq_clock::sql_now()
         );
         self.get_where(db, &sql_filter).await
     }

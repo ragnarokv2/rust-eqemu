@@ -852,14 +852,15 @@ impl World {
         let rows = self
             .db
             .rows(&format!(
-                "SELECT character_id, timer_type, UNIX_TIMESTAMP(NOW()), UNIX_TIMESTAMP(expire_time) FROM {} WHERE character_id IN ({ids}) \
+                "SELECT character_id, timer_type, UNIX_TIMESTAMP({sql_now}), UNIX_TIMESTAMP(expire_time) FROM {} WHERE character_id IN ({ids}) \
                  AND (task_id = {} OR (timer_group > 0 AND timer_type = {TIMER_REPLAY} AND timer_group = {}) \
                  OR (timer_group > 0 AND timer_type = {TIMER_REQUEST} AND timer_group = {})) \
-                 AND expire_time > NOW() ORDER BY timer_type ASC LIMIT 1",
+                 AND expire_time > {sql_now} ORDER BY timer_type ASC LIMIT 1",
                 self.db.t("character_task_timers"),
                 task.id,
                 task.replay_timer_group,
-                task.request_timer_group
+                task.request_timer_group,
+                sql_now = eq_clock::sql_now()
             ))
             .await;
         rows.first().map(|r| {

@@ -763,7 +763,10 @@ impl Db {
         self.repo::<CharacterItemRecast>()
             .delete_where(
                 c,
-                &format!("`id` = {char_id} AND `timestamp` < UNIX_TIMESTAMP()"),
+                &format!(
+                    "`id` = {char_id} AND `timestamp` < {sql_unix}",
+                    sql_unix = eq_clock::sql_unix_time()
+                ),
             )
             .await
     }
@@ -772,9 +775,10 @@ impl Db {
     pub async fn no_rent_expired(&self, name: &str) -> bool {
         let rows = self
             .raw(&format!(
-                "SELECT (UNIX_TIMESTAMP(NOW()) - last_login) FROM {} WHERE name = '{}'",
+                "SELECT (UNIX_TIMESTAMP({sql_now}) - last_login) FROM {} WHERE name = '{}'",
                 self.t("character_data"),
-                eq_db_repos::escape(name)
+                eq_db_repos::escape(name),
+                sql_now = eq_clock::sql_now()
             ))
             .await;
         let secs = rows

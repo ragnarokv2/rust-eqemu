@@ -761,9 +761,10 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .raw(&format!(
                     "SELECT `value` FROM {} WHERE name = '{}' AND (npcid = 0 OR npcid = {npc_id}) \
                      AND (charid = 0 OR charid = {char_id}) AND (zoneid = 0 OR zoneid = {zone_id}) \
-                     AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP()) LIMIT 1",
+                     AND (expdate IS NULL OR expdate > {sql_unix}) LIMIT 1",
                     db.t("quest_globals"),
-                    esc(&name)
+                    esc(&name),
+                    sql_unix = eq_clock::sql_unix_time()
                 ))
                 .await;
             rows.first().and_then(|r| cell(r, 0))
@@ -779,7 +780,7 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             // Mob::InsertQuestGlobal: REPLACE INTO quest_globals, expdate now + duration or NULL
             let exp = match qg_duration(&duration) {
                 None => "NULL".to_string(),
-                Some(d) => format!("UNIX_TIMESTAMP() + {d}"),
+                Some(d) => format!("{sql_unix} + {d}", sql_unix = eq_clock::sql_unix_time()),
             };
             db.raw(&format!(
                 "REPLACE INTO {} (charid, npcid, zoneid, name, value, expdate) VALUES ({char_id}, {npc_id}, {zone_id}, '{}', '{}', {exp})",
@@ -802,9 +803,10 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .raw(&format!(
                     "SELECT name, `value` FROM {} WHERE (npcid = 0 OR npcid = {npc_id}) \
                      AND (charid = 0 OR charid = {char_id}) AND (zoneid = 0 OR zoneid = {zone_id}) \
-                     AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP()) \
+                     AND (expdate IS NULL OR expdate > {sql_unix}) \
                      ORDER BY CASE WHEN npcid <> 0 THEN 0 WHEN charid <> 0 THEN 1 ELSE 2 END",
-                    db.t("quest_globals")
+                    db.t("quest_globals"),
+                    sql_unix = eq_clock::sql_unix_time()
                 ))
                 .await;
             Some(globals_reply(rows.iter().filter_map(|r| {
@@ -1337,12 +1339,13 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             let n = db
                 .raw(&format!(
                     "SELECT COUNT(*) FROM {l} l JOIN {m} m ON {member} = l.character_id WHERE {by} \
-                     AND l.expire_time > NOW() AND l.expedition_name = '{e}' AND l.event_name = '{ev}'",
+                     AND l.expire_time > {sql_now} AND l.expedition_name = '{e}' AND l.event_name = '{ev}'",
                     l = db.t("character_expedition_lockouts"),
                     m = db.t(table),
                     by = by.replace("{id}", &id.to_string()),
                     e = esc(&expedition),
                     ev = esc(&event),
+                    sql_now = eq_clock::sql_now()
                 ))
                 .await
                 .first()

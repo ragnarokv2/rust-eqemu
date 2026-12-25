@@ -20,9 +20,10 @@ impl Repo<CharacterData> {
         name: &str,
     ) -> R<u32> {
         let sql = format!(
-            "SELECT (UNIX_TIMESTAMP(NOW()) - last_login) FROM {} WHERE name = '{}'",
+            "SELECT (UNIX_TIMESTAMP({sql_now}) - last_login) FROM {} WHERE name = '{}'",
             self.table_name(),
-            escape(name)
+            escape(name),
+            sql_now = eq_clock::sql_now()
         );
         let rows = query_raw(db, &sql).await?;
         Ok(rows
@@ -54,17 +55,19 @@ impl Repo<CharacterData> {
         [
             format!(
                 "SELECT zone_id, 0 AS instance_id, COUNT(id) AS player_count FROM {} WHERE zone_instance = 0 \
-                 AND zone_id = {zone_id} AND last_login >= UNIX_TIMESTAMP(NOW()) - 600 GROUP BY zone_id ORDER BY \
+                 AND zone_id = {zone_id} AND last_login >= UNIX_TIMESTAMP({sql_now}) - 600 GROUP BY zone_id ORDER BY \
                  zone_id, player_count DESC",
-                self.table_name()
+                self.table_name(),
+                sql_now = eq_clock::sql_now()
             ),
             format!(
                 "SELECT i.id AS instance_id, i.zone AS zone_id, COUNT(c.id) AS player_count FROM instance_list i LEFT \
-                 JOIN {} c ON i.zone = c.zone_id AND i.id = c.zone_instance AND c.last_login >= UNIX_TIMESTAMP(NOW()) \
-                 - 600 AND (i.start_time + i.duration >= UNIX_TIMESTAMP(NOW()) OR i.never_expires = 0) AND i.duration \
+                 JOIN {} c ON i.zone = c.zone_id AND i.id = c.zone_instance AND c.last_login >= UNIX_TIMESTAMP({sql_now}) \
+                 - 600 AND (i.start_time + i.duration >= UNIX_TIMESTAMP({sql_now}) OR i.never_expires = 0) AND i.duration \
                  = {shard_instance_duration} WHERE i.zone IS NOT NULL AND i.zone = {zone_id} GROUP BY i.id, i.zone, \
                  i.version ORDER BY i.id ASC;",
-                self.table_name()
+                self.table_name(),
+                sql_now = eq_clock::sql_now()
             ),
         ]
     }

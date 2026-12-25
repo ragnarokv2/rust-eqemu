@@ -1939,9 +1939,10 @@ impl Server {
             .raw(&format!(
                 "SELECT cd.name, cd.zone_id, cd.level, cd.race, cd.class, \
                  COALESCE((SELECT a.status FROM `{a}` a WHERE a.id = cd.account_id LIMIT 1), 0) \
-                 FROM `{cd}` cd WHERE cd.last_login > (UNIX_TIMESTAMP() - 600) ORDER BY cd.name",
+                 FROM `{cd}` cd WHERE cd.last_login > ({sql_unix} - 600) ORDER BY cd.name",
                 a = self.db.t("account"),
-                cd = self.db.t("character_data")
+                cd = self.db.t("character_data"),
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await;
         if rows.is_empty() {

@@ -18,8 +18,9 @@ use crate::{Cells, Repo};
 impl Repo<RespawnTimes> {
     pub fn clear_expired_respawn_timers_sql(&self) -> String {
         format!(
-            "DELETE FROM `{}` WHERE `expire_at` < UNIX_TIMESTAMP(NOW())",
-            self.table_name()
+            "DELETE FROM `{}` WHERE `expire_at` < UNIX_TIMESTAMP({sql_now})",
+            self.table_name(),
+            sql_now = eq_clock::sql_now()
         )
     }
 
@@ -214,8 +215,9 @@ impl Repo<ZoneStateSpawns> {
 
     pub fn purge_old_zone_states_sql(&self, days: u32) -> String {
         format!(
-            "DELETE FROM `{}` WHERE created_at < NOW() - INTERVAL {days} DAY",
-            self.table_name()
+            "DELETE FROM `{}` WHERE created_at < {sql_now} - INTERVAL {days} DAY",
+            self.table_name(),
+            sql_now = eq_clock::sql_now()
         )
     }
 

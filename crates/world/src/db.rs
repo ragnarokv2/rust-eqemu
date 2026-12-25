@@ -619,12 +619,14 @@ impl Db {
         let t = self.t("character_corpses");
         if rules.b("Zone:EnableShadowrest") {
             self.exec(&format!(
-                "UPDATE `{t}` SET `is_buried` = 1 WHERE `is_buried` = 0 AND (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) > {decay} AND time_of_death != 0"
+                "UPDATE `{t}` SET `is_buried` = 1 WHERE `is_buried` = 0 AND ({sql_unix} - UNIX_TIMESTAMP(time_of_death)) > {decay} AND time_of_death != 0",
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await
         } else {
             self.exec(&format!(
-                "DELETE FROM {t} WHERE (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) > {decay} AND time_of_death != 0"
+                "DELETE FROM {t} WHERE ({sql_unix} - UNIX_TIMESTAMP(time_of_death)) > {decay} AND time_of_death != 0",
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await
         }
@@ -648,9 +650,10 @@ impl Db {
     pub async fn purge_expired_instances(&self, rules: &crate::rules::Rules) {
         let ids: Vec<String> = self
             .rows(&format!(
-                "SELECT id FROM {} WHERE expire_at <= (UNIX_TIMESTAMP() - {}) and expire_at != 0 AND never_expires = 0",
+                "SELECT id FROM {} WHERE expire_at <= ({sql_unix} - {}) and expire_at != 0 AND never_expires = 0",
                 self.t("instance_list"),
-                rules.i("Instances:ExpireOffsetTimeSeconds")
+                rules.i("Instances:ExpireOffsetTimeSeconds"),
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await
             .iter()
@@ -735,13 +738,15 @@ impl Db {
     /// The hourly purge (main loop PurgeInstanceTimer, 450 s)
     pub async fn purge_timers(&self) {
         self.exec(&format!(
-            "DELETE FROM {} WHERE expire_time <= NOW()",
-            self.t("character_expedition_lockouts")
+            "DELETE FROM {} WHERE expire_time <= {sql_now}",
+            self.t("character_expedition_lockouts"),
+            sql_now = eq_clock::sql_now()
         ))
         .await;
         self.exec(&format!(
-            "DELETE FROM {} WHERE expire_time <= NOW()",
-            self.t("character_task_timers")
+            "DELETE FROM {} WHERE expire_time <= {sql_now}",
+            self.t("character_task_timers"),
+            sql_now = eq_clock::sql_now()
         ))
         .await;
     }
@@ -751,9 +756,10 @@ impl Db {
     pub async fn purge_character_parcels(&self, rules: &crate::rules::Rules) {
         let n = self
             .exec(&format!(
-                "DELETE FROM {} WHERE sent_date < (NOW() - INTERVAL {} DAY)",
+                "DELETE FROM {} WHERE sent_date < ({sql_now} - INTERVAL {} DAY)",
                 self.t("character_parcels"),
-                rules.i("Parcel:ParcelPruneDelay")
+                rules.i("Parcel:ParcelPruneDelay"),
+                sql_now = eq_clock::sql_now()
             ))
             .await;
         eq_log::info!("[db] Purged [{n}] parcels");

@@ -55,7 +55,8 @@ impl Server {
         let table = self.db.t("quest_globals");
         self.db
             .raw_ok(&format!(
-                "DELETE FROM `{table}` WHERE expdate < UNIX_TIMESTAMP()"
+                "DELETE FROM `{table}` WHERE expdate < {sql_unix}",
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await;
     }

@@ -258,10 +258,11 @@ impl Server {
         let zone = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let body = text(&field(d, 0, d.len().min(MAX_TEXT)));
         let sql = format!(
-            "INSERT INTO `{table}` (`petid`, `charname`, `accountname`, `lastgm`, `petitiontext`, `gmtext`, `zone`, `urgency`, `charclass`, `charrace`, `charlevel`, `checkouts`, `unavailables`, `ischeckedout`, `senttime`) VALUES ({petid}, '{}', '{}', '', '{}', '', '{zone}', 0, {class}, {race}, {level}, 0, 0, 0, UNIX_TIMESTAMP())",
+            "INSERT INTO `{table}` (`petid`, `charname`, `accountname`, `lastgm`, `petitiontext`, `gmtext`, `zone`, `urgency`, `charclass`, `charrace`, `charlevel`, `checkouts`, `unavailables`, `ischeckedout`, `senttime`) VALUES ({petid}, '{}', '{}', '', '{}', '', '{zone}', 0, {class}, {race}, {level}, 0, 0, 0, {sql_unix})",
             esc(&name),
             esc(&account),
-            esc(&body)
+            esc(&body),
+            sql_unix = eq_clock::sql_unix_time()
         );
         let _ = self.db.raw_ok(&sql).await;
         let p = self.load_petition(petid).await;

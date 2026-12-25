@@ -9,10 +9,11 @@ use crate::{Cells, Repo, escape};
 impl Repo<Account> {
     pub fn account_status_sql(&self, account_id: u32) -> String {
         format!(
-            "SELECT `status`, TIMESTAMPDIFF(SECOND, NOW(), `suspendeduntil`) FROM `{}` WHERE `{}` = {}",
+            "SELECT `status`, TIMESTAMPDIFF(SECOND, {sql_now}, `suspendeduntil`) FROM `{}` WHERE `{}` = {}",
             self.table_name(),
             self.primary_key(),
-            account_id
+            account_id,
+            sql_now = eq_clock::sql_now()
         )
     }
 

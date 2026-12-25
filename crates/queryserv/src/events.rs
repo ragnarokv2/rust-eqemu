@@ -401,7 +401,10 @@ impl PlayerEvents {
         }
         let mut out = vec![];
         for (days, types) in groups {
-            let cond = format!("created_at < (NOW() - INTERVAL {days} DAY)");
+            let cond = format!(
+                "created_at < ({sql_now} - INTERVAL {days} DAY)",
+                sql_now = eq_clock::sql_now()
+            );
             for &i in &types {
                 if self.settings[i].etl_enabled == 0 {
                     continue;

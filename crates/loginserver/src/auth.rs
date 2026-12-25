@@ -810,7 +810,7 @@ mod tests {
             // world admin with a legacy sha1 hash: authenticated and upgraded with the configured mode
             let mut c = db.pool.get_conn().await.unwrap();
             c.exec_drop(
-                format!("INSERT INTO {} (account_name, account_password, first_name, last_name, email, registration_date, registration_ip_address) VALUES ('wadmin', ?, '', '', '', NOW(), '')", db.t.admins),
+                format!("INSERT INTO {} (account_name, account_password, first_name, last_name, email, registration_date, registration_ip_address) VALUES ('wadmin', ?, '', '', '', {sql_now}, '')", db.t.admins, sql_now = eq_clock::sql_now()),
                 (crypto::hash("wadmin", "apw", 5),),
             )
             .await

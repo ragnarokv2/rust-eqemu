@@ -1418,11 +1418,12 @@ impl Server {
     ) {
         let esc = eq_db_repos::escape;
         let sql = format!(
-            "INSERT INTO `{}` (`time`, `seller`, `buyer`, `itemname`, `quantity`, `totalcost`, `trantype`) VALUES (NOW(), '{}', '{}', '{}', {quantity}, {cost}, {tran_type})",
+            "INSERT INTO `{}` (`time`, `seller`, `buyer`, `itemname`, `quantity`, `totalcost`, `trantype`) VALUES ({sql_now}, '{}', '{}', '{}', {quantity}, {cost}, {tran_type})",
             self.db.t("trader_audit"),
             esc(seller),
             esc(buyer),
-            esc(item)
+            esc(item),
+            sql_now = eq_clock::sql_now()
         );
         let _ = self.db.raw(&sql).await;
     }

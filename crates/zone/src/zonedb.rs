@@ -839,7 +839,8 @@ impl Db {
                 &mut c,
                 &format!(
                     "INSERT IGNORE INTO {buckets} (`key`, value, expires) \
-                     VALUES ('{key}', '', UNIX_TIMESTAMP() + 604800)"
+                     VALUES ('{key}', '', {sql_unix} + 604800)",
+                     sql_unix = eq_clock::sql_unix_time()
                 ),
             )
             .await?;
@@ -890,7 +891,8 @@ impl Db {
                 &mut c,
                 &format!(
                     "INSERT IGNORE INTO {buckets} (`key`, value, expires) \
-                     VALUES ('{key}', '', UNIX_TIMESTAMP() + 604800)"
+                     VALUES ('{key}', '', {sql_unix} + 604800)",
+                    sql_unix = eq_clock::sql_unix_time()
                 ),
             )
             .await?;

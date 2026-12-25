@@ -201,14 +201,17 @@ impl Db {
         }
         if rules.b("Character:SoftDeletes") {
             let mut sql = vec![format!(
-                "UPDATE {} SET name = SUBSTRING(CONCAT(name, '-deleted-', UNIX_TIMESTAMP()), 1, 64), deleted_at = NOW() WHERE id = {}",
+                "UPDATE {} SET name = SUBSTRING(CONCAT(name, '-deleted-', {sql_unix}), 1, 64), deleted_at = {sql_now} WHERE id = {}",
                 self.t("character_data"),
-                e.id
+                e.id,
+                sql_now = eq_clock::sql_now(),
+                sql_unix = eq_clock::sql_unix_time()
             )];
             if rules.b("Bots:Enabled") {
                 sql.push(format!(
-                    "UPDATE bot_data SET name = SUBSTRING(CONCAT(name, '-deleted-', UNIX_TIMESTAMP()), 1, 64) WHERE owner_id = {}",
-                    e.id
+                    "UPDATE bot_data SET name = SUBSTRING(CONCAT(name, '-deleted-', {sql_unix}), 1, 64) WHERE owner_id = {}",
+                    e.id,
+                    sql_unix = eq_clock::sql_unix_time()
                 ));
             }
             return self.all_or_nothing(&sql).await;
@@ -225,10 +228,11 @@ impl Db {
     /// LoginIP
     pub async fn login_ip(&self, account_id: u32, ip: &str) {
         self.exec(&format!(
-            "INSERT INTO {} SET `accid` = {}, `ip` = '{}' ON DUPLICATE KEY UPDATE count = (count + 1), lastused = NOW()",
+            "INSERT INTO {} SET `accid` = {}, `ip` = '{}' ON DUPLICATE KEY UPDATE count = (count + 1), lastused = {sql_now}",
             self.t("account_ip"),
             account_id,
-            escape(ip)
+            escape(ip),
+            sql_now = eq_clock::sql_now()
         ))
         .await;
     }
@@ -388,9 +392,10 @@ impl Db {
     pub async fn verify_instance_alive(&self, inst: u32, char_id: u32) -> bool {
         let rows = self
             .rows(&format!(
-                "SELECT is_global, never_expires, (start_time + duration) <= UNIX_TIMESTAMP() FROM {} WHERE id = {}",
+                "SELECT is_global, never_expires, (start_time + duration) <= {sql_unix} FROM {} WHERE id = {}",
                 self.t("instance_list"),
-                inst as u16
+                inst as u16,
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await;
         let global = rows.first().is_some_and(|r| Cells(r).i32(0, 0) == 1);

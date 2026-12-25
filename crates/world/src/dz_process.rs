@@ -81,10 +81,11 @@ impl World {
              LEFT JOIN (SELECT dynamic_zone_id, COUNT(*) member_count FROM {dm} GROUP BY dynamic_zone_id) m \
              ON m.dynamic_zone_id = dz.id \
              WHERE il.id IS NULL OR m.member_count IS NULL OR m.member_count = 0 \
-             OR ((il.start_time + il.duration) <= UNIX_TIMESTAMP() AND il.never_expires = 0)",
+             OR ((il.start_time + il.duration) <= {sql_unix} AND il.never_expires = 0)",
             dz = self.db.t("dynamic_zones"),
             il = self.db.t("instance_list"),
             dm = self.db.t("dynamic_zone_members"),
+            sql_unix = eq_clock::sql_unix_time()
         );
         let ids: Vec<i64> = self.db.rows(&sql).await.iter().map(|r| num(r, 0)).collect();
         if !ids.is_empty() {

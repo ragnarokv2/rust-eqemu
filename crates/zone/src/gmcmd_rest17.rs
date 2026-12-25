@@ -74,9 +74,10 @@ impl Server {
         };
         let sql = format!(
             "SELECT name, `value` FROM {} WHERE (npcid = 0 OR npcid = {npc_id}) AND (charid = 0 OR charid = {char_id}) \
-             AND (zoneid = 0 OR zoneid = {zone_id}) AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP()) \
+             AND (zoneid = 0 OR zoneid = {zone_id}) AND (expdate IS NULL OR expdate > {sql_unix}) \
              ORDER BY npcid DESC, charid DESC, zoneid DESC, name",
-            self.db.t("quest_globals")
+            self.db.t("quest_globals"),
+            sql_unix = eq_clock::sql_unix_time()
         );
         let rows = self.db.raw(&sql).await;
         let mut seen: Vec<String> = vec![];

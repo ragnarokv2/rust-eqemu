@@ -57,11 +57,12 @@ impl Server {
             "SELECT timer_type, UNIX_TIMESTAMP(expire_time) FROM {} WHERE character_id = {char_id} \
              AND (task_id = {} OR (timer_group > 0 AND timer_type = {TIMER_REPLAY} AND timer_group = {}) \
              OR (timer_group > 0 AND timer_type = {TIMER_REQUEST} AND timer_group = {})) \
-             AND expire_time > NOW() ORDER BY timer_type ASC LIMIT 1",
+             AND expire_time > {sql_now} ORDER BY timer_type ASC LIMIT 1",
             self.db.t("character_task_timers"),
             task.id,
             task.replay_timer_group,
-            task.request_timer_group
+            task.request_timer_group,
+            sql_now = eq_clock::sql_now()
         );
         let rows = self.db.raw(&sql).await;
         let Some(row) = rows.first() else {
@@ -213,8 +214,9 @@ impl Server {
         let char_id = c.character_id;
         let sql = format!(
             "SELECT timer_type, UNIX_TIMESTAMP(expire_time), task_id FROM {} WHERE character_id = {char_id} \
-             AND expire_time > NOW()",
-            self.db.t("character_task_timers")
+             AND expire_time > {sql_now}",
+            self.db.t("character_task_timers"),
+            sql_now = eq_clock::sql_now()
         );
         let rows = self.db.raw(&sql).await;
         let now = crate::unix_now();

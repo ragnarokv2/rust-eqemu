@@ -661,8 +661,9 @@ impl Db {
             return vec![];
         };
         let sql = format!(
-            "SELECT expedition_name, event_name, UNIX_TIMESTAMP(expire_time), duration, from_expedition_uuid FROM {} WHERE character_id = {char_id} AND expire_time > NOW()",
-            self.t("character_expedition_lockouts")
+            "SELECT expedition_name, event_name, UNIX_TIMESTAMP(expire_time), duration, from_expedition_uuid FROM {} WHERE character_id = {char_id} AND expire_time > {sql_now}",
+            self.t("character_expedition_lockouts"),
+            sql_now = eq_clock::sql_now()
         );
         let rows: Vec<(String, String, i64, u32, String)> = c.query(sql).await.unwrap_or_default();
         rows.into_iter()

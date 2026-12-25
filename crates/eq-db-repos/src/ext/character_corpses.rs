@@ -22,9 +22,10 @@ impl Repo<CharacterCorpses> {
 
     pub fn bury_decayed_corpses_sql(&self, decay_time_seconds: u32) -> String {
         format!(
-            "UPDATE `{}` SET `is_buried` = 1 WHERE `is_buried` = 0 AND (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) > {} AND time_of_death != 0",
+            "UPDATE `{}` SET `is_buried` = 1 WHERE `is_buried` = 0 AND ({sql_unix} - UNIX_TIMESTAMP(time_of_death)) > {} AND time_of_death != 0",
             self.table_name(),
-            decay_time_seconds
+            decay_time_seconds,
+            sql_unix = eq_clock::sql_unix_time()
         )
     }
 
@@ -70,10 +71,11 @@ impl Repo<CharacterCorpses> {
 
     pub fn get_decay_timer_sql(&self, corpse_id: u32) -> String {
         format!(
-            "SELECT (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) FROM `{}` WHERE `{}` = {} AND `time_of_death` != 0",
+            "SELECT ({sql_unix} - UNIX_TIMESTAMP(time_of_death)) FROM `{}` WHERE `{}` = {} AND `time_of_death` != 0",
             self.table_name(),
             self.primary_key(),
-            corpse_id
+            corpse_id,
+            sql_unix = eq_clock::sql_unix_time()
         )
     }
 

@@ -474,8 +474,9 @@ pub const HEROIC_BUCKETS: [&str; 20] = [
 pub async fn char_max_level_from_qglobal(db: &Db, cid: u32, zone_id: u32) -> u8 {
     let rows = db
         .raw(&format!(
-            "SELECT `value` FROM {} WHERE name = 'CharMaxLevel' AND npcid = 0 AND (charid = 0 OR charid = {cid})              AND (zoneid = 0 OR zoneid = {zone_id}) AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP())              ORDER BY charid DESC, zoneid DESC",
-            db.t("quest_globals")
+            "SELECT `value` FROM {} WHERE name = 'CharMaxLevel' AND npcid = 0 AND (charid = 0 OR charid = {cid})              AND (zoneid = 0 OR zoneid = {zone_id}) AND (expdate IS NULL OR expdate > {sql_unix})              ORDER BY charid DESC, zoneid DESC",
+            db.t("quest_globals"),
+            sql_unix = eq_clock::sql_unix_time()
         ))
         .await;
     rows.iter()

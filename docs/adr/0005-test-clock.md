@@ -26,10 +26,12 @@ the wall clock.
 - Without the feature every call is the call of the standard library or tokio behind an inlined newtype, and the SQL
   text is unchanged. `Instant` being its own type, mixing game and wall time does not compile.
 - `clippy.toml` refuses a direct read of the system clock. A library or tool that is not part of a server or bot
-  uses `eq_clock::real` or allows the lint with its reason.
+  uses `eq_clock::real` or allows the lint with its reason. A test of eq-clock refuses `NOW()` and
+  `UNIX_TIMESTAMP()` in the SQL of the other crates.
 - One anchor belongs to one copy of a database: a later anchor, or a normal build afterwards, finds the saved dates
   in the future. Not for a database that is kept.
-- Not scaled: `DEFAULT CURRENT_TIMESTAMP` columns, `os.time` / `os.date` of quest scripts, the C++ server of the
+- Not scaled: `DEFAULT CURRENT_TIMESTAMP` columns, `os.time` / `os.date` of quest scripts, the calendar of the event
+  scheduler on Windows (`GetLocalTime`), the C++ server of the
   differential and comparison runs.
 - Timers have 1 ms resolution, so the jitter of a tick grows with the speed.
 

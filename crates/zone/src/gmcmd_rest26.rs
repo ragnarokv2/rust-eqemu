@@ -1845,10 +1845,11 @@ impl Server {
                 let ok = self
                     .db
                     .raw_ok(&format!(
-                        "UPDATE `{table}` SET last_review = UNIX_TIMESTAMP(), last_reviewer = '{}', \
+                        "UPDATE `{table}` SET last_review = {sql_unix}, last_reviewer = '{}', \
                          reviewer_notes = '{}' WHERE id = {bug_id}",
                         eq_db_repos::escape(&who),
-                        eq_db_repos::escape(&sep.plus(3))
+                        eq_db_repos::escape(&sep.plus(3)),
+                        sql_unix = eq_clock::sql_unix_time()
                     ))
                     .await
                     .is_some();

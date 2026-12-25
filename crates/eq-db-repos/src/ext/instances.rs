@@ -29,8 +29,9 @@ impl Repo<InstanceList> {
 
     pub fn remaining_time_sql(&self, instance_id: u16) -> String {
         format!(
-            "SELECT (`expire_at` - UNIX_TIMESTAMP()) AS `remaining` FROM `{}` WHERE `id` = {instance_id}",
-            self.table_name()
+            "SELECT (`expire_at` - {sql_unix}) AS `remaining` FROM `{}` WHERE `id` = {instance_id}",
+            self.table_name(),
+            sql_unix = eq_clock::sql_unix_time()
         )
     }
 

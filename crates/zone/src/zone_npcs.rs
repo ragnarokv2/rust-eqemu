@@ -277,8 +277,9 @@ impl Server {
             let _ = self
                 .db
                 .raw(&format!(
-                    "DELETE FROM `{}` WHERE `expire_at` < UNIX_TIMESTAMP(NOW())",
-                    self.db.t("respawn_times")
+                    "DELETE FROM `{}` WHERE `expire_at` < UNIX_TIMESTAMP({sql_now})",
+                    self.db.t("respawn_times"),
+                    sql_now = eq_clock::sql_now()
                 ))
                 .await;
         }

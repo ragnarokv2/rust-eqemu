@@ -569,9 +569,10 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT zone_id, zone_instance, x, y, z, heading FROM `{}` WHERE name = '{}' AND last_login > (UNIX_TIMESTAMP() - 600) LIMIT 1",
+                "SELECT zone_id, zone_instance, x, y, z, heading FROM `{}` WHERE name = '{}' AND last_login > ({sql_unix} - 600) LIMIT 1",
                 self.db.t("character_data"),
-                eq_db_repos::escape(name)
+                eq_db_repos::escape(name),
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await;
         let Some(r) = rows.first() else {

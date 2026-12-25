@@ -1473,7 +1473,8 @@ impl Quests {
 /// The `qs_player_aa_rate_hourly` upsert of `Client::SetEXP` (`QueryServ:PlayerLogAARate`).
 fn aa_rate_query(character_id: u32, points: u32) -> String {
     format!(
-        "INSERT INTO `qs_player_aa_rate_hourly` (char_id, aa_count, hour_time) VALUES ({character_id}, {points}, UNIX_TIMESTAMP() - MOD(UNIX_TIMESTAMP(), 3600)) ON DUPLICATE KEY UPDATE `aa_count` = `aa_count` + {points}"
+        "INSERT INTO `qs_player_aa_rate_hourly` (char_id, aa_count, hour_time) VALUES ({character_id}, {points}, {sql_unix} - MOD({sql_unix}, 3600)) ON DUPLICATE KEY UPDATE `aa_count` = `aa_count` + {points}",
+        sql_unix = eq_clock::sql_unix_time()
     )
 }
 

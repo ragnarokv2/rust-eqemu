@@ -396,8 +396,9 @@ impl World {
     async fn adv_set_instance_duration(&self, id: u16, secs: u32) {
         self.db
             .exec(&format!(
-                "UPDATE {} SET start_time = UNIX_TIMESTAMP(), duration = {secs}, expire_at = UNIX_TIMESTAMP() + {secs} WHERE id = {id}",
-                self.db.t("instance_list")
+                "UPDATE {} SET start_time = {sql_unix}, duration = {secs}, expire_at = {sql_unix} + {secs} WHERE id = {id}",
+                self.db.t("instance_list"),
+                sql_unix = eq_clock::sql_unix_time()
             ))
             .await;
     }

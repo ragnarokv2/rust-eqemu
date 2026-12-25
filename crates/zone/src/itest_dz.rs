@@ -76,6 +76,7 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
             leader: b.1.clone(),
             names: vec![b.1.clone(), a.1.clone()],
             leader_group: None,
+            gm_bypass: false,
         };
         let req = db
             .dz_request(&template(), a.0, &a.1, false, now, group.clone())
@@ -1112,4 +1113,79 @@ async fn an_expired_instance_sends_its_players_to_the_safe_return() {
         assert!(elsewhere.dzs.contains_key(&id));
     })
     .await;
+}
+
+/// ExpeditionRequest::IsPlayerCountValidated: a script's GM flag alone does not skip the player counts, the
+/// status rule does too (the zone says whether the requester passes both).
+#[tokio::test]
+async fn a_scripts_gm_flag_alone_does_not_bypass_the_expedition_player_counts() {
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id = {}", chars[0].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", "1 = 0"),
+        ("dynamic_zone_members", "1 = 0"),
+        ("dynamic_zone_lockouts", "1 = 0"),
+        ("character_expedition_lockouts", "1 = 0"),
+    ];
+    let a = chars[0].clone();
+    with_scratch(&tables, move |db| async move {
+        let cfg = crate::quest_instances::InstanceCfg {
+            db: db.clone(),
+            rules: Rules::default(),
+            zones: Default::default(),
+        };
+        let call = eq_quest_lua::ExpCall::Create {
+            requester: 1,
+            character_id: a.0,
+            character_name: a.1.clone(),
+            gm: true,
+            zone: "2".into(),
+            version: 0,
+            duration: 60,
+            name: "Test Expedition".into(),
+            min_players: 2,
+            max_players: 6,
+            disable_messages: false,
+        };
+        let again = call.clone();
+        let party = crate::dz_db::Party::solo(&a.1);
+        let (reply, actions) =
+            crate::quest_instances::run_expedition(&cfg.db, &cfg, call, Some(party)).await;
+        assert_eq!(reply.id, 0, "{actions:?}");
+
+        // the zone says the requester passes both: made, and the leader is told why
+        let party = crate::dz_db::Party {
+            gm_bypass: true,
+            ..crate::dz_db::Party::solo(&a.1)
+        };
+        let (reply, actions) =
+            crate::quest_instances::run_expedition(&cfg.db, &cfg, again, Some(party)).await;
+        assert_ne!(reply.id, 0, "{actions:?}");
+        assert!(
+            format!("{actions:?}").contains("Your GM Status allows you"),
+            "{actions:?}"
+        );
+    })
+    .await;
+}
+
+/// `IsPlayerCountValidated`'s bypass: the GM flag and the status of the rule, both.
+#[tokio::test]
+async fn only_a_gm_with_the_rules_status_bypasses_the_player_counts() {
+    let (mut s, client, _) = crate::spell_effects::tests::zone_fixture();
+    let c = s.entity.clients.get_mut(&client).unwrap();
+    let name = String::from_utf8_lossy(&c.name).to_string();
+    c.pp.gm = 1;
+    c.admin = 0;
+    assert!(!s.dz_party(&name).gm_bypass);
+    s.entity.clients.get_mut(&client).unwrap().admin = 255;
+    assert!(s.dz_party(&name).gm_bypass);
 }

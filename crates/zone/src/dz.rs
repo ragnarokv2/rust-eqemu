@@ -891,6 +891,14 @@ impl Server {
     /// The raid (leader first, then by raid group) or group (leader first) of `name`, or just `name`
     /// (`ExpeditionRequest::CanRaidRequest`, `ExpeditionRequest::CanGroupRequest`)
     pub(crate) fn dz_party(&self, name: &str) -> Party {
+        let min_status = self
+            .rules
+            .i("Expedition:MinStatusToBypassPlayerCountRequirements");
+        let gm_bypass = self
+            .entity
+            .by_name(name.as_bytes())
+            .and_then(|id| self.entity.clients.get(&id))
+            .is_some_and(|c| c.get_gm() && i64::from(c.admin) >= i64::from(min_status));
         if let Some(raid) = self.raids.by_member(name) {
             let mut members: Vec<_> = raid.members.iter().collect();
             members.sort_by_key(|m| (!m.is_raid_leader, m.group));
@@ -899,10 +907,14 @@ impl Server {
                 leader: raid.leader.clone(),
                 names: members.iter().map(|m| m.name.clone()).collect(),
                 leader_group: None,
+                gm_bypass,
             };
         }
         let Some(group) = self.groups.get_group_by_client_name(name) else {
-            return Party::solo(name);
+            return Party {
+                gm_bypass,
+                ..Party::solo(name)
+            };
         };
         // another zone's make-leader or leave does not rename the leader here
         let member = group.has_member(&group.leader_name);
@@ -929,6 +941,7 @@ impl Server {
             leader,
             names,
             leader_group: (!here).then_some(group.id),
+            gm_bypass,
         }
     }
 
@@ -1046,7 +1059,7 @@ impl Server {
     /// for a plain text): a leader in another zone hears it through world by name (`ServerOP_CZClientMessageString`,
     /// `ServerOP_CZMessage`). Fixed vs C++: its CZMessage names the character by update type 0 (by character id)
     /// with id 0, which no zone finds; here it is the character name type (5).
-    pub async fn dz_tell_character(&mut self, char_id: u32, msgs: &[(u32, Vec<String>)]) {
+    pub async fn dz_tell_character(&mut self, char_id: u32, msgs: &[(u32, u32, Vec<String>)]) {
         let Some(c) = self
             .dz_client_by_char(char_id)
             .and_then(|id| self.entity.clients.get_mut(&id))
@@ -1065,27 +1078,17 @@ impl Server {
             if name.is_empty() {
                 return;
             }
-            for (id, args) in msgs {
-                let color = if *id == str_id::DZ_AVAILABLE {
-                    SYSTEM
-                } else {
-                    RED
-                };
-                self.world_tell_by_name(color, &name, *id, args);
+            for (color, id, args) in msgs {
+                self.world_tell_by_name(*color, &name, *id, args);
             }
             return;
         };
-        for (id, args) in msgs {
+        for (color, id, args) in msgs {
             if *id == 0 {
-                c.message(RED, args.first().map_or("", String::as_str));
+                c.message(*color, args.first().map_or("", String::as_str));
             } else {
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                let color = if *id == str_id::DZ_AVAILABLE {
-                    SYSTEM
-                } else {
-                    RED
-                };
-                text(c, color, *id, &a);
+                text(c, *color, *id, &a);
             }
         }
     }

@@ -961,6 +961,8 @@ async fn hover_timer_runs_out_and_the_player_goes_to_the_bind_point() {
     // this test zone is not loaded, so the bind point (zone 2) is another zone: a zone change
     assert!(s.entity.clients[&id].hover_timer.is_none());
     assert!(ops_of(&s, id).contains(&ops::OP_RequestClientZoneChange));
+    // a bind zone they may no longer enter still takes them: MovePC(.., ignorerestrictions 1)
+    assert_eq!(s.entity.clients[&id].zonesummon_ignorerestrictions, 1);
 }
 
 fn rezz_answer_packet(corpse: &[u8], spell: u32, zone: u16, at: [f32; 3]) -> Vec<u8> {

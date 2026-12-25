@@ -1155,7 +1155,7 @@ async fn a_scripts_gm_flag_alone_does_not_bypass_the_expedition_player_counts() 
             max_players: 6,
             disable_messages: false,
         };
-        let again = call.clone();
+        let (again, refused) = (call.clone(), call.clone());
         let party = crate::dz_db::Party::solo(&a.1);
         let (reply, actions) =
             crate::quest_instances::run_expedition(&cfg.db, &cfg, call, Some(party)).await;
@@ -1171,6 +1171,19 @@ async fn a_scripts_gm_flag_alone_does_not_bypass_the_expedition_player_counts() 
         assert_ne!(reply.id, 0, "{actions:?}");
         assert!(
             format!("{actions:?}").contains("Your GM Status allows you"),
+            "{actions:?}"
+        );
+
+        // refused for a conflict (they already belong to one): the counts are never looked at, no notice
+        let party = crate::dz_db::Party {
+            gm_bypass: true,
+            ..crate::dz_db::Party::solo(&a.1)
+        };
+        let (reply, actions) =
+            crate::quest_instances::run_expedition(&cfg.db, &cfg, refused, Some(party)).await;
+        assert_eq!(reply.id, 0, "{actions:?}");
+        assert!(
+            !format!("{actions:?}").contains("Your GM Status allows you"),
             "{actions:?}"
         );
     })

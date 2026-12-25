@@ -425,6 +425,19 @@ async fn create_expedition(
         str_id::DZ_AVAILABLE,
         vec![dz.name.clone()],
     ));
+    if req.members.len() < req.requested {
+        // DzNotAllAdded (common/dynamic_zone_base.h)
+        let group = if req.is_raid { "raid" } else { "group" };
+        msgs.push((
+            crate::dz::SYSTEM,
+            0,
+            vec![format!(
+                "Not all players in your {group} were added to the expedition. The expedition can take a \
+                 maximum of {} players, and your {group} has {}.",
+                dz.max_players, req.requested
+            )],
+        ));
+    }
     actions.push(HostAction::DzMessages {
         character_id: req.leader_id,
         messages: msgs,

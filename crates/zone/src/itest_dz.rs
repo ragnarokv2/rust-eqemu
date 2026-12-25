@@ -1189,3 +1189,56 @@ async fn only_a_gm_with_the_rules_status_bypasses_the_player_counts() {
     s.entity.clients.get_mut(&client).unwrap().admin = 255;
     assert!(s.dz_party(&name).gm_bypass);
 }
+
+/// DynamicZone::TryCreate: a party larger than the expedition is told who did not fit, silent request or not.
+#[tokio::test]
+async fn a_party_larger_than_the_expedition_is_told_not_all_were_added() {
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id IN ({},{})", chars[0].0, chars[1].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", "1 = 0"),
+        ("dynamic_zone_members", "1 = 0"),
+        ("dynamic_zone_lockouts", "1 = 0"),
+        ("character_expedition_lockouts", "1 = 0"),
+    ];
+    let (a, b) = (chars[0].clone(), chars[1].clone());
+    with_scratch(&tables, move |db| async move {
+        let cfg = crate::quest_instances::InstanceCfg {
+            db: db.clone(),
+            rules: Rules::default(),
+            zones: Default::default(),
+        };
+        let call = eq_quest_lua::ExpCall::Create {
+            requester: 1,
+            character_id: a.0,
+            character_name: a.1.clone(),
+            gm: false,
+            zone: "2".into(),
+            version: 0,
+            duration: 60,
+            name: "Test Expedition".into(),
+            min_players: 1,
+            max_players: 1,
+            disable_messages: true,
+        };
+        let party = crate::dz_db::Party {
+            names: vec![a.1.clone(), b.1.clone()],
+            ..crate::dz_db::Party::solo(&a.1)
+        };
+        let (reply, actions) =
+            crate::quest_instances::run_expedition(&cfg.db, &cfg, call, Some(party)).await;
+        assert_ne!(reply.id, 0, "{actions:?}");
+        let told = "Not all players in your group were added to the expedition. The expedition can take a \
+                    maximum of 1 players, and your group has 2.";
+        assert!(format!("{actions:?}").contains(told), "{actions:?}");
+    })
+    .await;
+}

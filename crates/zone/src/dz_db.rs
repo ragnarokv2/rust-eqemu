@@ -220,6 +220,8 @@ pub struct Request {
     pub leader_id: u32,
     pub leader_name: String,
     pub members: Vec<DzMember>,
+    /// how many asked to join, before the maximum cut `members`
+    pub requested: usize,
     /// the lockouts the leader carries for this expedition (the new expedition inherits them)
     pub lockouts: Vec<DzLockout>,
     /// what the leader is told: (string id, args) of a message string, or a plain line
@@ -966,6 +968,7 @@ impl Db {
         }
         req.allowed = !conflicts && count_ok;
         // members beyond the maximum are not added (the leader is first)
+        req.requested = req.members.len();
         req.members.truncate(dz.max_players as usize);
         req
     }

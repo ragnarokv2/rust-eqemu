@@ -611,7 +611,7 @@ part	crates/eq-bot/tests/diff_pets/mod.rs	names from {i} {item} not checked: REP
 part	crates/eq-bot/tests/diff_pets/mod.rs	names from {pick} not checked: REPLACE INTO inventory (character_id, slot_id, item_id, charges) SELECT (SELECT id FROM character_da
 part	crates/eq-bot/tests/diff_pets/mod.rs	names from {s} not checked: REPLACE INTO character_skills (id, skill_id, value) SELECT (SELECT id FROM character_data WHERE name
 part	crates/eq-bot/tests/diff_quest/mod.rs	names from {slot} {item} {charges} not checked: REPLACE INTO inventory (character_id, slot_id, item_id, charges) SELECT id, 1, 1, 1 FROM character_d
-part	crates/eq-bot/tests/diff_spells/mod.rs	names from {fx_list} not checked: SELECT s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', 1) FROM spells_new s WHERE s.id IN (
+part	crates/eq-bot/tests/diff_spells/mod.rs	names from {fx_list} not checked: SELECT s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', 1), s.cast_time, s.recast_time FROM 
 part	crates/eq-bot/tests/diff_spells/mod.rs	names from {fx_list} {any_slot} {any_slot} not checked: SELECT t.seq, s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', 1) FROM (SELECT n.seq, (SELEC
 part	crates/eq-bot/tests/diff_spells/mod.rs	names from {skill} not checked: REPLACE INTO character_skills (id, skill_id, value) SELECT id, 1, 250 FROM character_data WHERE name
 part	crates/eq-bot/tests/diff_spells/mod.rs	names from {} not checked: SELECT s.name, s.targettype, s.goodEffect, CONCAT_WS(',', 1) FROM spells_new s WHERE s.id = 1
@@ -807,6 +807,7 @@ unread	crates/eq-bot/tests/diff_melee/mod.rs	cannot be prepared as written: UPDA
 unread	crates/eq-bot/tests/diff_pets/give.rs	cannot be prepared as written: SELECT MIN(id) FROM items WHERE 1: 1
 unread	crates/eq-bot/tests/diff_pets/mod.rs	table name {p} is built at run time: REPLACE INTO {p}1 (id, slot_id, spell_id) SELECT (SELECT id FROM character_data WHERE name = '1'), 1
 unread	crates/eq-bot/tests/diff_social/mod.rs	cannot be prepared as written: DROP DATABASE IF EXISTS 1
+unread	crates/eq-bot/tests/diff_spells/mod.rs	cannot be prepared as written: REPLACE INTO inventory (character_id, slot_id, item_id, charges) SELECT c.id, 22 + ROW_NUMBER() OVER
 unread	crates/eq-bot/tests/diff_stats/mod.rs	table name {prefix} is built at run time: SELECT t.* FROM {prefix}1 t JOIN character_data c ON c.id = t.1 WHERE c.name = '1'
 unread	crates/eq-bot/tests/diff_stats/regen.rs	cannot be prepared as written: REPLACE INTO {p}character_buffs (character_id, slot_id, spell_id, caster_level, caster_name, ticsrem
 unread	crates/eq-bot/tests/diff_stats/regen.rs	cannot be prepared as written: REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT id, 1, 1, 1 FROM {p}chara

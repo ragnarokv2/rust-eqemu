@@ -18,6 +18,7 @@ path = "src/main.rs"
 test-support = []
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 eq-servertalk = { path = "../eq-servertalk" }
 eq-log = { path = "../eq-log" }
 eq-db-update = { path = "../eq-db-update" }

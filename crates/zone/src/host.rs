@@ -180,7 +180,7 @@ impl Slot {
             *self.cell = Some(Entry {
                 value: value.clone(),
                 sums,
-                checked: std::time::Instant::now(),
+                checked: eq_clock::real::now(),
             });
         }
         value
@@ -225,7 +225,7 @@ impl ContentCache {
             && e.sums == *now
             && let Some(v) = held(e)
         {
-            e.checked = std::time::Instant::now();
+            e.checked = eq_clock::real::now();
             return Ok(v);
         }
         Err(Slot { cell, sums })
@@ -324,7 +324,7 @@ impl ZoneHandoffs {
                     changed.await;
                 }
             };
-            tokio::time::timeout(patience, held).await.is_ok()
+            eq_clock::real::timeout(patience, held).await.is_ok()
         }
     }
 }

@@ -7,6 +7,7 @@ description = "Throwaway spike: EQEmu UCS (chat channels, tells, mail) in Rust"
 publish = false
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 eq-servertalk = { path = "../eq-servertalk" }
 eq-stream = { path = "../eq-stream" }
 eq-log = { path = "../eq-log" }

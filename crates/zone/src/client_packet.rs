@@ -1738,7 +1738,7 @@ impl Server {
         self.client_update_who(id, 0);
         // after the client list update: world routes its answer by the zone it has for the character
         self.adventure_zone_in(id);
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t = self.loop_stats.is_some().then(eq_clock::real::now);
         let flags = match self.zone_in_connect.get_mut(&id) {
             Some(c) => std::mem::take(&mut c.zone_flags),
             None => self.db.zone_flags(cid).await,
@@ -1755,14 +1755,14 @@ impl Server {
             tellsoff_msg = c.get_gm()
                 && (c.gm_hide_me || c.gmspeed || c.gminvul || c.flymode != 0 || c.tellsoff);
         }
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t = self.loop_stats.is_some().then(eq_clock::real::now);
         self.entering_messages(id).await;
         self.phase("cc: entering messages", t);
         self.send_discipline_timers(id);
         // CompleteConnect: LoadClientTaskState (and the task windows it sends) comes before the EVENT_ENTER_ZONE scripts, so a task
         // they assign (a new character's first one) is sent once, by AssignTask, and not again with the list
         if self.rules.b("TaskSystem:EnableTaskSystem") {
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let t = self.loop_stats.is_some().then(eq_clock::real::now);
             let mut cts = crate::tasks::ClientTaskState::new();
             // the state was built at zone entry (zone_entry.rs); a client that got here another way loads it now
             if !self.zone_in_tasks.remove(&id)
@@ -1792,7 +1792,7 @@ impl Server {
         }
         // the C++ has the group and raid before EVENT_ENTER_ZONE (client_packet.cpp:590 and :1622, event at :781),
         // so a script there (create_expedition) sees the party
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t = self.loop_stats.is_some().then(eq_clock::real::now);
         self.client_connect_group(id).await;
         self.phase("cc: group", t);
         // client_packet.cpp:1643: the owner's grouped bots zone in with it
@@ -1800,7 +1800,7 @@ impl Server {
             self.client_load_bot_settings(id).await;
             self.bot_load_and_spawn_zoned(id).await;
         }
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t = self.loop_stats.is_some().then(eq_clock::real::now);
         self.client_connect_raid(id).await;
         self.phase("cc: raid", t);
         // EVENT_ENTER_ZONE of the player scripts
@@ -1845,7 +1845,7 @@ impl Server {
         self.send_instance_expiry_notice(id).await;
         self.dz_client_connect(id).await;
         self.send_pet_buff_window_to(id);
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t = self.loop_stats.is_some().then(eq_clock::real::now);
         let ingame = self.cl(id).is_some_and(|c| c.ingame);
         self.send_guild_zone_in_packets(id, ingame).await;
         self.phase("cc: guild", t);
@@ -1959,7 +1959,7 @@ impl Server {
                 self.pe_empty(id, crate::player_events::kind::WENT_ONLINE);
                 self.quest_event_player(crate::quest::Event::Connect, id, &data);
             }
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let t = self.loop_stats.is_some().then(eq_clock::real::now);
             // UpdateLoginTimes, and the trader and buyer rows of a first login: queued with the character's saves
             self.writer
                 .submit(cid, move |db| async move {
@@ -2051,7 +2051,7 @@ impl Server {
         self.restore_levitate_buffs(id);
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
         if self.rules.b("Parcel:EnableParcelMerchants") {
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let t = self.loop_stats.is_some().then(eq_clock::real::now);
             self.send_parcel_status(id).await;
             self.phase("cc: parcels", t);
         }
@@ -2059,7 +2059,7 @@ impl Server {
         self.send_buffs_packet(id);
         self.load_auras(id).await;
         // LoadCharacterDisciplines
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t = self.loop_stats.is_some().then(eq_clock::real::now);
         self.load_character_disciplines(id).await;
         self.phase("cc: disciplines", t);
         // the last reader of the prefetched reads

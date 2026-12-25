@@ -151,11 +151,11 @@ pub async fn run_link(
         let s = match tokio::net::TcpStream::connect((host.as_str(), port)).await {
             Ok(s) => s,
             Err(_) => {
-                tokio::time::sleep(backoff.next(None)).await;
+                eq_clock::real::sleep(backoff.next(None)).await;
                 continue;
             }
         };
-        let connected_at = std::time::Instant::now();
+        let connected_at = eq_clock::real::now();
         let _ = s.set_nodelay(true);
         log!(NetTCP, "Connected to {host}:{port}");
         let (mut r, w) = s.into_split();
@@ -213,7 +213,7 @@ pub async fn run_link(
         if events.send((name, LinkEvent::Disconnected)).is_err() {
             return;
         }
-        tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
+        eq_clock::real::sleep(backoff.next(Some(connected_at.elapsed()))).await;
     }
 }
 

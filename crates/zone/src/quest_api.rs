@@ -802,8 +802,8 @@ impl Server {
                 wait_ms,
             } => {
                 // QuestManager::signalwith: a SignalTimer, checked by QuestManager::Process
-                let at = std::time::Instant::now()
-                    + std::time::Duration::from_millis(u64::from(wait_ms));
+                let at =
+                    eq_clock::Instant::now() + std::time::Duration::from_millis(u64::from(wait_ms));
                 self.signal_timers.push((at, npc_type, signal));
             }
             // NPC::CheckSignal: EVENT_SIGNAL goes out at once, not queued for the next signal check

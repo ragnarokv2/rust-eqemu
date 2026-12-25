@@ -2,6 +2,7 @@
 //! `rust-server` runs it as one of its threads (`run_hosted`).
 //! It accepts zone servers (servertalk server, identifier "Zone") and connects to world as "QueryServ",
 //! then writes player event logs, LFGuild rows and relayed queries to the QS database.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod config;
 pub mod db;
@@ -19,7 +20,7 @@ use events::{PlayerEvents, Rules};
 use lfguild::LfGuild;
 use sql::Tables;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -51,7 +52,7 @@ enum Ev {
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now()
+    eq_clock::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
@@ -171,11 +172,11 @@ async fn serve(cfg: Config, t: Tables, rules: Rules, listener: TcpListener) -> R
         }
     };
 
-    let mut tick = tokio::time::interval(Duration::from_millis(1000));
-    let mut lf_expire = tokio::time::interval(Duration::from_secs(60));
+    let mut tick = eq_clock::interval(Duration::from_millis(1000));
+    let mut lf_expire = eq_clock::interval(Duration::from_secs(60));
     lf_expire.tick().await;
     let batch_every = Duration::from_secs(rules.batch_interval_secs.max(0) as u64);
-    let (mut last_batch, mut last_retention) = (Instant::now(), Instant::now());
+    let (mut last_batch, mut last_retention) = (eq_clock::Instant::now(), eq_clock::Instant::now());
 
     loop {
         tokio::select! {
@@ -251,11 +252,11 @@ async fn serve(cfg: Config, t: Tables, rules: Rules, listener: TcpListener) -> R
                 // PlayerEventLogs::Process
                 let fired = last_batch.elapsed() >= batch_every;
                 if pe.due(fired, &rules) {
-                    if fired { last_batch = Instant::now(); }
+                    if fired { last_batch = eq_clock::Instant::now(); }
                     db.exec(&pe.process_batch(t)).await;
                 }
                 if last_retention.elapsed() >= PROCESS_RETENTION_INTERVAL {
-                    last_retention = Instant::now();
+                    last_retention = eq_clock::Instant::now();
                     db.exec(&pe.retention(t)).await;
                 }
             }
@@ -272,7 +273,7 @@ async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
     loop {
         let mut up = None;
         if let Ok(s) = TcpStream::connect(&addr).await {
-            let connected_at = Instant::now();
+            let connected_at = eq_clock::real::now();
             log!("Connected to world at {addr}");
             was_down_logged = false;
             let (mut rd, w) = s.into_split();
@@ -316,7 +317,7 @@ async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
         if tx.is_closed() {
             return;
         }
-        tokio::time::sleep(backoff.next(up)).await;
+        eq_clock::real::sleep(backoff.next(up)).await;
     }
 }
 
@@ -326,7 +327,7 @@ async fn accept_zones(listener: TcpListener, key: String, tx: UnboundedSender<Ev
     loop {
         let Ok((s, peer)) = listener.accept().await else {
             // an error that stays (no file descriptor left) is not tried again without a pause
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(100)).await;
             continue;
         };
         next_id += 1;
@@ -394,5 +395,5 @@ async fn zone_conn(
     }
     // let queued frames drain before closing
     drop(out);
-    let _ = tokio::time::timeout(Duration::from_secs(1), writer).await;
+    let _ = eq_clock::real::timeout(Duration::from_secs(1), writer).await;
 }

@@ -1106,7 +1106,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("get_race_name", |_l, inn, a: u16| Ok(inn.host.race_name(a)));
     def!("clock", |_l, _inn, _a: ()| {
         // seconds since the epoch with milliseconds (gettimeofday)
-        Ok(std::time::SystemTime::now()
+        Ok(eq_clock::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0.0, |d| d.as_millis() as f64 / 1000.0))
     });

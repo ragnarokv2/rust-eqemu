@@ -403,6 +403,7 @@ dependencies = [
 name = "eq-db-repos"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "mysql_async",
  "mysql_common",
  "serde_json",
@@ -510,6 +511,7 @@ dependencies = [
 name = "eq-quest-lua"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "eq-formulas",
  "eq-rof2",
  "mlua",
@@ -1421,6 +1423,7 @@ dependencies = [
  "axum",
  "crc32fast",
  "des",
+ "eq-clock",
  "eq-log",
  "eq-servertalk",
  "eq-stream",
@@ -1440,6 +1443,7 @@ dependencies = [
 name = "rust-queryserv"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "eq-log",
  "eq-servertalk",
  "mysql_async",
@@ -1451,6 +1455,7 @@ dependencies = [
 name = "rust-server"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "eq-db-repos",
  "eq-log",
  "eq-metrics",
@@ -1468,6 +1473,7 @@ dependencies = [
 name = "rust-ucs"
 version = "0.1.0"
 dependencies = [
+ "eq-clock",
  "eq-log",
  "eq-servertalk",
  "eq-stream",
@@ -1483,6 +1489,7 @@ name = "rust-world"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "eq-clock",
  "eq-db-repos",
  "eq-db-update",
  "eq-events",
@@ -1505,6 +1512,7 @@ name = "rust-zone"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "eq-clock",
  "eq-db-repos",
  "eq-db-update",
  "eq-formulas",

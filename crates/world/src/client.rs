@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 
 use eq_rof2::{EmuOp, ops as op};
 
@@ -213,7 +212,7 @@ impl World {
         if data.len() < 2 {
             return;
         }
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let share = self.cfg.max_sessions_per_address;
         if let Some(p) = net.peers.get_mut(&addr) {
             p.conn.process_packet(data, now);
@@ -281,7 +280,7 @@ impl World {
     /// the stream manager tick (60 Hz)
     pub fn net_tick(&mut self) {
         let Some(net) = self.net.as_mut() else { return };
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         net.peers.retain(|_, p| p.conn.tick(now));
         net.per_address.clear();
         for a in net.peers.keys() {
@@ -304,7 +303,7 @@ impl World {
             let Some(t) = p.ident.as_mut() else { continue };
             if t.check_no_reset() {
                 eq_log::error!("[client] Unable to identify stream from [{a}] before timeout");
-                p.conn.close(Instant::now());
+                p.conn.close(eq_clock::real::now());
                 done.push(*a);
                 continue;
             }
@@ -326,7 +325,7 @@ impl World {
             } else {
                 // MatchFailed for the only patch: the C++ releases the stream (it then times out)
                 eq_log::error!("[client] Unable to identify stream from [{a}], no match found");
-                p.conn.close(Instant::now());
+                p.conn.close(eq_clock::real::now());
                 done.push(*a);
             }
         }
@@ -344,7 +343,7 @@ impl World {
                         long2ip(ip)
                     );
                     if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(&a)) {
-                        p.conn.close(Instant::now());
+                        p.conn.close(eq_clock::real::now());
                     }
                     continue;
                 }
@@ -391,7 +390,7 @@ impl World {
     /// Move every client's queued packets onto its stream (through eq-rof2), close what asked to.
     pub fn net_pump(&mut self) {
         let Some(net) = self.net.as_mut() else { return };
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let ctx = eq_rof2::Context {
             now: eq_db_repos::now(),
             items: None,
@@ -494,7 +493,7 @@ impl World {
         }
         self.numclients = self.numclients.saturating_sub(1);
         if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(&c.addr)) {
-            p.conn.close(Instant::now());
+            p.conn.close(eq_clock::real::now());
             p.client = None;
         }
     }
@@ -1598,7 +1597,8 @@ impl World {
         let id = self.next_client_id;
         self.next_client_id += 1;
         let net = self.net.as_mut().expect("attach_client_socket first");
-        let conn = Connection::new_server(&req, 1, Instant::now(), net.opts).expect("a request");
+        let conn =
+            Connection::new_server(&req, 1, eq_clock::real::now(), net.opts).expect("a request");
         net.peers.insert(
             addr,
             Peer {

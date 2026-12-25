@@ -264,7 +264,7 @@ impl ZoneMetrics {
     pub fn tick_done(&self, wall: Duration, cpu: Duration) {
         self.tick_wall.observe(wall);
         self.tick_cpu.observe(cpu);
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut worst = self.worst.lock().unwrap();
         worst.us = worst_tick(&mut worst.queue, now, wall.as_micros() as u32);
         drop(worst);

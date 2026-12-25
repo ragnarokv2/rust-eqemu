@@ -313,7 +313,7 @@ impl Supervisor {
                 let _ended = ended;
                 main(start)
             });
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         match thread {
             Ok(t) => {
                 eq_log::info!("[host] Started zone thread [{n}] as [{name}]");
@@ -343,7 +343,7 @@ impl Supervisor {
 
     /// Takes the zone threads that ended off the list.
     fn reap(&mut self) {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut i = 0;
         while i < self.slots.len() {
             if !self.slots[i]
@@ -408,7 +408,7 @@ impl Supervisor {
 
     /// Starts what is missing: the static zones, then sleeping zones up to `spare_zones`.
     fn top_up(&mut self) {
-        if self.stopping() || self.holdoff.holding(Instant::now()) {
+        if self.stopping() || self.holdoff.holding(eq_clock::real::now()) {
             return;
         }
         let max = self.cfg.max_zones as usize;
@@ -449,7 +449,7 @@ impl Supervisor {
     /// Reports a zone loop that stopped making passes (a handler or a script that does not return).
     /// A thread cannot be ended from outside: the report is what the operator gets.
     fn watch(&mut self) {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         for s in &mut self.slots {
             let passes = s.status.passes();
             let in_loop = matches!(s.status.state(), State::Sleeping | State::Booted);
@@ -490,7 +490,7 @@ impl Supervisor {
             tokio::select! {
                 _ = &mut until => return,
                 _ = wake.notified() => {}
-                _ = tokio::time::sleep(PASS) => {}
+                _ = eq_clock::real::sleep(PASS) => {}
             }
         }
     }
@@ -499,13 +499,13 @@ impl Supervisor {
     /// up to `wait` for the threads. True when all of them ended.
     pub async fn stop_all(&mut self, wait: Duration) -> bool {
         let _ = self.stop.send(true);
-        let end = Instant::now() + wait;
+        let end = eq_clock::real::now() + wait;
         loop {
             self.reap();
             if self.slots.is_empty() {
                 return true;
             }
-            if Instant::now() >= end {
+            if eq_clock::real::now() >= end {
                 for s in &self.slots {
                     eq_log::error!(
                         "[host] Zone thread [{}] ([{}]) did not end in {wait:?}",
@@ -518,7 +518,7 @@ impl Supervisor {
             let wake = self.wake.clone();
             tokio::select! {
                 _ = wake.notified() => {}
-                _ = tokio::time::sleep(Duration::from_millis(50)) => {}
+                _ = eq_clock::real::sleep(Duration::from_millis(50)) => {}
             }
         }
     }

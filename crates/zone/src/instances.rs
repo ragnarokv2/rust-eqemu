@@ -25,7 +25,7 @@ pub fn time_remaining(start_time: u32, duration: u32, now: u64) -> u32 {
 }
 
 pub fn unix_now() -> u64 {
-    std::time::SystemTime::now()
+    eq_clock::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }

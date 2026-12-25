@@ -279,7 +279,7 @@ fn a_name_filter_that_matches_everything_does_not_hang_the_random_name() {
         let sock = std::sync::Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
         w.attach_client_socket(sock);
         let id = w.add_test_client(1, 1);
-        let kept = tokio::time::timeout(
+        let kept = eq_clock::real::timeout(
             std::time::Duration::from_secs(30),
             w.client_handle_packet(id, eq_rof2::ops::OP_RandomNameGenerator, vec![0; 72]),
         )

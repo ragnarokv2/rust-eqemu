@@ -1,5 +1,6 @@
 //! rust-ucs: a port of EQEmu's ucs.exe (ucs/ucs.cpp main loop + Clientlist::Process). main.rs runs it as
 //! the program `rust-ucs`, and `rust-server` runs it as one of its threads (`run_hosted`).
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 mod db;
 pub mod discord;
@@ -101,7 +102,7 @@ impl Net {
         if data.len() < 2 {
             return;
         }
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         if let Some(p) = self.peers.get_mut(&addr) {
             p.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
@@ -134,7 +135,7 @@ impl Net {
     }
 
     fn tick(&mut self) {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let by_cid = &mut self.by_cid;
         self.peers.retain(|_, p| {
             let keep = p.conn.tick(now);
@@ -156,7 +157,7 @@ impl Net {
 
     /// Close streams whose Client is gone, then move every outbox onto its stream.
     fn pump(&mut self, ucs: &mut Ucs) {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let live: std::collections::HashSet<u64> = ucs.clients.iter().map(|c| c.id).collect();
         for p in self.peers.values_mut() {
             if let Some(id) = p.cid
@@ -352,15 +353,15 @@ pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
         opts,
         ops,
     };
-    let start = Instant::now();
+    let start = eq_clock::Instant::now();
     let mut channel_timer = Timer::new(60000, 0);
     let mut prune_timer = Timer::new(60000, 0);
     let mut ping_timer = Timer::new(10000, 0);
     let mut discord_timer = Timer::new(1000, 0);
     ucs.load_event_settings().await;
-    let mut stream_tick = tokio::time::interval(Duration::from_micros(16_667));
+    let mut stream_tick = eq_clock::interval(Duration::from_micros(16_667));
     stream_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut process_tick = tokio::time::interval(Duration::from_millis(32));
+    let mut process_tick = eq_clock::interval(Duration::from_millis(32));
     process_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {

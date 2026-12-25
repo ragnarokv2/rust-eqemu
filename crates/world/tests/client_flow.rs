@@ -3,6 +3,8 @@
 //! zone boot -> ZoneServerInfo. Every write goes to `zz_rustworld_*` copies of the real tables
 //! (CREATE TABLE ... LIKE, content rows copied), dropped afterwards even when the test fails.
 //! Skips without EQEMU_SERVER_DIR or a reachable database.
+// a test at the real rate (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 
 mod common;
 

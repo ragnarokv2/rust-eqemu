@@ -542,7 +542,7 @@ pub async fn servertalk_server(listener: TcpListener, key: Vec<u8>, ev: Unbounde
     loop {
         let Ok((s, peer)) = listener.accept().await else {
             // an error that stays (no file descriptor left) is not tried again without a pause
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(100)).await;
             continue;
         };
         let id = next;
@@ -656,12 +656,12 @@ pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<
                     );
                     logged = true;
                 }
-                tokio::time::sleep(backoff.next(None)).await;
+                eq_clock::real::sleep(backoff.next(None)).await;
                 continue;
             }
         };
         logged = false;
-        let connected_at = std::time::Instant::now();
+        let connected_at = eq_clock::real::now();
         let local_ip = s
             .local_addr()
             .map(|a| a.ip().to_string())
@@ -716,15 +716,15 @@ pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<
         writer.abort();
         eq_log::info!("[login] Connection lost to {host}:{port}, attempting to reconnect...");
         let _ = ev.send(Ev::LsDown { idx });
-        tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
+        eq_clock::real::sleep(backoff.next(Some(connected_at.elapsed()))).await;
     }
 }
 
 /// The main loop: IO events as they come, the 32 ms process tick, the 60 Hz stream tick.
 pub async fn run(mut w: World, mut ev_rx: UnboundedReceiver<Ev>) -> World {
-    let mut process = tokio::time::interval(Duration::from_millis(32));
+    let mut process = eq_clock::interval(Duration::from_millis(32));
     process.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut stream = tokio::time::interval(Duration::from_micros(16_667));
+    let mut stream = eq_clock::interval(Duration::from_micros(16_667));
     stream.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     while w.run {
         tokio::select! {

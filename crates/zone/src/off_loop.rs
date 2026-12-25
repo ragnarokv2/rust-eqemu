@@ -89,7 +89,7 @@ impl Server {
             let Ok(_permit) = running.acquire().await else {
                 return;
             };
-            let Ok(v) = tokio::time::timeout(LIMIT, read).await else {
+            let Ok(v) = eq_clock::real::timeout(LIMIT, read).await else {
                 crate::log!(Error, "A search of character {cid} took too long");
                 return;
             };
@@ -110,7 +110,7 @@ impl Server {
     #[cfg(test)]
     pub(crate) async fn finish_one(&mut self) {
         let rx = self.answers.rx.as_mut().expect("no loop runs");
-        let f = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv())
+        let f = eq_clock::real::timeout(std::time::Duration::from_secs(10), rx.recv())
             .await
             .expect("an answer")
             .expect("the sender is in the server");

@@ -254,7 +254,7 @@ pub async fn world_admin_create(db: &Db, mode: i32, user: &str, pass: &str, emai
         account_name: user.into(),
         account_password: crate::crypto::hash(user, pass.as_bytes(), mode),
         email: email.into(),
-        registration_date: std::time::SystemTime::now()
+        registration_date: eq_clock::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64),
         ..Default::default()

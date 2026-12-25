@@ -1,6 +1,8 @@
 //! Milestone 1: world as the servertalk hub (fake zones, launcher, UCS) and as a loginserver
 //! client (fake loginserver), all on localhost ephemeral ports. Needs no database (Db::offline:
 //! every query fails and is treated as "no rows", as in the C++).
+// a test at the real rate (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 
 mod common;
 

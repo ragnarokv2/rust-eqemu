@@ -10,6 +10,7 @@
 //! ([`conn::set_connection_charset`] overrides it, e.g. latin1 for a fork built on libmariadb 3.1), and
 //! text columns map byte for byte to `String` chars U+0000..=U+00FF ([`latin1_decode`]/[`latin1_encode`]),
 //! so any byte string, cp1252 included, round-trips unchanged. Blob columns are `Vec<u8>`.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod bot_scratch;
 pub mod conn;
@@ -150,7 +151,7 @@ pub fn escape(s: &str) -> String {
 
 /// `std::time(nullptr)`
 pub fn now() -> i64 {
-    std::time::SystemTime::now()
+    eq_clock::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
 }

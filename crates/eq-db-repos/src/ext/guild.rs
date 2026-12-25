@@ -2,7 +2,7 @@
 //! guild_ranks_repository.h, guild_tributes_repository.h
 
 use std::collections::BTreeMap;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 use mysql_async::prelude::Queryable;
 
@@ -148,7 +148,7 @@ impl Repo<GuildMembers> {
         char_id: u32,
         favor: u32,
     ) -> R<u64> {
-        let last_tribute = SystemTime::now()
+        let last_tribute = eq_clock::system_now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as u32;

@@ -2,6 +2,8 @@
 //! on the test's task) and real zone `Server`s (`rust_zone::serve`, each on a thread the supervisor
 //! started), linked in memory. The zones have a dead database and one zone row, as in rust-zone's
 //! fake-world tests; what is under test is the host: the threads, the links and the restarts.
+// a test at the real rate (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

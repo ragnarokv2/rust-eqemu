@@ -537,7 +537,7 @@ impl Server {
 
     /// Client::DoParcelSend
     async fn do_parcel_send(&mut self, id: u16, p: &Parcel_Struct) {
-        let started = std::time::Instant::now();
+        let started = eq_clock::real::now();
         // IsCasting(): StopCasting()
         if self
             .entity

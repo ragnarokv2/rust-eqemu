@@ -7,6 +7,7 @@ description = "Lua quest engine (port of zone/lua_parser*.cpp, the Lua bindings 
 publish = false
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 eq-formulas = { path = "../eq-formulas" }
 eq-rof2 = { path = "../eq-rof2" }
 mlua = { version = "0.10", features = ["luajit", "vendored"] }

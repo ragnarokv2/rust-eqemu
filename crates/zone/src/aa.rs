@@ -2160,7 +2160,7 @@ async fn repeat<F>(tries: u32, what: &str, mut write: impl FnMut() -> F) -> bool
 where
     F: Future<Output = crate::db::R<()>>,
 {
-    let started = std::time::Instant::now();
+    let started = eq_clock::real::now();
     for _ in 0..tries {
         let r = write().await;
         let done = r.is_ok();

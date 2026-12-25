@@ -262,7 +262,7 @@ impl Session {
             shared,
             conn: RefCell::new(None),
             cap,
-            used: Cell::new(Instant::now()),
+            used: Cell::new(eq_clock::real::now()),
             handler: Cell::new(0),
             in_tx: Cell::new(false),
             lost: Cell::new(false),
@@ -289,14 +289,14 @@ impl Session {
     }
 
     fn touch(&self) {
-        self.used.set(Instant::now());
+        self.used.set(eq_clock::real::now());
         self.handler.set(HANDLER.get());
     }
 
     /// A place under the cap: what earlier handlers of this thread left idle makes way (never a connection of
     /// the running one, whose variables and temporary tables would go), then a short wait for the others'.
     fn slot(&self) -> Result<Slot, String> {
-        let start = Instant::now();
+        let start = eq_clock::real::now();
         let mut swept = false;
         loop {
             if self.cap.fetch_add(1, Ordering::Relaxed) < MAX_CONNS {
@@ -311,7 +311,7 @@ impl Session {
                     "Failed to connect to db: {MAX_CONNS} script connections are open"
                 )));
             } else {
-                std::thread::sleep(Duration::from_millis(50));
+                eq_clock::real::thread_sleep(Duration::from_millis(50));
             }
         }
     }
@@ -319,7 +319,7 @@ impl Session {
     fn open(&self) -> Result<(), String> {
         let slot = self.slot()?;
         let c = self.rt.block_on(async {
-            tokio::time::timeout(CONNECT_TIMEOUT, connect(&self.db, &self.target))
+            eq_clock::real::timeout(CONNECT_TIMEOUT, connect(&self.db, &self.target))
                 .await
                 .unwrap_or_else(|_| logged(Err("Failed to connect to db: timed out".into())))
         })?;

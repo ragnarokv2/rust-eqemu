@@ -195,7 +195,7 @@ impl Server {
                 return;
             }
             if attempt < 3 {
-                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                eq_clock::real::sleep(std::time::Duration::from_millis(200)).await;
             }
         }
         self.keep_zone_state();
@@ -367,7 +367,7 @@ impl Server {
                 // jitter: two that deadlocked must not meet again
                 Err(_) => {
                     let pause = 200 + ::rand::random::<u64>() % 200;
-                    tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
+                    eq_clock::real::sleep(std::time::Duration::from_millis(pause)).await;
                 }
             }
         }
@@ -725,7 +725,7 @@ impl Server {
                 return false;
             }
             attempt += 1;
-            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(200)).await;
         };
         if rows.is_empty() {
             log!(

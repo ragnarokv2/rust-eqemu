@@ -12,7 +12,7 @@
 use std::cell::RefCell;
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
@@ -275,7 +275,7 @@ async fn connection(
         ..Default::default()
     };
     let mut evs = events.subscribe();
-    let mut ping = tokio::time::interval(Duration::from_secs(5));
+    let mut ping = eq_clock::real::interval(Duration::from_secs(5));
     loop {
         tokio::select! {
             m = socket.recv() => match m {
@@ -379,7 +379,7 @@ impl Server {
 
     /// `WebsocketServerConnection::OnMessage` and `WebsocketServerConnection::SendResponse`: the reply frame
     pub async fn api_on_message(&mut self, conn: &mut Conn, payload: &str) -> String {
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let mut response = match serde_json::from_str::<Value>(payload) {
             Ok(root) => {
                 let method = root["method"].as_str().unwrap_or("").to_string();

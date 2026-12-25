@@ -5,7 +5,6 @@ use crate::client::{Client, ClientState, ConnState};
 use crate::npc::Npc;
 use crate::npc_types::NpcType;
 use std::sync::Arc;
-use std::time::Instant;
 
 fn lcg(s: &mut u64) -> f32 {
     *s = s
@@ -55,7 +54,7 @@ async fn bench(clients: usize, mobs: usize, area: f32, npc_aggro: bool) {
         c.current_hp = 500;
         s.entity.add_client(c);
     }
-    let spawn_started = Instant::now();
+    let spawn_started = eq_clock::real::now();
     for _ in 0..mobs {
         let mut t = NpcType {
             class_: 1,
@@ -80,7 +79,7 @@ async fn bench(clients: usize, mobs: usize, area: f32, npc_aggro: bool) {
     let ids: Vec<u16> = s.entity.clients.keys().copied().collect();
     println!("clients: {}", s.entity.clients.len());
     let mut updates = 0u128;
-    let t = Instant::now();
+    let t = eq_clock::real::now();
     for round in 0..5 {
         for &id in &ids {
             let mut p: crate::structs::emu::PlayerPositionUpdateClient_Struct =
@@ -108,13 +107,13 @@ async fn bench(clients: usize, mobs: usize, area: f32, npc_aggro: bool) {
     let (mut aggro, mut npcs_us, mut clients_us) = (0u128, 0u128, 0u128);
     for k in 0..ticks {
         crate::timer::set_for_test(1000 + k * 32);
-        let t = Instant::now();
+        let t = eq_clock::real::now();
         s.scan_npc_aggro();
         aggro += t.elapsed().as_micros();
-        let t = Instant::now();
+        let t = eq_clock::real::now();
         s.npc_process_all().await;
         npcs_us += t.elapsed().as_micros();
-        let t = Instant::now();
+        let t = eq_clock::real::now();
         s.process_clients().await;
         clients_us += t.elapsed().as_micros();
     }

@@ -15,7 +15,6 @@ use crate::structs::emu::UCSServerStatus_Struct;
 use crate::zone::{Zone, ZonePoint, parse_loglevel};
 use crate::zone_store::ZoneStore;
 use crate::{Server, log, unix_now};
-use std::time::Instant;
 
 /// What a zone reads at its start that every zone of a process reads the same and none changes later:
 /// what the zones of `rust-server` share (`host::ContentCache`). The spells and the combat tables are
@@ -696,7 +695,7 @@ impl Server {
                 }
                 // (guard) world may have sent someone that is still on the link: ask first
                 if z.retiring.is_none() {
-                    z.retiring = Some(Instant::now());
+                    z.retiring = Some(eq_clock::real::now());
                     self.tell_world_ending(true);
                 }
             }
@@ -828,7 +827,7 @@ impl Server {
     /// when the database does not answer them.
     pub(crate) async fn zone_shutdown_at_exit(&mut self) {
         let limit = EXIT_QUERY_LIMIT;
-        if tokio::time::timeout(limit, self.zone_shutdown(true))
+        if eq_clock::real::timeout(limit, self.zone_shutdown(true))
             .await
             .is_err()
         {

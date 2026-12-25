@@ -2,6 +2,8 @@
 //! a frame is [u32 length][u8 type][payload]; a message payload is [u32 length][u16 opcode][data].
 //! The non-legacy C++ path has no encryption, so there is none here. Each program keeps its own
 //! connection loop (they differ, see the workspace README); the bytes and parsing are shared.
+// a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};

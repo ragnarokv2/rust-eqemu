@@ -668,7 +668,7 @@ impl Server {
                 data
             }
             .into_bytes(),
-            created_at: std::time::SystemTime::now()
+            created_at: eq_clock::system_now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs() as i64),
             ..Default::default()

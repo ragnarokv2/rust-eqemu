@@ -14,7 +14,7 @@ impl Inner {
         running: Running,
         fill: impl FnOnce(&Lua, &Table) -> mlua::Result<()>,
     ) -> i32 {
-        let t = self.host.timing_on().then(std::time::Instant::now);
+        let t = self.host.timing_on().then(eq_clock::real::now);
         let lua = self.lua();
         {
             self.st.borrow_mut().running.push(running);

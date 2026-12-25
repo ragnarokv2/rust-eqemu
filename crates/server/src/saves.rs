@@ -68,9 +68,9 @@ impl Saves {
     /// queued after `wait` and are lost.
     pub async fn stop(self, wait: Duration) -> bool {
         // not `flush_all`: the zones' shutdown limit ends that one, written or not
-        let written = tokio::time::timeout(wait, async {
+        let written = eq_clock::real::timeout(wait, async {
             while self.writer.queued() > 0 {
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                eq_clock::real::sleep(Duration::from_millis(20)).await;
             }
         })
         .await
@@ -85,7 +85,7 @@ impl Saves {
         // the runtime ends with whatever still runs on it; joining it may take a query's time, and is
         // not waited for past a limit (the process's end takes the thread)
         let join = tokio::task::spawn_blocking(move || self.thread.join());
-        let _ = tokio::time::timeout(JOIN_WAIT, join).await;
+        let _ = eq_clock::real::timeout(JOIN_WAIT, join).await;
         written
     }
 }

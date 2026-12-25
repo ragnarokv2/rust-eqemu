@@ -8,6 +8,7 @@
 //!   processes, and passes the shutdown signal on: the zones save and stop first, then world.
 //!
 //! `rust-world` and `rust-zone` stay as they are: the same code as separate processes.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod link;
 pub mod saves;
@@ -239,7 +240,7 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
         .run(async {
             let world_ended = async {
                 while !world.is_finished() {
-                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    eq_clock::real::sleep(Duration::from_millis(250)).await;
                 }
             };
             tokio::select! {
@@ -251,8 +252,8 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
 
     // the zones first: they tell world about their clients while they save and kick them
     eq_log::info!("[host] Shutting down the zones");
-    let limit = std::time::Instant::now() + SHUTDOWN_LIMIT;
-    let left = || limit.saturating_duration_since(std::time::Instant::now());
+    let limit = eq_clock::real::now() + SHUTDOWN_LIMIT;
+    let left = || limit.saturating_duration_since(eq_clock::real::now());
     let zones_ended = zones.stop_all(ZONE_WAIT).await;
     // each zone waited for its saves; what a zone that did not end left queued is written now
     let saves_written = match saves {
@@ -262,7 +263,7 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
     eq_log::info!("[host] Shutting down world");
     let _ = world_events.send(rust_world::Ev::Shutdown);
     while !world.is_finished() && !left().is_zero() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        eq_clock::real::sleep(Duration::from_millis(5)).await;
     }
     if !world.is_finished() {
         eq_log::error!("[host] World did not end within the shutdown's {SHUTDOWN_LIMIT:?}");

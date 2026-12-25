@@ -15,6 +15,7 @@ name = "rust-world"
 path = "src/main.rs"
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 eq-db-repos = { path = "../eq-db-repos" }
 eq-servertalk = { path = "../eq-servertalk" }
 eq-rof2 = { path = "../eq-rof2" }

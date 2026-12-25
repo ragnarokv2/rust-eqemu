@@ -1,13 +1,16 @@
 //! common/timer.cpp: millisecond timers on a process clock (Timer::SetCurrentTime starts at 0).
 
+use eq_clock::Instant;
 use std::sync::OnceLock;
-use std::time::Instant;
 
 /// Timer::GetCurrentTime: ms since the first call (the C++ sets current_time to 0 on the first
 /// SetCurrentTime and counts from there; it wraps at u32 like this).
 pub fn now_ms() -> u32 {
     static START: OnceLock<Instant> = OnceLock::new();
-    START.get_or_init(Instant::now).elapsed().as_millis() as u32
+    START
+        .get_or_init(eq_clock::Instant::now)
+        .elapsed()
+        .as_millis() as u32
 }
 
 #[derive(Clone, Debug)]

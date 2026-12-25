@@ -9,6 +9,7 @@
 //! encounter_load/encounter_unload, `eq.set_timer/stop_timer`, `eq.load_encounter/unload_encounter`,
 //! `eq.register_npc_event/register_player_event`, and Mob/Client/NPC/Spell methods listed in
 //! `bindings.rs`. Lua errors are logged and kept (max 30, `#questerrors`), never propagated.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 mod act_api;
 mod api;

@@ -447,7 +447,7 @@ impl World {
 
     /// ConsoleApi / EQEmuApiWorldDataService::get
     async fn console_api(&mut self, id: u64, a: &[String]) {
-        let started = std::time::Instant::now();
+        let started = eq_clock::real::now();
         let method = a.first().cloned().unwrap_or_default();
         let mut root = serde_json::Map::new();
         root.insert("method".into(), method.clone().into());

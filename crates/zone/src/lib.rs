@@ -1,4 +1,5 @@
 #![allow(non_upper_case_globals)]
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 // the proof that the recursive command / spell / quest futures are `Send` needs a deeper search than the default 128
 #![recursion_limit = "256"]
 //! rust-zone: a port of EQEmu's zone server (zone/main.cpp and the core it drives).
@@ -656,7 +657,7 @@ pub struct Server {
     /// auto AFK and idle state of the clients (afk.rs)
     pub(crate) afk: afk::Afk,
     /// QuestManager::STimerList: `eq.signal`s waiting for their time (when, npc type, signal)
-    pub signal_timers: Vec<(std::time::Instant, u32, i32)>,
+    pub signal_timers: Vec<(eq_clock::Instant, u32, i32)>,
     /// script task selectors (client, mob, tasks, ignore cooldown) waiting for their shared task levels
     /// (quest.rs `quest_process`)
     pub pending_task_selectors: Vec<(u16, u16, Vec<u32>, bool)>,
@@ -819,7 +820,7 @@ impl Server {
             did_adventure_actions: false,
             barter_escrow: Default::default(),
             barter_txn: 0,
-            barter_nonce: std::time::SystemTime::now()
+            barter_nonce: eq_clock::system_now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(1, |d| (d.as_nanos() as u32) | 1),
             barter_outcomes: Default::default(),
@@ -990,7 +991,7 @@ impl Server {
                     // the client that asked may be gone, and the character back in a new session
                     if let Some(c) = c.filter(|c| c.zone_request.waiting()) {
                         self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
-                        c.zone_request = client::ZoneRequest::Asked(std::time::Instant::now());
+                        c.zone_request = client::ZoneRequest::Asked(eq_clock::real::now());
                         c.send_logout_packets();
                     }
                 }
@@ -1118,7 +1119,7 @@ impl Server {
     }
 
     pub async fn process(&mut self) {
-        let t = self.timed().then(Instant::now);
+        let t = self.timed().then(eq_clock::real::now);
         self.watch_database_outage().await;
         self.open_net().await;
         // stream_identifier.Process / PopIdentified: a Client per identified stream
@@ -1139,7 +1140,7 @@ impl Server {
                     addr.port()
                 );
                 if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(&addr)) {
-                    p.conn.close(Instant::now());
+                    p.conn.close(eq_clock::real::now());
                 }
                 continue;
             }
@@ -1164,14 +1165,14 @@ impl Server {
         if self.is_zone_loaded() {
             // entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
             self.phase("phase: net open and identify", t);
-            let t = self.timed().then(Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             self.update_frame_time();
             self.sync_evolving_delay();
             self.check_spawn_queue();
             // MobProcess's idle rule, before any pass over the NPCs
             self.update_sleepers().await;
             self.phase("phase: frame time and spawn queue", t);
-            let t = self.timed().then(Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             self.poll_reload_jobs();
             Box::pin(self.process_reload_queue()).await;
             Box::pin(self.process_quest_hot_reload()).await;
@@ -1184,18 +1185,18 @@ impl Server {
             self.process_xtargets();
             self.process_aggro_meters();
             self.phase("phase: client spells", t);
-            let t = self.timed().then(Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             Box::pin(self.process_clients()).await;
             self.process_dz_removal_timers();
             self.phase("phase: process_clients", t);
-            let t = self.timed().then(Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             // the NPC's own pass (NPC::Process: SpellProcess, the cast checks of AI_Process): upstream's MobProcess walks
             // `mob_list`, an unordered_map that yields the newest mob first, so a client that entered after the NPCs
             // swings before an NPC's autocast timer is looked at in the same frame (the order of the two draws)
             Box::pin(self.process_npc_spells()).await;
             Box::pin(self.npc_process_all()).await;
             self.phase("phase: npc_process_all", t);
-            let t = self.timed().then(Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             Box::pin(self.process_spell_ticks()).await;
             Box::pin(self.process_npc_tick_events()).await;
             self.door_object_process();
@@ -1203,16 +1204,16 @@ impl Server {
             Box::pin(self.process_corpses()).await;
             self.barter_expire_escrow().await;
             self.phase("phase: spell ticks, doors, corpses", t);
-            let t = self.timed().then(Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             Box::pin(self.quest_process()).await;
             self.phase("phase: quests", t);
-            let t = self.timed().then(Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             if !Box::pin(self.zone_process()).await {
                 self.zone_shutdown(false).await;
             }
             self.phase("phase: zone_process", t);
         }
-        let t = self.timed().then(Instant::now);
+        let t = self.timed().then(eq_clock::real::now);
         self.qs_check_for_connect_state();
         self.update_who_tick();
         self.pump_all();
@@ -1263,7 +1264,10 @@ impl Server {
         if self.net.is_some() || self.cfg.zone_port == 0 {
             return;
         }
-        if self.net_retry_at.is_some_and(|at| Instant::now() < at) {
+        if self
+            .net_retry_at
+            .is_some_and(|at| eq_clock::real::now() < at)
+        {
             return;
         }
         self.start_metrics_server().await;
@@ -1287,7 +1291,7 @@ impl Server {
                         self.cfg.zone_port
                     );
                     self.cfg.zone_port = 0;
-                    self.net_retry_at = Some(Instant::now() + NET_RETRY);
+                    self.net_retry_at = Some(eq_clock::real::now() + NET_RETRY);
                     self.send_connect_info();
                     return;
                 }
@@ -1499,7 +1503,7 @@ async fn run_with(
                 Warning,
                 "Database is not up to date [world] needs to be ran to apply updates, waiting"
             );
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            eq_clock::real::sleep(std::time::Duration::from_secs(5)).await;
             waited += 5;
         }
     }
@@ -1604,11 +1608,11 @@ pub async fn serve(
             log!(Error, "Zone Bootup failed :: Zone::Bootup");
         }
     }
-    let start = Instant::now();
-    let mut tick = tokio::time::interval(Duration::from_millis(32));
+    let start = eq_clock::Instant::now();
+    let mut tick = eq_clock::interval(Duration::from_millis(32));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     // DaybreakConnectionManager's update timer (tic_rate_hertz 60): connection ticks, resends
-    let mut stream_tick = tokio::time::interval(Duration::from_micros(16_667));
+    let mut stream_tick = eq_clock::interval(Duration::from_micros(16_667));
     stream_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let Some(mut udp_rx) = s.udp_rx.take() else {
         return 1;
@@ -1665,7 +1669,7 @@ pub async fn serve(
         tokio::select! {
             due = tick.tick() => {
                 drain_link_events(&mut s, &mut rx).await;
-                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
+                let (t0, c0) = (eq_clock::real::now(), loop_stats::thread_cpu());
                 timer::set_current_time(start);
                 if let Some(m) = &s.metrics {
                     m.tick_lag.observe(t0.saturating_duration_since(due.into_std()));
@@ -1698,7 +1702,7 @@ pub async fn serve(
                 }
             }
             _ = stream_tick.tick() => {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 if let Some(n) = s.net.as_mut() {
                     n.tick();
                 }
@@ -1707,7 +1711,7 @@ pub async fn serve(
                 }
             }
             Some((a, d)) = udp_rx.recv() => {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 // a packet handled on arrival starts its timers from now, not from the last tick
                 timer::set_current_time(start);
                 if let Some(n) = s.net.as_mut() {
@@ -1721,7 +1725,7 @@ pub async fn serve(
                 }
             }
             Some((name, e)) = rx.recv() => {
-                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
+                let (t0, c0) = (eq_clock::real::now(), loop_stats::thread_cpu());
                 s.on_link_event(name, e);
                 s.run_deferred().await;
                 s.pump_zoning();

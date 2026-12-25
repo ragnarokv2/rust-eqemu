@@ -28,16 +28,16 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
                     );
                     was_down_logged = true;
                 }
-                tokio::time::sleep(backoff.next(None)).await;
+                eq_clock::real::sleep(backoff.next(None)).await;
                 continue;
             }
         };
-        let connected_at = std::time::Instant::now();
+        let connected_at = eq_clock::real::now();
         was_down_logged = false;
         eq_log::info!("[world] Connected to {host}:{port}");
         let hs = handshake("UCS", &key);
         if s.write_all(&hs).await.is_err() {
-            tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
+            eq_clock::real::sleep(backoff.next(Some(connected_at.elapsed()))).await;
             continue;
         }
         let mut rd = FrameReader::default();
@@ -72,6 +72,6 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
             }
         }
         eq_log::info!("[world] Connection lost to {host}:{port}, attempting to reconnect...");
-        tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
+        eq_clock::real::sleep(backoff.next(Some(connected_at.elapsed()))).await;
     }
 }

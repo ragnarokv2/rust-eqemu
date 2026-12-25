@@ -5,7 +5,6 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Instant;
 
 use eq_rof2::{EmuOp, OpcodeMap, ops};
 use eq_stream::{Connection, Opts, Status};
@@ -103,7 +102,7 @@ impl Net {
         if data.len() < 2 {
             return;
         }
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         if let Some(p) = self.peers.get_mut(&addr) {
             p.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == eq_stream::OP_SESSION_REQUEST {
@@ -146,7 +145,7 @@ impl Net {
     /// Stream ticks (resends, keepalives, timeouts); dead streams are dropped. Returns them so
     /// the caller can tell their clients.
     pub fn tick(&mut self) -> Vec<SocketAddr> {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut gone = vec![];
         self.peers.retain(|a, p| {
             let keep = p.conn.tick(now);
@@ -166,7 +165,7 @@ impl Net {
             return;
         };
         if held {
-            p.conn.flush_held(Instant::now());
+            p.conn.flush_held(eq_clock::real::now());
         }
         for d in p.conn.outgoing.drain(..) {
             let _ = self.sock.try_send_to(&d, *addr);
@@ -256,7 +255,7 @@ impl Net {
                     addr.ip(),
                     addr.port()
                 );
-                p.conn.close(Instant::now());
+                p.conn.close(eq_clock::real::now());
                 p.ident = Ident::Released;
                 continue;
             }
@@ -349,7 +348,7 @@ impl Net {
                 return;
             }
         };
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         for pk in out {
             let wire = if bypass != 0 && pk.emu == op {
                 bypass
@@ -369,7 +368,7 @@ impl Net {
 
     pub fn close(&mut self, addr: &SocketAddr) {
         if let Some(p) = self.peers.get_mut(addr) {
-            p.conn.close(Instant::now());
+            p.conn.close(eq_clock::real::now());
         }
     }
 

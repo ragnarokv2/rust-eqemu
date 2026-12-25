@@ -106,7 +106,7 @@ async fn run(links: LocalLinks, zone: Events) {
         {
             return;
         }
-        let connected_at = std::time::Instant::now();
+        let connected_at = eq_clock::real::now();
         let (mut rd_world, mut rd_zone) = (FrameReader::default(), FrameReader::default());
         loop {
             tokio::select! {
@@ -142,7 +142,7 @@ async fn run(links: LocalLinks, zone: Events) {
         if zone.send((WORLD, LinkEvent::Disconnected)).is_err() {
             return;
         }
-        tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
+        eq_clock::real::sleep(backoff.next(Some(connected_at.elapsed()))).await;
     }
 }
 

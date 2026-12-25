@@ -233,7 +233,7 @@ fn install_watchdog() {
             let mut last = HEARTBEAT.load(Ordering::Relaxed);
             let mut stuck = 0;
             loop {
-                std::thread::sleep(std::time::Duration::from_secs(5));
+                eq_clock::real::thread_sleep(std::time::Duration::from_secs(5));
                 let now = HEARTBEAT.load(Ordering::Relaxed);
                 if now == last && now != 0 {
                     stuck += 1;

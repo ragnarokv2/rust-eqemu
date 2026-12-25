@@ -797,7 +797,7 @@ impl Server {
             zc2.instanceID = instance_id as u16;
             zc2.success = 1;
             c.queue(OP_ZoneChange, pod::to_vec(&zc2));
-            c.zone_request = ZoneRequest::Granted(std::time::Instant::now());
+            c.zone_request = ZoneRequest::Granted(eq_clock::real::now());
         } else {
             let mut ztz: ZoneToZone_Struct = pod::zeroed();
             ztz.response = 0;
@@ -811,11 +811,11 @@ impl Server {
             ztz.guild_id = c.guild_id;
             // the next zone reads the character row: world is asked once it is written
             let req = pod::bytes(&ztz).to_vec();
-            c.zone_request = ZoneRequest::Saving(std::time::Instant::now());
+            c.zone_request = ZoneRequest::Saving(eq_clock::real::now());
             if self.writer.is_sync() {
                 self.world.send(OP_ZONE_TO_ZONE_REQUEST, &req);
                 if let Some(c) = self.cl(id) {
-                    c.zone_request = ZoneRequest::Asked(std::time::Instant::now());
+                    c.zone_request = ZoneRequest::Asked(eq_clock::real::now());
                 }
             } else {
                 let (w, ev) = (self.writer.clone(), self.events.clone());

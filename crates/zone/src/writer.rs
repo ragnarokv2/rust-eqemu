@@ -174,7 +174,7 @@ struct Pending {
     /// the queue length last warned about
     warned: Mutex<u64>,
     /// set when the process goes down (`close`): no flush waits past it
-    deadline: Mutex<Option<tokio::time::Instant>>,
+    deadline: Mutex<Option<Instant>>,
     outage: Mutex<Outage>,
     /// the save counts of the whole queue
     all: Arc<Tally>,
@@ -373,7 +373,7 @@ impl Pending {
     fn away(&self) {
         let mut o = self.outage();
         if o.since.is_none() {
-            o.since = Some(std::time::Instant::now());
+            o.since = Some(eq_clock::real::now());
             o.count += 1;
             drop(o);
             crate::log!(
@@ -388,7 +388,7 @@ impl Pending {
     fn back(&self) {
         let mut o = self.outage();
         if let Some(since) = o.since.take() {
-            o.ended = Some(std::time::Instant::now());
+            o.ended = Some(eq_clock::real::now());
             drop(o);
             crate::log!(
                 Warning,
@@ -414,7 +414,7 @@ impl Pending {
         tick: bool,
         order: bool,
     ) -> Result<(), NotWritten> {
-        let patience = tick.then(|| tokio::time::Instant::now() + PATIENCE);
+        let patience = tick.then(|| eq_clock::real::now() + PATIENCE);
         loop {
             let notified = self.done.notified();
             tokio::pin!(notified);
@@ -431,7 +431,7 @@ impl Pending {
             let end = closing.filter(|_| !order).into_iter().chain(patience).min();
             match end {
                 Some(end) => {
-                    if tokio::time::timeout_at(end, notified).await.is_err() {
+                    if eq_clock::real::timeout_at(end, notified).await.is_err() {
                         return Err(NotWritten);
                     }
                 }
@@ -690,7 +690,7 @@ impl DbWriter {
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
                         let (job, db2) = (std::sync::Arc::new(job), db.clone());
-                        let t0 = std::time::Instant::now();
+                        let t0 = eq_clock::real::now();
                         let outage = pending.clone();
                         let zone = note.tally.clone();
                         let run = with_zone_log_events(events.clone(), async move {
@@ -759,7 +759,7 @@ impl DbWriter {
             let (pending, alive) = (self.pending.clone(), Arc::downgrade(&self.shards));
             let watch = async move {
                 while alive.strong_count() > 0 {
-                    tokio::time::sleep(SAVE_LATE / 10).await;
+                    eq_clock::real::sleep(SAVE_LATE / 10).await;
                     if let Some(line) = pending.late_line() {
                         crate::log!(Warning, "{line}");
                     }
@@ -782,7 +782,7 @@ impl DbWriter {
                 .unwrap_or_else(|e| e.into_inner());
             self.pending.count(&mut c, character_id).0 += 1;
             let id = self.pending.next_id.fetch_add(1, Relaxed);
-            let now = Instant::now();
+            let now = eq_clock::real::now();
             for t in [&self.pending.all, &self.tally] {
                 t.waiting_map().insert(id, now);
             }
@@ -880,7 +880,7 @@ impl DbWriter {
     /// The process is going down: no flush, one already waiting included, waits longer than `wait` from
     /// now. The earlier end of two calls holds.
     pub fn close(&self, wait: std::time::Duration) {
-        let end = tokio::time::Instant::now() + wait;
+        let end = eq_clock::real::now() + wait;
         {
             let mut d = self
                 .pending
@@ -943,10 +943,10 @@ impl DbWriter {
         // (off the zone loop: waits through an outage, fails only when the process is going down)
         let flush = self.hold_at(character_id, "zone request (background)");
         tokio::pin!(flush);
-        let t0 = std::time::Instant::now();
+        let t0 = eq_clock::real::now();
         let held = loop {
             if let Ok(held) =
-                tokio::time::timeout(std::time::Duration::from_millis(100), &mut flush).await
+                eq_clock::real::timeout(std::time::Duration::from_millis(100), &mut flush).await
             {
                 break held;
             }
@@ -988,7 +988,7 @@ impl DbWriter {
         site: &'static str,
         tick: bool,
     ) -> Result<(), NotWritten> {
-        let t0 = std::time::Instant::now();
+        let t0 = eq_clock::real::now();
         let done = self.pending.wait(&targets, tick, false).await;
         let ms = t0.elapsed().as_millis();
         if ms >= 100 {
@@ -1063,7 +1063,7 @@ async fn run_with_retry(
     queued_at: Option<i64>,
     pending: &Pending,
 ) -> bool {
-    let t0 = std::time::Instant::now();
+    let t0 = eq_clock::real::now();
     let written = run_with_retry_inner(db, cid, job, queued_at, pending).await;
     let ms = t0.elapsed().as_millis();
     if ms >= 300 {
@@ -1111,7 +1111,7 @@ async fn run_with_retry_inner(
                 };
                 // dropping it here is safe: a connection cut in a query is not used again, and a
                 // transaction left open is rolled back
-                if tokio::time::timeout(ATTEMPT_LIMIT, one).await.is_err() {
+                if eq_clock::real::timeout(ATTEMPT_LIMIT, one).await.is_err() {
                     crate::db::note_fail();
                     crate::log!(
                         Error,
@@ -1124,7 +1124,7 @@ async fn run_with_retry_inner(
             loop {
                 tokio::select! {
                     fails = &mut run => break fails,
-                    _ = tokio::time::sleep(SLOW_RUN) => {
+                    _ = eq_clock::real::sleep(SLOW_RUN) => {
                         if db.unreachable().await {
                             waited.away = true;
                             pending.away();
@@ -1196,7 +1196,7 @@ async fn run_with_retry_inner(
         }
         pending.all.retried.inc();
         let _ = ZONE_TALLY.try_with(|t| t.retried.inc());
-        tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+        eq_clock::real::sleep(std::time::Duration::from_millis(wait)).await;
         // an outage is asked about often: what waited is written as soon as the database is back
         wait = (wait * 2).min(if away { 1000 } else { BACKOFF_MAX_MS });
     }

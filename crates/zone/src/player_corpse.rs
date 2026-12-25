@@ -365,7 +365,7 @@ fn loot_item_of(inst: &crate::item_instance::ItemInstance, slot: i16) -> LootIte
 }
 
 fn now_secs() -> i64 {
-    std::time::SystemTime::now()
+    eq_clock::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
 }
@@ -1017,7 +1017,7 @@ impl Server {
         // saved behind it is empty
         // shortcut: a job still queued after this and refused later loses the coin; put the last try in the
         // queue if queues get that slow
-        let until = tokio::time::Instant::now() + QUEUED_CORPSE_WAIT;
+        let until = eq_clock::real::now() + QUEUED_CORPSE_WAIT;
         let queued: Vec<(u16, u32)> = self
             .entity
             .corpses
@@ -1029,7 +1029,7 @@ impl Server {
             .collect();
         for (id, owner) in queued {
             let wait = self.writer.hold_at(owner, "corpse at zone stop");
-            let _ = tokio::time::timeout_at(until, wait).await;
+            let _ = eq_clock::real::timeout_at(until, wait).await;
             self.settle_new_corpse(id).await;
         }
         let unsaved: Vec<u16> = self

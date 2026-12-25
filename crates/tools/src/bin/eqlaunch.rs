@@ -1,6 +1,8 @@
 //! eqlaunch: connects to world over servertalk and starts, stops and restarts
 //! zone processes on request. Port of eqlaunch/{eqlaunch,worldserver,zone_launch}.cpp
 //! and the Windows half of common/proc_launcher.cpp.
+// a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 use eqemu_tools::config::Config;
 use eqemu_tools::servertalk::{self, Event};
 use eqemu_tools::strings::strn0cpy;

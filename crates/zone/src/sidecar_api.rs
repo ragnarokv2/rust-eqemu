@@ -180,7 +180,7 @@ impl Server {
         };
         let (table_id, npc_id) = (num("loottable_id", 4027), num("npc_id", 32040));
         const ITERATIONS: u32 = 100;
-        let started = std::time::Instant::now();
+        let started = eq_clock::real::now();
         let Some((npc, globals, counts)) = self
             .loot_simulate(npc_id, table_id, ITERATIONS, [0.0; 4])
             .await

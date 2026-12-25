@@ -615,7 +615,7 @@ impl Server {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.pp.zone_id = ztz.requested_zone_id as u16;
                     c.pp.zoneInstance = ztz.requested_instance_id as u16;
-                    c.zone_request = crate::client::ZoneRequest::Saving(std::time::Instant::now());
+                    c.zone_request = crate::client::ZoneRequest::Saving(eq_clock::real::now());
                 }
                 // the whole of it: what was saved may be the death of the pet
                 if !self.client_save(id, 0).await {
@@ -657,7 +657,7 @@ impl Server {
             // would be lost again by every further try, so then it is.
             if self.writer.pending(cid) || self.writer.lost(cid) == lost {
                 if let Some(c) = self.cl(id) {
-                    c.zone_request = crate::client::ZoneRequest::Saving(std::time::Instant::now());
+                    c.zone_request = crate::client::ZoneRequest::Saving(eq_clock::real::now());
                 }
                 self.grant_when_saved(cid, ztz);
                 return;
@@ -672,7 +672,7 @@ impl Server {
         };
         c.queue(OP_ZoneChange, pod::to_vec(&zc2));
         if response > 0 {
-            c.zone_request = crate::client::ZoneRequest::Granted(std::time::Instant::now());
+            c.zone_request = crate::client::ZoneRequest::Granted(eq_clock::real::now());
             // a zone change that was still waiting is dropped, and its mode with it
             c.zone_mode = crate::client::ZoneMode::ZoneUnsolicited;
         }

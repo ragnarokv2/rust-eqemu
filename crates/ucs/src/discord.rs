@@ -66,7 +66,7 @@ impl Sender for Curl {
                         .ok()
                         .and_then(|v| v["retry_after"].as_f64())
                         .unwrap_or(1.0);
-                    std::thread::sleep(std::time::Duration::from_millis(
+                    eq_clock::real::thread_sleep(std::time::Duration::from_millis(
                         (wait * 1000.0) as u64 + 1000,
                     ));
                 }

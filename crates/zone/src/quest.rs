@@ -348,7 +348,7 @@ pub struct Quests {
     /// engine last reported it; u64::MAX without timers
     next_timer: Arc<AtomicU64>,
     /// the script thread's clock (`QuestHost::now_ms` counts from it)
-    start: Instant,
+    start: eq_clock::Instant,
     /// the zone's doors by `GetDoorID`, refreshed with every snapshot (`Lua_Door` reads them)
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     /// the zone's EQ clock (hour << 8 | minute), refreshed with every snapshot
@@ -498,7 +498,7 @@ struct LearnCache {
 struct ThreadHost {
     zone: String,
     version: u32,
-    start: Instant,
+    start: eq_clock::Instant,
     valid_spells: RefCell<Vec<bool>>,
     /// the entities of the running event read so far: the ones the event names, sent with it,
     /// and, once a script looks further, the whole zone (`fill`). Behind `Rc`, so a script
@@ -562,14 +562,14 @@ fn engine_thread(
     };
     let mut watch = false;
     let mut mtimes: HashMap<PathBuf, std::time::SystemTime> = HashMap::new();
-    let mut next_poll = Instant::now();
+    let mut next_poll = eq_clock::real::now();
     loop {
         // what a mod hook, which is no handler of `run`, left open on the shared connection
         host.instances.sql_end_event();
         let sql_open = crate::quest_sql::sweep(crate::quest_sql::IDLE_CLOSE);
         // the poll is on a deadline, so a busy zone (a request every tick) cannot starve it
         let req = if watch {
-            let now = Instant::now();
+            let now = eq_clock::real::now();
             if now >= next_poll {
                 next_poll = now + Duration::from_millis(500);
                 // shortcut: only scripts already loaded are watched; a new file needs #reload quests
@@ -586,7 +586,7 @@ fn engine_thread(
                     }
                 }
             }
-            match rx.recv_timeout(next_poll.saturating_duration_since(Instant::now())) {
+            match rx.recv_timeout(next_poll.saturating_duration_since(eq_clock::real::now())) {
                 Ok(r) => r,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => break,
@@ -1090,7 +1090,7 @@ impl Quests {
             busy: Arc::default(),
             pending: Mutex::default(),
         });
-        let start = Instant::now();
+        let start = eq_clock::Instant::now();
         let zone = zone.to_string();
         let log_scope = eq_log::instance().thread_scope();
         let spawned = std::thread::Builder::new()

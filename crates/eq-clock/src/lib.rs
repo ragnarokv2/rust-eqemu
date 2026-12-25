@@ -153,6 +153,10 @@ pub mod real {
         tokio::time::timeout(d, f)
     }
     #[inline]
+    pub fn timeout_at<F: Future>(deadline: Instant, f: F) -> tokio::time::Timeout<F> {
+        tokio::time::timeout_at(deadline.into(), f)
+    }
+    #[inline]
     pub fn interval(period: Duration) -> tokio::time::Interval {
         tokio::time::interval(period)
     }

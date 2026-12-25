@@ -710,7 +710,7 @@ impl Server {
 
     /// Client::Process. False = remove the client (the caller then runs ~Client).
     pub async fn client_process(&mut self, id: u16) -> bool {
-        let t_cp = self.timed().then(std::time::Instant::now);
+        let t_cp = self.timed().then(eq_clock::real::now);
         let established = self
             .entity
             .clients
@@ -862,14 +862,14 @@ impl Server {
                     })
                 };
                 self.send_health_to_targeters(id, health);
-                let t = self.timed().then(std::time::Instant::now);
+                let t = self.timed().then(eq_clock::real::now);
                 Box::pin(self.tic_tribute_and_fishing(id)).await;
                 let Some(c) = self.cl(id) else { return false };
                 if c.autosave_timer.check() {
                     Box::pin(self.client_save(id, 0)).await;
                     self.phase("client autosave (client_save)", t);
                 }
-                let t = self.timed().then(std::time::Instant::now);
+                let t = self.timed().then(eq_clock::real::now);
                 Box::pin(self.inv_snapshot_if_due(id)).await;
                 self.phase("client inventory snapshot check", t);
                 let Some(c) = self.cl(id) else { return false };
@@ -949,7 +949,7 @@ impl Server {
             }
         }
         self.phase("cp: timers and state", t_cp);
-        let t_cp = self.timed().then(std::time::Instant::now);
+        let t_cp = self.timed().then(eq_clock::real::now);
         // the stream's packets
         let addr = match self.cl(id) {
             Some(c) => c.addr,
@@ -1204,7 +1204,7 @@ impl Server {
             if early && let Some(c) = self.cl(id) {
                 c.early_taken += 1;
             }
-            let t = self.timed().then(std::time::Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             let cpu0 = self
                 .loop_stats
                 .is_some()
@@ -1245,10 +1245,10 @@ impl Server {
             if !self.entity.clients.contains_key(&id) {
                 continue;
             }
-            let t = self.timed().then(std::time::Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             let alive = Box::pin(self.client_process(id)).await;
             self.phase("pc: client_process", t);
-            let t = self.timed().then(std::time::Instant::now);
+            let t = self.timed().then(eq_clock::real::now);
             if !alive {
                 Box::pin(self.client_destroy(id)).await;
                 self.phase("pc: client_destroy", t);
@@ -1258,7 +1258,7 @@ impl Server {
                 self.phase("pc: client_melee_tick", t);
             }
         }
-        let t = self.timed().then(std::time::Instant::now);
+        let t = self.timed().then(eq_clock::real::now);
         self.pump_all();
         self.phase("pc: pump_all", t);
     }

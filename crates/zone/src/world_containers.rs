@@ -122,7 +122,7 @@ impl Server {
         if parent == 0 {
             return;
         }
-        let now = std::time::SystemTime::now()
+        let now = eq_clock::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let mut rows = Vec::new();

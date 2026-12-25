@@ -50,7 +50,7 @@ pub fn local_now() -> Tm {
 #[cfg(not(windows))]
 pub fn local_now() -> Tm {
     from_naive_secs(
-        std::time::SystemTime::now()
+        eq_clock::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64),
     )

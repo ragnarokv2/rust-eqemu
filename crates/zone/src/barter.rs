@@ -227,7 +227,7 @@ fn put_name(buf: &mut [u8], at: usize, name: &[u8], max: usize) {
 
 /// (seconds, milliseconds into the second) of one clock reading
 fn stamp() -> (i64, u32) {
-    let d = std::time::SystemTime::now()
+    let d = eq_clock::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     (d.as_secs() as i64, d.subsec_millis())

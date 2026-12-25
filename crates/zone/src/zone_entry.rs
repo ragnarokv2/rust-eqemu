@@ -527,7 +527,7 @@ pub struct StepTimer {
 
 impl StepTimer {
     pub fn new(name: &'static str) -> StepTimer {
-        let now = std::time::Instant::now();
+        let now = eq_clock::real::now();
         StepTimer {
             name,
             t0: now,
@@ -538,7 +538,7 @@ impl StepTimer {
 
     /// The step that ends now.
     pub fn step(&mut self, label: &'static str) {
-        let now = std::time::Instant::now();
+        let now = eq_clock::real::now();
         self.steps
             .push((label, now.duration_since(self.last).as_micros()));
         self.last = now;

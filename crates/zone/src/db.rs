@@ -387,7 +387,7 @@ impl Db {
             return false;
         }
         let ping = async { self.own_conn().await?.ping().await };
-        !matches!(tokio::time::timeout(PING_LIMIT, ping).await, Ok(Ok(())))
+        !matches!(eq_clock::real::timeout(PING_LIMIT, ping).await, Ok(Ok(())))
     }
 
     /// A connection outside the pool, for one that is held while other work needs the pool. A test
@@ -402,7 +402,7 @@ impl Db {
     pub async fn conn(&self) -> R<Conn> {
         match &self.pool {
             Some(p) => {
-                let t0 = std::time::Instant::now();
+                let t0 = eq_clock::real::now();
                 let c = p.get_conn().await;
                 // a connection that took this long to get is a pool that is used up (or a new
                 // connection that is slow): the zone loop waits like everyone else
@@ -471,7 +471,7 @@ impl Db {
     /// A write the player has already paid for, tried three times while it cannot have been made: no
     /// connection, or the server undid it (deadlock, lock wait). So `x = x + n` is safe here.
     pub async fn exec_paid(&self, sql: &str) {
-        let started = std::time::Instant::now();
+        let started = eq_clock::real::now();
         let mut attempt = 1;
         loop {
             let (e, unmade) = match self.conn().await {
@@ -490,7 +490,7 @@ impl Db {
                 return ok(Err(e), sql);
             }
             attempt += 1;
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(100)).await;
         }
     }
 

@@ -531,7 +531,7 @@ impl QuestHost for ThreadHost {
                 *self.learn_cache.borrow_mut() = Some(LearnCache {
                     id,
                     packed,
-                    at: Instant::now(),
+                    at: eq_clock::real::now(),
                     ids,
                 });
             }

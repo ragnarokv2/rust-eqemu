@@ -7,7 +7,7 @@
 
 use crate::crypto;
 use crate::proto::{Connection, Status};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// `REQUEST_TIMEOUT_MS`
 pub const REQUEST_TIMEOUT_MS: u64 = 1500;
@@ -28,7 +28,7 @@ pub async fn login_probe(
     };
     let sock = tokio::net::UdpSocket::bind(local).await.ok()?;
     sock.connect(target).await.ok()?;
-    let start = Instant::now();
+    let start = eq_clock::real::now();
     let mut c = Connection::new_client(rand::random(), start);
     let mut sent_ready = false;
     let mut buf = [0u8; 2048];
@@ -37,11 +37,11 @@ pub async fn login_probe(
             let _ = sock.send(&d).await;
         }
         if let Ok(Ok(n)) =
-            tokio::time::timeout(Duration::from_millis(16), sock.recv(&mut buf)).await
+            eq_clock::real::timeout(Duration::from_millis(16), sock.recv(&mut buf)).await
         {
-            c.process_packet(&buf[..n], Instant::now());
+            c.process_packet(&buf[..n], eq_clock::real::now());
         }
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         if c.status == Status::Connected && !sent_ready {
             sent_ready = true;
             c.queue_packet(&[1, 0, 2, 0, 0, 0], now); // OP_SessionReady, sequence 2
@@ -62,7 +62,7 @@ pub async fn login_probe(
                     let enc = &p[12..12 + (p.len() - 12) / 8 * 8];
                     let answer = crypto::des_decrypt(enc);
                     // the server drops the session at once instead of keeping it until it goes stale
-                    c.close(Instant::now());
+                    c.close(eq_clock::real::now());
                     for d in c.outgoing.drain(..) {
                         let _ = sock.send(&d).await;
                     }
@@ -107,7 +107,7 @@ pub async fn check_external(address: &str, user: &str, pass: &[u8]) -> u32 {
         let addr = tokio::net::lookup_host((host, port)).await.ok()?.next()?;
         login_probe(addr, user, pass, t).await
     };
-    match tokio::time::timeout(t, work).await {
+    match eq_clock::real::timeout(t, work).await {
         Ok(Some(a)) => account_id_of(&a),
         _ => {
             log!("[lspx] Deadline exceeded [{REQUEST_TIMEOUT_MS}]");
@@ -120,6 +120,7 @@ pub async fn check_external(address: &str, user: &str, pass: &[u8]) -> u32 {
 pub(crate) mod tests {
     use super::*;
     use crate::proto;
+    use std::time::Instant;
 
     /// a fake external loginserver: answers every login with `error` and `dbid`
     pub(crate) async fn fake_external(error: u16, dbid: u32) -> std::net::SocketAddr {

@@ -1,5 +1,7 @@
 //! End to end: run the real binary on spare ports with an unreachable database, then drive it with a
 //! fake world over TCP and a fake RoF2/SoD (and Titanium) client over UDP. Never binds 5998/5999/6000.
+// a test at the real rate (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, UdpSocket};

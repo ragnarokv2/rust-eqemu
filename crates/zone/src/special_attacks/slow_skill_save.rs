@@ -12,7 +12,7 @@ async fn a_slow_skill_save_does_not_hold_the_zone() {
             .await
             .unwrap();
         s.skill_saves.push((4244, 1, 7));
-        tokio::time::timeout(std::time::Duration::from_secs(2), s.flush_skill_saves())
+        eq_clock::real::timeout(std::time::Duration::from_secs(2), s.flush_skill_saves())
             .await
             .expect("the loop does not wait for the write");
         lock.query_drop("UNLOCK TABLES").await.unwrap();

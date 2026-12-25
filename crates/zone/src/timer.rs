@@ -1,8 +1,8 @@
 //! common/timer.cpp: millisecond timers on a process-wide clock that advances once per loop
 //! (Timer::SetCurrentTime), so every timer checked in one frame sees the same time.
 
+use eq_clock::Instant;
 use std::cell::Cell;
-use std::time::Instant;
 
 // Per thread: rust-zone runs on one current_thread runtime, and each #[tokio::test] zone (its own
 // thread) keeps its own clock instead of moving the others' back and forth.

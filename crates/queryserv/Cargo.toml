@@ -7,6 +7,7 @@ description = "Throwaway spike: EQEmu QueryServ in Rust"
 publish = false
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 eq-servertalk = { path = "../eq-servertalk" }
 eq-log = { path = "../eq-log" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }

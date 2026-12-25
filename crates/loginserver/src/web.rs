@@ -239,7 +239,7 @@ async fn healthcheck(State(api): S) -> Response {
     if status == 0 && !api.hosted {
         // as C++: std::exit(0) right after answering
         tokio::spawn(async {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            eq_clock::real::sleep(Duration::from_millis(100)).await;
             std::process::exit(0)
         });
     }

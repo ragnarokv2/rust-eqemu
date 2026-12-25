@@ -2,6 +2,8 @@
 //! launches is this test binary itself: the launcher passes `<zone>:<port> <launcher>`,
 //! libtest reads those as name filters, and `dummyzone_child` (matching the launcher
 //! name) records its arguments and sleeps until it is terminated.
+// a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;

@@ -85,7 +85,7 @@ impl Server {
             }
             kind::QUESTS | kind::QUESTS_TIMER_RESET => {
                 let reset = kind == kind::QUESTS_TIMER_RESET;
-                let t = std::time::Instant::now();
+                let t = eq_clock::real::now();
                 // entity_list.ClearAreas (worldserver.cpp:4643)
                 self.quest_prox.areas.clear();
                 let errs = self.quests_load(reset);

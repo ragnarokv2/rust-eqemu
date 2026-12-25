@@ -65,7 +65,7 @@ fn num(r: &mysql_async::Row, i: usize) -> i64 {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now()
+    eq_clock::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
 }

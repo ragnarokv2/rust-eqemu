@@ -207,7 +207,7 @@ pub async fn serve(listener: TcpListener, ev: UnboundedSender<Ev>) {
     loop {
         let Ok((sock, peer)) = listener.accept().await else {
             // an error that stays (no file descriptor left) is not tried again without a pause
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(100)).await;
             continue;
         };
         let id = next;

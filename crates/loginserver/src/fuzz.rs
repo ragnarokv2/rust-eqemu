@@ -79,7 +79,8 @@ fn addr_of(slot: usize) -> SocketAddr {
 
 fn add_client(s: &mut Server, slot: usize) {
     let req = proto::session_request(1, 512);
-    let conn = Connection::new_server(&req, 9, Instant::now(), proto::Opts::default()).unwrap();
+    let conn =
+        Connection::new_server(&req, 9, eq_clock::real::now(), proto::Opts::default()).unwrap();
     let status = STATES[slot % STATES.len()];
     let logged_in = status == CStatus::LoggedIn;
     s.clients.insert(

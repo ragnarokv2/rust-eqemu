@@ -222,7 +222,7 @@ impl World {
             eq_log::info!("[dz] Failed to find unused instance id");
             return 0;
         };
-        let start = std::time::SystemTime::now()
+        let start = eq_clock::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let n = self

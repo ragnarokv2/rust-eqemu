@@ -61,7 +61,7 @@ pub struct ZoneSpawns {
     pub mob_settle_timer: Timer,
     pub old_client_count: u32,
     pub quest_idle_override: bool,
-    pub frame_prev: Option<std::time::Instant>,
+    pub frame_prev: Option<eq_clock::Instant>,
     /// main.cpp frame_time (seconds); tests set it
     pub frame_time: f64,
     pub fixed_frame_time: Option<f64>,
@@ -2012,7 +2012,7 @@ impl Server {
     pub fn update_frame_time(&mut self) {
         let Some(z) = self.zone.as_mut() else { return };
         let sp = &mut z.spawns;
-        let now = std::time::Instant::now();
+        let now = eq_clock::Instant::now();
         sp.frame_time = match sp.fixed_frame_time {
             Some(f) => f,
             None => sp.frame_prev.map_or(0.0, |p| (now - p).as_secs_f64()),

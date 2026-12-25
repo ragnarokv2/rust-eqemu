@@ -1607,7 +1607,7 @@ impl Server {
         let table_id = to_int(&sep.a(2)) as u32;
         let iterations = (to_int(&sep.a(3)) as u32).min(1000);
         let pos = self.gm_position(Tgt::Client(id));
-        let started = std::time::Instant::now();
+        let started = eq_clock::real::now();
         let Some((npc, globals, counts)) =
             self.loot_simulate(npc_id, table_id, iterations, pos).await
         else {

@@ -15,6 +15,7 @@ name = "rust-server"
 path = "src/main.rs"
 
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 rust-world = { path = "../world" }
 rust-zone = { path = "../zone" }
 rust-login = { path = "../loginserver" }

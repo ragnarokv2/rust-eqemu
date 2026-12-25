@@ -2733,7 +2733,7 @@ function event_signal(e) e.self:Say("signal " .. e.signal .. " from " .. e.self:
         assert!(!t.contains("signal 3"), "{t}");
         assert_eq!(s.signal_timers.len(), 1);
         // its time comes
-        s.signal_timers[0].0 = std::time::Instant::now();
+        s.signal_timers[0].0 = eq_clock::Instant::now();
         s.quest_process().await;
         let t = texts(&mut s, cid);
         assert!(t.contains("signal 3 from 501"), "{t}");

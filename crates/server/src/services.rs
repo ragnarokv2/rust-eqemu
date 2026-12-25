@@ -9,7 +9,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tokio::sync::watch;
 
@@ -76,7 +76,7 @@ impl Service {
             .spawn(move || {
                 let mut wait = first_wait;
                 loop {
-                    let started = Instant::now();
+                    let started = eq_clock::real::now();
                     let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         run_once(&main, &mut stopped)
                     }));
@@ -99,12 +99,12 @@ impl Service {
                         wait = first_wait;
                     }
                     eq_log::info!("[host] Starting [{name}] again in {wait:?}");
-                    let until = Instant::now() + wait;
-                    while Instant::now() < until {
+                    let until = eq_clock::real::now() + wait;
+                    while eq_clock::real::now() < until {
                         if *stopped.borrow() || stopped.has_changed().is_err() {
                             return;
                         }
-                        std::thread::sleep(Duration::from_millis(20).min(wait));
+                        eq_clock::real::thread_sleep(Duration::from_millis(20).min(wait));
                     }
                     wait = (wait * 2).min(HOLDOFF_MAX);
                 }
@@ -119,9 +119,9 @@ impl Service {
     /// Stops the service and waits for its thread, at most `wait`. `false`: it did not end in time.
     pub async fn stop(self, wait: Duration) -> bool {
         let _ = self.stop.send(true);
-        let end = Instant::now() + wait;
-        while !self.thread.is_finished() && Instant::now() < end {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+        let end = eq_clock::real::now() + wait;
+        while !self.thread.is_finished() && eq_clock::real::now() < end {
+            eq_clock::real::sleep(Duration::from_millis(10)).await;
         }
         if !self.thread.is_finished() {
             eq_log::error!("[host] [{}] did not end in {wait:?}", self.name);
@@ -136,6 +136,7 @@ impl Service {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Instant;
 
     /// A service whose start fails, then one that panics, is started again; a running one is stopped
     /// by the host, with everything it had running.

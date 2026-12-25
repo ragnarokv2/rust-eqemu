@@ -338,7 +338,7 @@ pub(crate) async fn move_item(
     for attempt in 0..crate::writer::TRIES {
         if attempt > 0 {
             let wait = crate::writer::BACKOFF_MS << (attempt - 1);
-            tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+            eq_clock::real::sleep(std::time::Duration::from_millis(wait)).await;
         }
         match row_holds(db, bot_id, slot_id, inst).await {
             Some(true) => return Moved::Yes,

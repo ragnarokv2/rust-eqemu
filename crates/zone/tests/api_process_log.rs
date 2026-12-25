@@ -1,5 +1,7 @@
 //! `rust-zone` is one zone to a process: the lines its other threads log reach its websocket subscribers. A
 //! test binary of its own, because the first zone of a process that listens takes those lines.
+// a test at the real rate (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 
 use std::time::Duration;
 

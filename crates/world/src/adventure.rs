@@ -13,9 +13,10 @@
 //! here as the plain comparison of the two percentages. The manager's `Save` is disabled upstream and is
 //! not ported (the state lives in memory, like upstream in practice).
 
+use eq_clock::Instant;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_db_repos::escape;
 use eq_db_repos::ext::account_features::LDoNTheme;
@@ -92,7 +93,7 @@ pub struct Adventure {
 
 impl Adventure {
     fn new(t: Arc<Template>) -> Adventure {
-        let ends = Instant::now() + Duration::from_secs(u64::from(t.zone_in_time));
+        let ends = eq_clock::Instant::now() + Duration::from_secs(u64::from(t.zone_in_time));
         Adventure {
             template: t,
             count: 0,
@@ -115,12 +116,12 @@ impl Adventure {
     /// GetRemainingTime: seconds
     pub fn remaining(&self) -> u32 {
         self.ends
-            .saturating_duration_since(Instant::now())
+            .saturating_duration_since(eq_clock::Instant::now())
             .as_secs() as u32
     }
 
     fn set_timer(&mut self, secs: u64) {
-        self.ends = Instant::now() + Duration::from_secs(secs);
+        self.ends = eq_clock::Instant::now() + Duration::from_secs(secs);
     }
 }
 
@@ -583,7 +584,7 @@ impl World {
 
     fn adv_random_real(&self, lo: f32, hi: f32) -> f32 {
         // EQ::Random::Real(lo, hi)
-        let t = std::time::SystemTime::now()
+        let t = eq_clock::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
         lo + (hi - lo) * ((t % 10_000) as f32 / 10_000.0)
@@ -657,7 +658,7 @@ impl World {
         if self.adventures.list[adv].players.is_empty() {
             return false;
         }
-        if Instant::now() < self.adventures.list[adv].ends {
+        if eq_clock::Instant::now() < self.adventures.list[adv].ends {
             return true;
         }
         let status = self.adventures.list[adv].status;
@@ -905,7 +906,7 @@ impl World {
     }
 
     fn adv_random_int(&self, n: usize) -> usize {
-        let t = std::time::SystemTime::now()
+        let t = eq_clock::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos() as usize);
         t % n.max(1)

@@ -723,7 +723,7 @@ impl Server {
         // STimerList: each signal whose time has come goes to every NPC of its type
         // (EntityList::SignalMobsByNPCID), in the order the scripts sent them
         if !self.signal_timers.is_empty() {
-            let now = std::time::Instant::now();
+            let now = eq_clock::Instant::now();
             let (due, wait): (Vec<_>, Vec<_>) =
                 self.signal_timers.drain(..).partition(|t| t.0 <= now);
             self.signal_timers = wait;

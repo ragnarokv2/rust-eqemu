@@ -1,6 +1,7 @@
 //! rust-login: EQEmu's loginserver in Rust. See README.md.
 //! lib.rs is the event loop (main.cpp, client_manager.cpp, client.cpp, world_server*.cpp glue); main.rs
 //! runs it as the program `rust-login`, and `rust-server` runs it as one of its threads (`run_hosted`).
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 /// LogInfo / LogError through the EQEmu log system (eq-log): console, file and settings as upstream.
 macro_rules! log {
@@ -211,7 +212,7 @@ impl Server {
         let op = self.ports[key.0].ops.op(name);
         if let Some(c) = self.clients.get_mut(&key) {
             c.conn
-                .queue_packet(&login::app(op, payload), Instant::now());
+                .queue_packet(&login::app(op, payload), eq_clock::real::now());
         }
     }
 
@@ -227,7 +228,7 @@ impl Server {
         if data.len() < 2 {
             return;
         }
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let key = (port, addr);
         if let Some(c) = self.clients.get_mut(&key) {
             c.conn.process_packet(data, now);
@@ -663,7 +664,7 @@ impl Server {
             world::OP_LS_STATUS => {
                 if let Some((s, p, z)) = world::parse_status(d) {
                     (w.status, w.players, w.zones) = (s, p, z);
-                    w.last_status = Some(Instant::now());
+                    w.last_status = Some(eq_clock::real::now());
                 }
             }
             world::OP_USER_TO_WORLD_RESP | world::OP_USER_TO_WORLD_RESP_LEG => {
@@ -799,7 +800,7 @@ impl Server {
     }
 
     fn tick(&mut self) {
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut gone = vec![];
         for (k, c) in self.clients.iter_mut() {
             if !c.conn.tick(now) {
@@ -1044,7 +1045,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
                 }
                 Err(e) => {
                     elog!("[world] accept failed on TCP {listen_port}: {e}");
-                    tokio::time::sleep(ACCEPT_RETRY).await;
+                    eq_clock::real::sleep(ACCEPT_RETRY).await;
                 }
             }
         }
@@ -1109,7 +1110,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
     };
     log!("[main] server started");
     // the reliable stream manager ticks at 60 Hz
-    let mut tick = tokio::time::interval(Duration::from_micros(16_667));
+    let mut tick = eq_clock::real::interval(Duration::from_micros(16_667));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {

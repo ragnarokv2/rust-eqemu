@@ -103,7 +103,7 @@ pub fn plan(o: &Options) -> (Vec<String>, Vec<&'static str>, String) {
 
 /// `GetDumpDate`: the local date as YYYY-MM-DD (UTC when the zone offset is not known here)
 fn today() -> String {
-    let secs = std::time::SystemTime::now()
+    let secs = eq_clock::real::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
     let days = secs.div_euclid(86400);

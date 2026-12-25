@@ -5,6 +5,8 @@
 //! 2 CRC bytes and a 512 byte max packet, so XOR/compression passes are not implemented.
 //! `Opts::default()` is the loginserver's behaviour (C++ manager defaults, 1 MiB fragment cap);
 //! ucs passes its rule-driven resend/stale values and a 64 KiB fragment cap.
+// a transport or an operator's tool: real time (docs/adr/0005-test-clock.md)
+#![allow(clippy::disallowed_methods)]
 
 mod quick;
 

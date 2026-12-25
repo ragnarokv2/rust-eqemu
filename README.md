@@ -8,7 +8,7 @@ replace its C++ program on its own, or `rust-server` runs the whole server in on
 
 ## What works
 
-A server on Linux arm64 runs with real players.
+It has been played on with real clients on Linux arm64 ([what was tried](PORTING_STATUS.md)).
 
 | C++ program | Rust program | Crate |
 |---|---|---|
@@ -125,7 +125,8 @@ Config keys that only the Rust programs read:
   `server.ucs.bind_address`, `server.queryserver.bind_address`: default all interfaces.
 - `general.max_sessions_per_address`, `server.world.max_sessions_per_address`: default 1024. Raise it when
   a proxy gives every player the same address.
-- `server.database.pool_min` (10), `pool_max` (100), `pool_idle_seconds` (120): the zone database pool.
+- `server.database.pool_min` (10), `pool_max` (100), `pool_idle_seconds` (120): the zone
+  database pool. A zone inside `rust-server` keeps 1 connection and drops idle ones after 10 s instead.
 
 ## Guides
 

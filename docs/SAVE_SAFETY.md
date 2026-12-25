@@ -31,16 +31,16 @@ Three limits of the queue:
 | Sending a parcel: an item or coin (`parcels.rs`, `do_parcel_send`) | The parcel is read back; if that fails, the sender is kicked and what was sent is not saved back to them. | The parcel and what leaves the sender are one transaction, while the sender's save queue keeps up. | fixed |
 | Retrieving a parcel: an item or coin (`parcels.rs`, `do_parcel_retrieve`) | Run twice, same result. | The parcel's delete and the save of what it pays are one transaction. | fixed |
 | Guild bank deposit and withdrawal (`guild_bank.rs`) | The cursor is read back; if that fails, the player is kicked and their items are not saved. | One transaction. | fixed |
-| Veteran reward claim (`ops_items.rs`, `try_reward`) | One claim is used for one item. | The claim goes in the item's transaction. | fixed |
+| Veteran reward claim (`ops_items.rs`, `try_reward`) | One claim is used for one item. | The claim is taken first, in the item's transaction; without it nothing is given. | fixed |
 | Summon of a buried corpse (`player_corpse.rs`) | The corpse row is read back before the corpse appears. | The row is written before the corpse appears. | fixed |
-| AA purchase (`aa.rs`, `save_aa`) | Run twice, same result. | Rank and points are one transaction. | fixed |
-| Coin looted from a player's corpse (`corpse.rs`) | Run twice, same result. | The looter's purse and the corpse row change in one transaction. | fixed |
+| AA purchase (`aa.rs`, `save_aa`) | Run twice, same result. | Rank and points are one transaction, written through the save queue. | fixed |
+| Coin looted from a player's corpse (`corpse.rs`) | Run twice, same result. | The looter's purse and the corpse row change in one transaction, also when the looter has zoned meanwhile. | fixed |
 | Tribute rows (`zonedb.rs`, `save_character_tribute`) | Run twice, same result. | One transaction. | fixed |
 | Crystals to items and back (`augments.rs`) | Run twice, same result. | One transaction. | fixed |
 | Augment insert, remove, destroy (`augments.rs`, `handle_augment_item`) | Run twice, same result. | One transaction. | fixed |
-| Barter sale in the same zone (`barter.rs`, `barter_sale`) | Run twice, same result. | Each side's coin goes with what left it. | fixed |
+| Barter sale in the same zone (`barter.rs`, `barter_sale`) | Run twice, same result. | Both sides' items and coin are one transaction; refused, neither side changes. | fixed |
 | Bazaar buy in the same zone (`trader.rs`, `buy_trader_item`) | Run twice, same result. | Coin goes with the item, for both sides. | fixed |
-| Bazaar parcel purchase (`trader.rs`, `bazaar_purchase_request`) | Run twice, same result. | The trader's pay goes with the item that left. | fixed |
+| Bazaar parcel purchase (`trader.rs`, `bazaar_purchase_request`) | Run twice, same result. | The buyer's parcel, the item off the trader, the pay and the trader's row are one transaction. | fixed |
 | Shared bank of a character with no `inventory` rows (`inventory_db.rs`, `build_inventory`) | Not a lost reply. | Not a crash: the shared bank is loaded and sent. | fixed |
 
 ## Safe

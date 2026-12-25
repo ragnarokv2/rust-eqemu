@@ -1302,8 +1302,13 @@ impl Quests {
 
     /// `#rules` changed settings: the script thread's copy of the `Mod:` values follows.
     pub(crate) fn set_mod_values(&self, values: std::collections::BTreeMap<String, String>) {
-        if let Ok(t) = self.tx.lock() {
-            let _ = t.send(Req::SetModValues(values));
+        if let Ok(t) = self.tx.lock()
+            && t.send(Req::SetModValues(values)).is_err()
+        {
+            crate::log!(
+                Error,
+                "No script thread: the Mod: settings stay as they were"
+            );
         }
     }
 

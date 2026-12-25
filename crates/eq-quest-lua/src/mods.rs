@@ -316,7 +316,7 @@ mod tests {
                 assert_eq!((out.ignore_default, out.num()), (false, None), "{bad}");
             }
             assert_eq!(e.errors().len(), 1, "{bad}: {:?}", e.errors());
-            let _ = std::fs::remove_dir_all(dir);
+            std::fs::remove_dir_all(dir).unwrap();
         }
         let (e, dir) = engine_with(&[&hp("error('broken')")]);
         for _ in 0..3 {
@@ -324,7 +324,7 @@ mod tests {
         }
         assert_eq!(e.errors().len(), 1, "{:?}", e.errors());
         assert!(e.errors()[0].contains("broken"));
-        let _ = std::fs::remove_dir_all(dir);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -344,12 +344,12 @@ mod tests {
             let out = e.mod_hook("GetMaxHP", &[]);
             assert_eq!((out.ignore_default, out.num()), (true, want), "{mods:?}");
             assert_eq!(e.errors(), Vec::<String>::new());
-            let _ = std::fs::remove_dir_all(dir);
+            std::fs::remove_dir_all(dir).unwrap();
         }
         // one broken mod takes the whole call back to the stock result
         let (e, dir) = engine_with(&[&hp("error('no')"), &ask]);
         assert!(!e.mod_hook("GetMaxHP", &[]).ignore_default);
-        let _ = std::fs::remove_dir_all(dir);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// The example of docs/modding.md, loaded the way a server's `mods` folder is.

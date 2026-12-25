@@ -2454,7 +2454,7 @@ end
             let offered = crate::quest_events_raised::var(&s, id, "offered").expect("a sale");
             let offered: u32 = offered.parse().unwrap();
             assert!(offered > 0 && offered <= shown, "{offered} for {shown}");
-            let _ = std::fs::remove_dir_all(dir);
+            std::fs::remove_dir_all(dir).ok();
         }
     }
 

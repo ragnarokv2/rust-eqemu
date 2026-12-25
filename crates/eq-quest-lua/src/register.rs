@@ -439,7 +439,7 @@ mod tests {
                 "eq-quest-lua-register-{}-{name}",
                 std::process::id()
             ));
-            let _ = std::fs::remove_dir_all(&p);
+            std::fs::remove_dir_all(&p).ok();
             std::fs::create_dir_all(&p).unwrap();
             Dir(p)
         }
@@ -466,7 +466,7 @@ mod tests {
 
     impl Drop for Dir {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            std::fs::remove_dir_all(&self.0).ok();
         }
     }
 

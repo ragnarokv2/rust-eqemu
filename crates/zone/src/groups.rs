@@ -576,7 +576,7 @@ async fn db_set_leader(db: &crate::db::Db, gid: u32, leader_name: &str) {
 
 /// `Database::GetGroupID`: 0 = no group, None = the read failed
 pub async fn db_get_client_group_id(db: &crate::db::Db, name: &str) -> Option<u32> {
-    let mut conn = db.pool.as_ref()?.get_conn().await.ok()?;
+    let mut conn = db.conn().await.ok()?;
     let esc = escape(name);
     let rows = db
         .repo::<GroupId>()
@@ -589,7 +589,7 @@ pub async fn db_get_client_group_id(db: &crate::db::Db, name: &str) -> Option<u3
 
 /// None = the read failed
 pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Option<Vec<GroupId>> {
-    let mut conn = db.pool.as_ref()?.get_conn().await.ok()?;
+    let mut conn = db.conn().await.ok()?;
     db.repo::<GroupId>()
         .get_where(&mut conn, &format!("group_id = {gid}"))
         .await
@@ -604,18 +604,12 @@ pub async fn db_get_leader(db: &crate::db::Db, gid: u32) -> Option<String> {
 
 /// The `group_leaders` row: the leader, and the roles (Database::GetGroupLeadershipInfo).
 pub async fn db_get_leader_row(db: &crate::db::Db, gid: u32) -> Option<GroupLeaders> {
-    if let Some(pool) = &db.pool {
-        if let Ok(mut conn) = pool.get_conn().await {
-            if let Ok(rows) = db
-                .repo::<GroupLeaders>()
-                .get_where(&mut conn, &format!("gid = {gid} LIMIT 1"))
-                .await
-            {
-                return rows.into_iter().next();
-            }
-        }
-    }
-    None
+    let mut conn = db.conn().await.ok()?;
+    let rows = db
+        .repo::<GroupLeaders>()
+        .get_where(&mut conn, &format!("gid = {gid} LIMIT 1"))
+        .await;
+    rows.ok()?.into_iter().next()
 }
 
 impl Server {

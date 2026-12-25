@@ -607,10 +607,18 @@ impl Spells {
                 .map(|k| {
                     let (db, starts) = (db.clone(), starts.clone());
                     let rt = tokio::runtime::Handle::current();
+                    let wait = crate::db::may_wait();
                     tokio::task::spawn_blocking(move || {
                         // the count is per thread: only `block_on`, which stays on one, can take a delta
                         let before = crate::db::query_fails();
-                        let mut lane = rt.block_on(Self::load_blocks(&db, &starts, k, lanes));
+                        let lane = Self::load_blocks(&db, &starts, k, lanes);
+                        let mut lane = rt.block_on(async {
+                            if wait {
+                                crate::db::waiting(lane).await.0
+                            } else {
+                                lane.await
+                            }
+                        });
                         lane.query_fails = crate::db::query_fails() - before;
                         lane
                     })

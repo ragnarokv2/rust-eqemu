@@ -59,6 +59,58 @@ tokio::task_local! {
     pub static ENTRY_FAILS: std::cell::Cell<u32>;
 }
 
+tokio::task_local! {
+    /// Set by [`waiting`]: this task may wait for a database connection. True once a wait gave up.
+    static CONNECT_WAIT: std::cell::Cell<bool>;
+}
+
+/// How long a connection the server has no room for is asked for again.
+const CONNECT_WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Runs `work` with [`Db::conn`] waiting out a server that takes no more connections (errors 1040 and
+/// 1203). True when a wait gave up: a query of `work` went without. Never for what the zone loop awaits
+/// with players in the zone: a wait there stops them all.
+pub async fn waiting<T>(work: impl std::future::Future<Output = T>) -> (T, bool) {
+    // boxed: a boot's future is large
+    let work = Box::pin(work);
+    CONNECT_WAIT
+        .scope(std::cell::Cell::new(false), async {
+            let v = work.await;
+            (v, CONNECT_WAIT.with(std::cell::Cell::get))
+        })
+        .await
+}
+
+/// Whether the running task is inside [`waiting`]: for work it hands to another thread.
+pub fn may_wait() -> bool {
+    CONNECT_WAIT.try_with(|_| ()).is_ok()
+}
+
+/// A connection of the pool. Inside [`waiting`] it is asked for again, after 50 ms and doubling to
+/// 500 ms, while the server has no room for one; after one wait gave up, no later one waits.
+async fn pool_conn(p: &Pool) -> R<Conn> {
+    let t0 = std::time::Instant::now();
+    let mut pause = std::time::Duration::from_millis(50);
+    loop {
+        let c = p.get_conn().await;
+        let full =
+            matches!(&c, Err(mysql_async::Error::Server(s)) if matches!(s.code, 1040 | 1203));
+        if !full || CONNECT_WAIT.try_with(std::cell::Cell::get) != Ok(false) {
+            return c;
+        }
+        if t0.elapsed() >= CONNECT_WAIT_LIMIT {
+            CONNECT_WAIT.with(|gave_up| gave_up.set(true));
+            log!(
+                Error,
+                "No database connection in {CONNECT_WAIT_LIMIT:?}: the server takes no more (max_connections)"
+            );
+            return c;
+        }
+        tokio::time::sleep(pause).await;
+        pause = (pause * 2).min(std::time::Duration::from_millis(500));
+    }
+}
+
 /// How long [`Db::unreachable`] waits for an answer.
 const PING_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -403,7 +455,7 @@ impl Db {
         match &self.pool {
             Some(p) => {
                 let t0 = std::time::Instant::now();
-                let c = p.get_conn().await;
+                let c = pool_conn(p).await;
                 // a connection that took this long to get is a pool that is used up (or a new
                 // connection that is slow): the zone loop waits like everyone else
                 let ms = t0.elapsed().as_millis();
@@ -584,6 +636,37 @@ mod pool_tests {
         pool.clone().disconnect().await.unwrap();
         let e = pool.get_conn().await.err().unwrap();
         assert_eq!(kind(&e), Kind::Closed);
+    }
+
+    /// Only a server with no room is waited for, only inside `waiting`, and only once.
+    #[tokio::test]
+    async fn a_full_server_is_waited_for_off_the_loop_only() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let code = |r: R<Conn>| match r {
+            Err(mysql_async::Error::Server(s)) => s.code,
+            r => panic!("{:?}", r.map(|_| ())),
+        };
+        // on the zone loop: fails at once
+        let (db, asked) = crate::itest::full_db(1040, usize::MAX).await;
+        assert_eq!(code(db.conn().await), 1040);
+        assert_eq!(asked.load(SeqCst), 1);
+        // asked again while full (1040 and 1203), not for any other error
+        for full in [1040, 1203] {
+            let (db, asked) = crate::itest::full_db(full, 2).await;
+            let (r, gave_up) = waiting(db.conn()).await;
+            assert_eq!((code(r), gave_up, asked.load(SeqCst)), (1045, false, 3));
+        }
+        // given up after the limit; the next query of the same work does not wait again
+        let (db, asked) = crate::itest::full_db(1040, usize::MAX).await;
+        let (_, gave_up) = waiting(async {
+            assert_eq!(code(db.conn().await), 1040);
+            let before = asked.load(SeqCst);
+            assert!(before > 3);
+            assert_eq!(code(db.conn().await), 1040);
+            assert_eq!(asked.load(SeqCst), before + 1);
+        })
+        .await;
+        assert!(gave_up);
     }
 
     #[test]

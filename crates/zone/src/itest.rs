@@ -541,6 +541,36 @@ pub struct Faults {
     pub down: AtomicBool,
 }
 
+/// A database server that takes no more connections: error `first` (1040: max_connections) to the first
+/// `n`, then 1045. No server is needed. Also counts the connections asked for.
+pub async fn full_db(first: u16, n: usize) -> (Db, Arc<std::sync::atomic::AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cfg = crate::config::DbCfg {
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+        ..Default::default()
+    };
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((mut client, _)) = listener.accept().await {
+            let code = if count.fetch_add(1, Ordering::SeqCst) < n {
+                first
+            } else {
+                1045
+            };
+            // an error packet in place of the greeting, as MariaDB sends 1040
+            let mut body = vec![0xFF];
+            body.extend_from_slice(&code.to_le_bytes());
+            body.extend_from_slice(b"refused");
+            let mut packet = vec![body.len() as u8, 0, 0, 0];
+            packet.extend(body);
+            client.write_all(&packet).await.ok();
+        }
+    });
+    (Db::connect(&cfg), asked)
+}
+
 /// `db`'s scratch tables reached through a proxy that can fail as a network does.
 pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
     let dir = std::env::var("EQEMU_SERVER_DIR").expect("a database test");

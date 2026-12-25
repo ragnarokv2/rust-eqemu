@@ -19,7 +19,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use eq_quest_lua::{CORPSE_VAR, QuestEngine, QuestHost, QuestPaths};
+use eq_quest_lua::{CORPSE_VAR, QuestEngine, QuestHost, QuestPaths, ScriptCommand, ScriptSetting};
 pub use eq_quest_lua::{
     EntKind, EntRef, Event, HostAction, ItemInfo, MobInfo, SummonItem, TradeData,
 };
@@ -333,6 +333,8 @@ enum Req {
     Watch(bool),
     /// Hot reload of content: the rules and the valid spell ids the scripts read
     SetContent(HashMap<String, String>, Vec<bool>),
+    /// every `Mod:` rule value
+    SetModValues(std::collections::BTreeMap<String, String>),
     /// `is_zone_loaded`
     SetLoaded(bool),
     /// `ZoneHooks::lua_own_event_names`
@@ -371,17 +373,56 @@ pub struct Quests {
     mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
     /// the formulas' way to the mods (see [`ModBridge`])
     bridge: Arc<ModBridge>,
+    /// the `#commands` scripts registered, as the engine last reported them
+    commands: Arc<Mutex<Vec<ScriptCommand>>>,
+    /// The scripts' `Mod:` settings, the same way.
+    settings: Arc<Mutex<Vec<ScriptSetting>>>,
 }
+
+/// In the set of the mods' hooks when a mod did not load.
+const BROKEN_MODS: &str = "!broken";
 
 /// The Lua mods' hooks for the formulas (`eq_formulas::mods::ModHooks`): the formulas run without the
 /// server at hand, so the event's mobs are what the formula `Mob` holds (shortcut: level, class, race, gender,
 /// hit points, mana; a script's reads beyond that find nothing) and the script's actions wait for the next
-/// `quest_flush`. Skipped while an event of the script thread is running (it is waiting on the zone).
+/// `quest_flush`. Skipped while an event of the script thread is running (it is waiting on the zone); the
+/// maximum hit points and mana then are the mod's last answer for that entity. So are they while the hook
+/// fails, a mod that had it does not load (`!GetMaxHP` in the set), or a mod does not load and no other defines
+/// it: a typo and `#reload quest` must not cut anyone's hit points.
 pub(crate) struct ModBridge {
     tx: Mutex<Sender<Req>>,
     hooks: Arc<Mutex<std::collections::HashSet<String>>>,
     busy: Arc<AtomicBool>,
     pending: Mutex<Vec<Action>>,
+    last_max: Mutex<HashMap<(&'static str, u16), eq_formulas::mods::ModCall>>,
+}
+
+impl ModBridge {
+    /// The entity left the zone: a later one with its id is not given its maximum.
+    fn forget(&self, id: u16) {
+        if let Ok(mut m) = self.last_max.lock() {
+            m.retain(|k, _| k.1 != id);
+        }
+    }
+
+    /// A client's new id at its death takes the answers along.
+    fn rekey(&self, old: u16, new: u16) {
+        if let Ok(mut m) = self.last_max.lock() {
+            for hook in ["GetMaxHP", "GetMaxMana"] {
+                if let Some(v) = m.remove(&(hook, old)) {
+                    m.insert((hook, new), v);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+impl ModBridge {
+    /// As while an event of the script thread is running.
+    pub(crate) fn set_busy(&self, busy: bool) {
+        self.busy.store(busy, Ordering::Relaxed);
+    }
 }
 
 fn formula_ent(m: &eq_formulas::Mob) -> EntInfo {
@@ -402,6 +443,10 @@ fn formula_ent(m: &eq_formulas::Mob) -> EntInfo {
 }
 
 impl eq_formulas::mods::ModHooks for ModBridge {
+    fn has(&self, hook: &'static str) -> bool {
+        self.hooks.lock().is_ok_and(|h| h.contains(hook))
+    }
+
     fn call(
         &self,
         hook: &'static str,
@@ -411,8 +456,34 @@ impl eq_formulas::mods::ModHooks for ModBridge {
         hit: Option<&mut eq_formulas::combat::DamageHitInfo>,
     ) -> Option<eq_formulas::mods::ModCall> {
         use eq_quest_lua::ModVal;
-        if self.busy.load(Ordering::Relaxed) || !self.hooks.lock().ok()?.contains(hook) {
-            return None;
+        // the stock maximum would cut what a mod gives above it, so the last answer stands
+        let kept = matches!(hook, "GetMaxHP" | "GetMaxMana")
+            .then(|| Some((hook, mobs.first()?.1.entity_id)))
+            .flatten();
+        let last = || self.last_max.lock().ok()?.get(&kept?).cloned();
+        {
+            let hooks = self.hooks.lock().ok()?;
+            // a mod that had this maximum is missing: what the others say is not the whole answer
+            if kept.is_some()
+                && hooks.contains(BROKEN_MODS)
+                && hooks.contains(&format!("!{hook}"))
+                && let Some(l) = last()
+            {
+                return Some(l);
+            }
+            if !hooks.contains(hook) {
+                if hooks.contains(BROKEN_MODS) {
+                    return last();
+                }
+                // the mod is gone for good: so is its answer
+                if let Some(k) = kept {
+                    self.last_max.lock().ok()?.remove(&k);
+                }
+                return None;
+            }
+        }
+        if self.busy.load(Ordering::Relaxed) {
+            return last();
         }
         let mut snap = Snapshot::new();
         let mut e: Vec<(&'static str, ModVal)> = vec![];
@@ -476,11 +547,18 @@ impl eq_formulas::mods::ModHooks for ModBridge {
             h.hand = f("hand").map_or(h.hand, |v| v as i32);
             h.skill = f("skill").map_or(h.skill, |v| v as usize);
         }
-        Some(eq_formulas::mods::ModCall {
+        let call = eq_formulas::mods::ModCall {
             ignore_default: o.ignore_default,
             ret: o.num(),
             flag: o.flag(),
-        })
+        };
+        if o.failed && kept.is_some() {
+            return last().or(Some(call));
+        }
+        if let Some(k) = kept {
+            self.last_max.lock().ok()?.insert(k, call.clone());
+        }
+        Some(call)
     }
 }
 
@@ -527,6 +605,35 @@ struct ThreadHost {
     changes: Arc<AtomicU64>,
 }
 
+/// Whether a `.lua` file under `dir` contains one of `names`.
+fn scan_scripts(dir: &std::path::Path, names: &[&str], depth: u32) -> bool {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    rd.flatten().any(|e| {
+        let p = e.path();
+        if p.is_dir() {
+            depth < 6 && scan_scripts(&p, names, depth + 1)
+        } else {
+            p.extension().is_some_and(|x| x == "lua")
+                && std::fs::read_to_string(&p).is_ok_and(|s| names.iter().any(|n| s.contains(n)))
+        }
+    })
+}
+
+/// What the engine thread publishes for the zone thread to read without asking it.
+struct Published {
+    mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
+    commands: Arc<Mutex<Vec<ScriptCommand>>>,
+    settings: Arc<Mutex<Vec<ScriptSetting>>>,
+}
+
+/// The `#` commands a script cannot take (ADR 0006).
+pub fn server_commands() -> std::collections::HashSet<String> {
+    let server = crate::gmcmd_table::COMMANDS.iter().map(|c| c.0);
+    server.chain(["bot", "perf"]).map(str::to_string).collect()
+}
+
 fn engine_thread(
     rx: std::sync::mpsc::Receiver<Req>,
     host: Rc<ThreadHost>,
@@ -534,9 +641,36 @@ fn engine_thread(
     has_timers: Arc<AtomicBool>,
     next_timer: Arc<AtomicU64>,
     ext: Option<eq_quest_lua::LuaExtension>,
-    mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
+    published: Published,
 ) {
+    let Published {
+        mod_hooks,
+        commands,
+        settings,
+    } = published;
     let engine = QuestEngine::unloaded(host.clone(), paths, ext);
+    engine.set_server_commands(server_commands());
+    let note_commands = |engine: &QuestEngine| {
+        if let Some((new_commands, new_settings)) = engine.changed_registrations()
+            && let Ok(mut c) = commands.lock()
+            && let Ok(mut s) = settings.lock()
+        {
+            *c = new_commands;
+            *s = new_settings;
+        }
+    };
+    // a `Mod:` row nothing declares is most likely a misspelled one: it does nothing, so say so
+    let note_unknown_settings = |engine: &QuestEngine| {
+        let declared = engine.script_settings();
+        for name in host.rules.borrow().keys() {
+            if name.starts_with("Mod:") && !declared.iter().any(|s| s.name == *name) {
+                log!(
+                    Quests,
+                    "rule_values has {name}, which no script has registered"
+                );
+            }
+        }
+    };
     // what the zone thread reads to skip the timer pass while nothing is due
     let note_timers = |engine: &QuestEngine| {
         has_timers.store(engine.has_timers(), Ordering::Relaxed);
@@ -548,6 +682,10 @@ fn engine_thread(
     let note_mods = |engine: &QuestEngine| {
         if let Ok(mut m) = mod_hooks.lock() {
             *m = engine.mod_hooks().into_iter().collect();
+            m.extend(engine.lost_max_hooks().iter().map(|h| format!("!{h}")));
+            if engine.mods_broken() {
+                m.insert(BROKEN_MODS.to_string());
+            }
         }
     };
     let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Back>| {
@@ -556,11 +694,14 @@ fn engine_thread(
         let ret = f(&engine);
         *host.back.borrow_mut() = None;
         note_timers(&engine);
+        note_commands(&engine);
         let actions = std::mem::take(&mut *host.actions.borrow_mut());
         host.end();
         let _ = reply.send(Back::Done(Reply { ret, actions }));
     };
     let mut watch = false;
+    // the mods load after the first reload: only from then on is a missing declaration one
+    let mut has_mods = false;
     let mut mtimes: HashMap<PathBuf, std::time::SystemTime> = HashMap::new();
     let mut next_poll = Instant::now();
     loop {
@@ -579,6 +720,7 @@ fn engine_thread(
                     };
                     if mtimes.insert(f.clone(), m).is_some_and(|old| old != m) {
                         let errs = engine.reload_file(&f);
+                        note_commands(&engine);
                         eq_log::info!("[quests] hot reload: {} reloaded", f.display());
                         for e in errs {
                             log!(Quests, "Hot reload error: {}", e.trim());
@@ -618,10 +760,16 @@ fn engine_thread(
                     },
                     reply,
                 );
+                if has_mods {
+                    note_unknown_settings(&engine);
+                }
             }
             Req::SetMods(dir) => {
+                has_mods = dir.is_some();
                 engine.set_mods_dir(dir);
                 note_mods(&engine);
+                note_commands(&engine);
+                note_unknown_settings(&engine);
             }
             Req::ModHook {
                 hook,
@@ -641,13 +789,20 @@ fn engine_thread(
                 reply,
             ),
             Req::ReloadFile(f, reply) => {
-                let _ = reply.send(engine.reload_file(&f));
+                let errors = engine.reload_file(&f);
+                note_commands(&engine);
+                let _ = reply.send(errors);
             }
             Req::SetLoaded(loaded) => host.booting.set(!loaded),
             Req::SetOwnEventNames(on) => engine.set_own_event_names(on),
             Req::SetContent(rules, valid_spells) => {
                 *host.rules.borrow_mut() = rules;
                 *host.valid_spells.borrow_mut() = valid_spells;
+            }
+            Req::SetModValues(values) => {
+                let mut rules = host.rules.borrow_mut();
+                rules.retain(|name, _| !name.starts_with("Mod:"));
+                rules.extend(values);
             }
             Req::Watch(on) => {
                 watch = on;
@@ -897,27 +1052,17 @@ impl Quests {
         // `eq.register_npc_event(Event.hate_list, ..)` names `event_hate_list` too
         let registered = name.strip_prefix("event_").map(|n| format!("Event.{n}"));
         let names: Vec<&str> = std::iter::once(name).chain(registered.as_deref()).collect();
-        fn scan(dir: &std::path::Path, names: &[&str], depth: u32) -> bool {
-            let Ok(rd) = std::fs::read_dir(dir) else {
-                return false;
-            };
-            rd.flatten().any(|e| {
-                let p = e.path();
-                if p.is_dir() {
-                    depth < 6 && scan(&p, names, depth + 1)
-                } else {
-                    p.extension().is_some_and(|x| x == "lua")
-                        && std::fs::read_to_string(&p)
-                            .is_ok_and(|s| names.iter().any(|n| s.contains(n)))
-                }
-            })
-        }
-        let b = self.script_dirs.iter().any(|d| scan(d, &names, 0));
+        let b = self.script_dirs.iter().any(|d| scan_scripts(d, &names, 0));
         self.mentions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(name.to_string(), b);
         b
+    }
+
+    /// Whether some quest script or a file of the mods directory (loaded or not) registers a command.
+    pub(crate) fn registers_commands(&self, mods: &std::path::Path) -> bool {
+        self.event_mentioned("register_command") || scan_scripts(mods, &["register_command"], 0)
     }
 
     /// Hot reload in the running engine thread; the load errors come back. No zone answers the init scripts
@@ -1081,7 +1226,13 @@ impl Quests {
         let next_timer = Arc::new(AtomicU64::new(u64::MAX));
         let nt = next_timer.clone();
         let mod_hooks: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
-        let mh = mod_hooks.clone();
+        let commands: Arc<Mutex<Vec<ScriptCommand>>> = Arc::default();
+        let settings: Arc<Mutex<Vec<ScriptSetting>>> = Arc::default();
+        let published = Published {
+            mod_hooks: mod_hooks.clone(),
+            commands: commands.clone(),
+            settings: settings.clone(),
+        };
         let changes: Arc<AtomicU64> = Arc::default();
         let thread_changes = changes.clone();
         let bridge = Arc::new(ModBridge {
@@ -1089,6 +1240,7 @@ impl Quests {
             hooks: mod_hooks.clone(),
             busy: Arc::default(),
             pending: Mutex::default(),
+            last_max: Mutex::default(),
         });
         let start = Instant::now();
         let zone = zone.to_string();
@@ -1131,7 +1283,7 @@ impl Quests {
                     ht,
                     nt,
                     ext,
-                    mh,
+                    published,
                 );
             });
         let q = Quests {
@@ -1153,6 +1305,8 @@ impl Quests {
             mentions: Mutex::new(HashMap::new()),
             mod_hooks,
             bridge,
+            commands,
+            settings,
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");
@@ -1185,6 +1339,41 @@ impl Quests {
     /// Whether some loaded Lua mod defines `hook`.
     pub(crate) fn has_mod_hook(&self, hook: &str) -> bool {
         self.mod_hooks.lock().is_ok_and(|m| m.contains(hook))
+    }
+
+    /// The `Mod:` settings the loaded scripts declared.
+    pub(crate) fn script_settings(&self) -> Vec<ScriptSetting> {
+        self.settings.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// Whether some loaded script declared a setting.
+    pub(crate) fn has_settings(&self) -> bool {
+        self.settings.lock().is_ok_and(|s| !s.is_empty())
+    }
+
+    /// `#rules` changed settings: the script thread's copy of the `Mod:` values follows.
+    pub(crate) fn set_mod_values(&self, values: std::collections::BTreeMap<String, String>) {
+        if let Ok(t) = self.tx.lock()
+            && t.send(Req::SetModValues(values)).is_err()
+        {
+            crate::log!(
+                Error,
+                "No script thread: the Mod: settings stay as they were"
+            );
+        }
+    }
+
+    /// The `#commands` the loaded scripts registered.
+    pub(crate) fn script_commands(&self) -> Vec<ScriptCommand> {
+        self.commands.lock().map(|c| c.clone()).unwrap_or_default()
+    }
+
+    /// Whether `data` ("#name args") names a script's command.
+    fn is_script_command(&self, data: &str) -> bool {
+        let name = data.split_whitespace().next().and_then(|n| n.get(1..));
+        self.commands
+            .lock()
+            .is_ok_and(|c| c.iter().any(|c| Some(c.name.as_str()) == name))
     }
 
     /// Where the instance functions of scripts reach the database (set once the zone has its db).

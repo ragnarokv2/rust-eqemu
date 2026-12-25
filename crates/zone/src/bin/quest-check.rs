@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use eq_quest_lua::check::{Names, check};
+use eq_quest_lua::check::{Names, check_with_commands};
 use mysql_async::prelude::Queryable;
 use rust_zone::config::Config;
 use rust_zone::db::Db;
@@ -89,7 +89,8 @@ fn run() -> Result<bool, String> {
         _ => None,
     };
 
-    let r = check(&quests, &modules, names.as_ref(), None);
+    let commands = rust_zone::quest::server_commands();
+    let r = check_with_commands(&quests, &modules, names.as_ref(), None, &commands);
     for f in &r.findings {
         let level = if f.error { "error" } else { "warning" };
         println!("{}:{}: {level}: {}", f.file.display(), f.line, f.message);

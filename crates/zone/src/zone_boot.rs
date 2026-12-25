@@ -269,6 +269,12 @@ impl Server {
                 );
             }
         }
+        // the script thread follows when a script reads `Mod:` settings from these rows
+        if let Some(q) = &self.quests
+            && q.has_settings()
+        {
+            q.set_mod_values(self.rules.mod_values().clone());
+        }
         if l.is_empty() {
             return false;
         }

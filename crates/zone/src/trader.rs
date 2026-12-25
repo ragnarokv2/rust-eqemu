@@ -1299,11 +1299,6 @@ impl Server {
             self.trade_request_failed(id, tbs);
             return;
         }
-        // TakeMoneyFromPP's SaveCurrency: the buyer's coin is saved before the item reaches him
-        if let Some(c) = self.entity.clients.get(&id) {
-            let (cid, pp) = (c.character_id, c.pp.clone());
-            crate::writer::save_currency(&self.writer, cid, &pp).await;
-        }
         // ReturnTraderReq: the customer's answer (item id 0 for RoF+, as the C++ passes it)
         let mut ret = *tbs;
         ret.item_id = 0;
@@ -1344,8 +1339,7 @@ impl Server {
         } else {
             buy.charges.max(0) as u16
         };
-        // the buyer's coin is saved (above), then the item reaches the buyer and leaves the trader, then the
-        // trader is paid
+        // the buyer's coin and copy are saved together, then what leaves the trader with their pay
         // the trader's inventory save is held until the buyer's copy is saved (the two characters' saves run
         // on separate queues), so a crash duplicates at worst and never loses
         // (`SendTraderItem` before `FindAndNukeTraderItem`, as trading.cpp:1486-1506 does)
@@ -1356,7 +1350,11 @@ impl Server {
             .clients
             .get(&id)
             .map_or(0, |c| c.items.inv.cursor.len());
+        // one transaction: a crash never takes the coin without the item (TakeMoneyFromPP's SaveCurrency)
+        self.hold_pay(buyer_cid);
+        self.hold_coin(id);
         self.send_trader_item(id, buy.id(), give, &t).await;
+        self.commit_pay(buyer_cid).await;
         if !self.writer.landed(&got, "bazaar buy").await {
             // the buyer's copy is not in the tables: the trader keeps theirs and the coin goes back
             self.unbuy(id, before, on_cursor).await;
@@ -1389,6 +1387,7 @@ impl Server {
         self.hold_inventory_saves();
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
+        self.hold_coin(trader);
         let trader_out = self.take_held_saves(true);
         // the buyer's copy is saved: what leaves the trader is not dropped however late
         self.items.moving = true;
@@ -2866,38 +2865,52 @@ mod tests {
     /// A purchase whose copy the tables refuse is undone: the trader keeps the item, the coin goes back.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_not_saved_gives_the_coin_back() {
-        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'", false, |_| {}).await;
+        bazaar_buy_refused_by(
+            "inventory",
+            991002,
+            "SIGNAL SQLSTATE '45000'",
+            false,
+            |_| {},
+        )
+        .await;
     }
 
     /// The same when the write is only slow: it lands after the purchase was undone and is taken out again.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_saved_late_leaves_one_copy() {
-        bazaar_buy_refused_by("inventory", "DO SLEEP(3)", false, |_| {}).await;
+        bazaar_buy_refused_by("inventory", 991002, "DO SLEEP(3)", false, |_| {}).await;
     }
 
     /// A row of the buyer's that has nothing to do with the purchase does not undo it.
     #[tokio::test]
     async fn a_bazaar_buy_stands_when_another_save_of_the_buyer_is_refused() {
-        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'", false, |_| {}).await;
+        bazaar_buy_refused_by(
+            "character_data",
+            991002,
+            "SIGNAL SQLSTATE '45000'",
+            false,
+            |_| {},
+        )
+        .await;
     }
 
     /// The trader's session is dropped as late: what left them is written all the same, the buyer has it.
     #[tokio::test]
     async fn a_bazaar_buy_takes_the_item_from_a_trader_whose_saves_are_late() {
-        bazaar_buy_refused_by("inventory", "DO 0", true, |_| {}).await;
+        bazaar_buy_refused_by("inventory", 991002, "DO 0", true, |_| {}).await;
     }
 
     /// The copy the buyer would get is made from the item id, and the removal from the trader refuses
     /// custom data: the sale is refused, or both would keep one.
     #[tokio::test]
     async fn an_item_with_custom_data_is_not_bought_from_the_trader() {
-        bazaar_buy_refused_by("inventory", "DO 0", false, custom_data).await;
+        bazaar_buy_refused_by("inventory", 991002, "DO 0", false, custom_data).await;
     }
 
     /// The same for an ornamentation no augment gives: the copy would not have it.
     #[tokio::test]
     async fn an_ornamented_item_is_not_bought_from_the_trader() {
-        bazaar_buy_refused_by("inventory", "DO 0", false, |i| i.ornament_icon = 1).await;
+        bazaar_buy_refused_by("inventory", 991002, "DO 0", false, |i| i.ornament_icon = 1).await;
     }
 
     /// A parcel purchase goes through the trader's zone, which refuses both as well.
@@ -2915,8 +2928,23 @@ mod tests {
         i.custom_data.insert("maker".into(), "me".into());
     }
 
+    /// The coin and the copy are one transaction: without the coin's write the buyer gets nothing.
+    #[tokio::test]
+    async fn a_bazaar_buy_whose_coin_is_not_saved_gives_the_buyer_nothing() {
+        let refused = "SIGNAL SQLSTATE '45000'";
+        bazaar_buy_refused_by("character_currency", 991002, refused, false, |_| {}).await;
+    }
+
+    /// The trader's pay and the removal are one transaction: unpaid, the trader's row stays.
+    #[tokio::test]
+    async fn a_trader_keeps_the_item_until_the_pay_for_it_is_saved() {
+        let refused = "SIGNAL SQLSTATE '45000'";
+        bazaar_buy_refused_by("character_currency", 991001, refused, false, |_| {}).await;
+    }
+
     async fn bazaar_buy_refused_by(
         table: &'static str,
+        of: u32,
         fault: &'static str,
         trader_behind: bool,
         mark: fn(&mut crate::item_instance::ItemInstance),
@@ -2984,7 +3012,7 @@ mod tests {
                     db.t("inventory")
                 ),
                 format!(
-                    "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW BEGIN IF NEW.{column} = 991002 THEN {fault}; END IF; END",
+                    "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW BEGIN IF NEW.{column} = {of} THEN {fault}; END IF; END",
                     t = db.t(table)
                 ),
             ] {
@@ -3007,7 +3035,12 @@ mod tests {
             let owners = format!("SELECT character_id FROM {}", db.t("inventory"));
             let told = s.cl(trader).unwrap().outbox.iter();
             let told = told.filter(|(op, _)| *op == eq_rof2::ops::OP_MoneyUpdate).count();
-            if table != "inventory" || trader_behind {
+            if of == 991001 {
+                let rows: Vec<u32> = c.query(owners).await.unwrap();
+                assert!(rows.contains(&991001), "{rows:?}");
+                return;
+            }
+            if !matches!(table, "inventory" | "character_currency") || trader_behind {
                 assert_eq!(told, 1, "the trader hears of the sale");
                 assert_eq!(
                     (coin(&mut s, trader), coin(&mut s, buyer)),

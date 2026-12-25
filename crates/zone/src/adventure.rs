@@ -1075,10 +1075,11 @@ impl Server {
             && let Some(p) = self.entity.npcs.get_mut(&old)
         {
             match p.pet.as_ref().map(|s| s.pet_type) {
-                // a follow pet is let go (a charmed one should have the charm faded: not ported, it is let go)
-                Some(crate::pets::pet_type::CHARMED | crate::pets::pet_type::FOLLOW) => {
-                    p.pet = None
+                // the fade itself lets the NPC go (`charm_faded`)
+                Some(crate::pets::pet_type::CHARMED) => {
+                    self.buff_fade_by_effect(old, crate::pet_kinds::SE_CHARM, None)
                 }
+                Some(crate::pets::pet_type::FOLLOW) => p.pet = None,
                 _ => p.p_depop = true,
             }
         }
@@ -1699,6 +1700,55 @@ mod tests {
         let got = sent(&mut rx);
         assert!(got.iter().any(|(o, _)| *o == OP_ADVENTURE_COUNT_UPDATE));
         assert!(says(&mut s, "saving me from this wretched place."));
+    }
+
+    /// CheckLDoNHail fades the charm off a charmed pet (`BuffFadeByEffect`): the NPC does not stay
+    /// charmed with no pet.
+    #[tokio::test]
+    async fn the_ldon_hail_breaks_the_charm_of_the_old_pet() {
+        use crate::npc_types::NpcType;
+        let (mut s, _rx, a, _) = world();
+        let mut d = zone_data(4, 0, 1, 77);
+        d[38..42].copy_from_slice(&500i32.to_le_bytes());
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &d).await;
+        let spawn = |s: &mut Server, id: u32, at: [f32; 4]| {
+            let t = NpcType {
+                npc_id: id,
+                ..NpcType::default()
+            };
+            s.add_npc(Npc::new(Arc::new(t), 0, at, None))
+        };
+        let captive = spawn(&mut s, 77, [0.0; 4]);
+        let old = spawn(&mut s, 5, [900.0, 0.0, 0.0, 0.0]);
+        let mut charm = crate::spell_data::SpellData::from_row(Default::default(), 900);
+        charm.formula.effect_id = [254; 12];
+        charm.formula.effect_id[0] = crate::pet_kinds::SE_CHARM;
+        s.spells.insert_for_test(charm);
+        let b = s.buffs_mut(old).unwrap();
+        b.slots.resize_with(1, || None);
+        b.slots[0] = Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 900,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: a,
+        });
+        s.entity.npcs.get_mut(&old).unwrap().pet = Some(crate::pets::PetState::new(
+            a,
+            b"Alpha".to_vec(),
+            crate::pets::pet_type::CHARMED,
+            0,
+            0,
+        ));
+        s.check_ldon_hail(a, captive);
+        assert_eq!(s.pet_of(a), Some(captive));
+        let old = &s.entity.npcs[&old];
+        assert!(old.pet.is_none() && !old.p_depop);
+        assert!(
+            old.mob.buffs.slots.iter().all(Option::is_none),
+            "charm faded"
+        );
     }
 
     /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure

@@ -4576,6 +4576,7 @@ async fn a_refused_attack_leaves_a_bots_hate_and_drops_the_pet_from_a_clients_xt
     assert!(s.entity.clients[&other].xt.has(pet));
     s.melee_swing(pet, other, eq_formulas::combat::SLOT_PRIMARY)
         .await;
+    s.process_xtargets();
     assert!(!s.entity.clients[&other].xt.has(pet), "RemoveXTarget");
 }
 

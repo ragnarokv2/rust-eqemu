@@ -7,3 +7,6 @@ description = "EQEmu's RoF2 client patch layer (common/patches/rof2.cpp): emu <-
 publish = false
 
 [dependencies]
+
+[lints]
+workspace = true

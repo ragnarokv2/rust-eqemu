@@ -1,0 +1,61 @@
+name: Mutants
+# cargo-mutants: changes the code and runs the package's tests; a mutant that no test catches is listed in the job
+# summary. A report, nothing fails on it. A push mutates the lines it changed; the weekly run takes the next
+# hundredth of the workspace. Tests that need a database skip here, so their code shows as missed.
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * 6"
+permissions:
+  contents: read
+jobs:
+  mutants:
+    name: cargo mutants
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ github.event_name == 'push' && 15 || 330 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-mutants
+        env:
+          VERSION: "27.1.0"
+          SHA256: dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o mutants.tar.gz "https://github.com/sourcefrog/cargo-mutants/releases/download/v$VERSION/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$SHA256  mutants.tar.gz" | sha256sum --check
+          tar -xzf mutants.tar.gz cargo-mutants
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Mutate the lines this push changed
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # a new branch has no "before", and a forced push may have dropped it
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=$(git merge-base origin/main HEAD~1)
+          git diff "$BEFORE" HEAD -- '*.rs' > "$RUNNER_TEMP/push.diff"
+          cargo mutants --in-diff "$RUNNER_TEMP/push.diff" --in-place --no-shuffle
+      - name: Mutate this week's part
+        if: github.event_name != 'push'
+        continue-on-error: true
+        timeout-minutes: 300
+        run: cargo mutants --workspace --shard "$(( $(date +%s) / 604800 % 100 ))/100" --in-place --no-shuffle
+      - name: Report
+        if: always()
+        run: |
+          for f in missed timeout; do
+            if [ -s "mutants.out/$f.txt" ]; then
+              { echo "### $f: $(wc -l < mutants.out/$f.txt)"; echo '```'; head -n 500 "mutants.out/$f.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants.out
+          path: mutants.out
+          if-no-files-found: ignore

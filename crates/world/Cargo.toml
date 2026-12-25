@@ -34,3 +34,6 @@ axum = "0.8"
 [dev-dependencies]
 # tests read what world writes with the zone's own reader
 rust-zone = { path = "../zone" }
+
+[lints]
+workspace = true

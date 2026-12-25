@@ -3,3 +3,4 @@
 /crates/eq-rof2/tools/pdbgen/target
 /crates/eq-rof2/harness/build
 /crates/server/logs
+mutants.out*/

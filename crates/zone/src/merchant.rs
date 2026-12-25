@@ -63,8 +63,14 @@ pub struct MerchantClick_Struct {
     pub tab_display: i32,
     pub unknown020: i32,
 }
-// SAFETY: repr(C), six 4-byte numbers in the 24 bytes asserted below: no padding, any byte pattern is a value.
-unsafe impl pod::Pod for MerchantClick_Struct {}
+pod::pod!(MerchantClick_Struct {
+    npc_id,
+    player_id,
+    command,
+    rate,
+    tab_display,
+    unknown020
+});
 
 const _: () = {
     assert!(core::mem::size_of::<MerchantClick_Struct>() == 24);
@@ -87,8 +93,14 @@ pub struct Merchant_Sell_Struct {
     pub quantity: u32,
     pub price: u32,
 }
-// SAFETY: repr(C), six u32 in the 24 bytes asserted below: no padding, any byte pattern is a value.
-unsafe impl pod::Pod for Merchant_Sell_Struct {}
+pod::pod!(Merchant_Sell_Struct {
+    npcid,
+    playerid,
+    itemslot,
+    unknown12,
+    quantity,
+    price
+});
 
 const _: () = {
     assert!(core::mem::size_of::<Merchant_Sell_Struct>() == 24);
@@ -109,8 +121,12 @@ pub struct Merchant_Purchase_Struct {
     pub quantity: u32,
     pub price: u32,
 }
-// SAFETY: repr(C), four u32 in the 16 bytes asserted below: no padding, any byte pattern is a value.
-unsafe impl pod::Pod for Merchant_Purchase_Struct {}
+pod::pod!(Merchant_Purchase_Struct {
+    npcid,
+    itemslot,
+    quantity,
+    price
+});
 
 const _: () = {
     assert!(core::mem::size_of::<Merchant_Purchase_Struct>() == 16);
@@ -129,8 +145,12 @@ pub struct Merchant_DelItem_Struct {
     pub itemslot: u32,
     pub unknown012: u32,
 }
-// SAFETY: repr(C), four u32 in the 16 bytes asserted below: no padding, any byte pattern is a value.
-unsafe impl pod::Pod for Merchant_DelItem_Struct {}
+pod::pod!(Merchant_DelItem_Struct {
+    npcid,
+    playerid,
+    itemslot,
+    unknown012
+});
 
 const _: () = {
     assert!(core::mem::size_of::<Merchant_DelItem_Struct>() == 16);
@@ -149,8 +169,12 @@ pub struct MoneyUpdate_Struct {
     pub silver: i32,
     pub copper: i32,
 }
-// SAFETY: repr(C), four i32 in the 16 bytes asserted below: no padding, any byte pattern is a value.
-unsafe impl pod::Pod for MoneyUpdate_Struct {}
+pod::pod!(MoneyUpdate_Struct {
+    platinum,
+    gold,
+    silver,
+    copper
+});
 
 const _: () = {
     assert!(core::mem::size_of::<MoneyUpdate_Struct>() == 16);

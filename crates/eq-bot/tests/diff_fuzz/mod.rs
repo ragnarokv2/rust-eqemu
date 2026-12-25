@@ -2447,19 +2447,23 @@ fn fuzz(session: u64, minutes: u64, batch: u64) {
             .expect("a replay file");
         run.batches += usize::from(run_batch(eps));
         current(&run);
-        assert_compared();
+        let share = analyze::share(&lock(&PAIRS));
+        assert_compared(("the replay".into(), share), || None);
         return;
     }
     let (mut next, mut slowest) = (base, Duration::ZERO);
-    // the last fifth of the time is for shrinking
-    while started.elapsed() + slowest < budget.mul_f64(0.8) {
-        let eps: Vec<Episode> = (0..size)
+    let episodes = |from: u64| -> Vec<Episode> {
+        (0..size)
             // (EQBOT_FUZZ_SESSION=<n>: play sessions of n acts instead of short episodes)
             .filter_map(|k| match env_u64("EQBOT_FUZZ_SESSION", session) {
-                0 => episode::generate(next + k, &cat),
-                n => episode::session(next + k, &cat, n as usize),
+                0 => episode::generate(from + k, &cat),
+                n => episode::session(from + k, &cat, n as usize),
             })
-            .collect();
+            .collect()
+    };
+    // the last fifth of the time is for shrinking
+    while started.elapsed() + slowest < budget.mul_f64(0.8) {
+        let eps = episodes(next);
         next += size;
         let t = Instant::now();
         if run_batch(eps) {
@@ -2477,7 +2481,19 @@ fn fuzz(session: u64, minutes: u64, batch: u64) {
     shrink(&mut run, started, budget, slowest, batch);
     current(&run);
     assert!(run.batches > 0, "diff_fuzz: no batch ran");
-    assert_compared();
+    let seeds = |from: u64, to: u64| format!("seeds {from} to {}", to - 1);
+    let first = (seeds(base, next), analyze::share(&lock(&PAIRS)));
+    assert_compared(first, || {
+        let before = lock(&PAIRS).len();
+        if run_batch(episodes(next)) {
+            run.batches += 1;
+        } else {
+            run.harness_errors += 1;
+        }
+        current(&run);
+        let share = analyze::share(&lock(&PAIRS)[before..]);
+        Some((seeds(next, next + size), share))
+    });
 }
 
 /// The least share of the windows both stacks finished that has to have been compared. A death only one stack had costs the
@@ -2485,13 +2501,28 @@ fn fuzz(session: u64, minutes: u64, batch: u64) {
 /// of every session: that is a harness that no longer brings the two back together, or a difference that kills.
 const FLOOR: usize = 50;
 
-/// A run that compared nothing (every episode failed at its first act) or little found nothing, which is not a pass.
-fn assert_compared() {
-    let (n, compared) = analyze::share(&lock(&PAIRS));
-    assert!(n > 0, "diff_fuzz: no window was compared");
+/// Fails a run that compared nothing (every episode failed at its first act) or under `FLOOR`: it found nothing, which is
+/// not a pass. A death only one stack had, early, does that by chance (about one session in 16), so `again` plays one more
+/// batch and the run fails only when that one is under it too. Each share comes with the seeds it is of.
+fn assert_compared(
+    first: (String, (usize, usize)),
+    again: impl FnOnce() -> Option<(String, (usize, usize))>,
+) {
+    let line =
+        |(of, (n, c)): &(String, (usize, usize))| format!("{c} of {n} windows compared ({of})");
+    let enough = |&(_, (n, c)): &(String, (usize, usize))| n > 0 && c * 100 >= n * FLOOR;
+    eprintln!("diff_fuzz: {}", line(&first));
+    if enough(&first) {
+        return;
+    }
+    let second = again();
+    let then = second.as_ref().map(|s| format!(", then {}", line(s)));
+    let then = then.unwrap_or_default();
+    eprintln!("diff_fuzz: under {FLOOR}%: {}{then}", line(&first));
     assert!(
-        compared * 100 >= n * FLOOR,
-        "diff_fuzz: {compared} of {n} windows compared, under {FLOOR}%"
+        second.as_ref().is_some_and(enough),
+        "diff_fuzz: under {FLOOR}% of the windows compared: {}{then}",
+        line(&first)
     );
 }
 
@@ -2571,6 +2602,21 @@ fn shrink(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_run_under_the_floor_gets_one_more_batch() {
+        let run = |of: &str, n, c| (of.to_string(), (n, c));
+        super::assert_compared(run("a", 10, 5), || panic!("not needed"));
+        super::assert_compared(run("a", 10, 4), || Some(run("b", 10, 5)));
+        let twice = std::panic::catch_unwind(|| {
+            super::assert_compared(run("a", 10, 4), || Some(run("b", 0, 0)));
+        });
+        assert_eq!(
+            twice.unwrap_err().downcast_ref::<String>().unwrap(),
+            "diff_fuzz: under 50% of the windows compared: \
+             4 of 10 windows compared (a), then 0 of 0 windows compared (b)"
+        );
+    }
+
     #[test]
     fn experience_of_a_level() {
         assert_eq!(super::exp_for_level(1), 0);

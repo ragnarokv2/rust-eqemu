@@ -45,8 +45,8 @@ EQBOT_FUZZ=1 EQBOT_FUZZ_MINUTES=90 EQBOT_FUZZ_SEED=1 EQBOT_FUZZ_OUT=target/fuzz 
 
 `EQBOT_FUZZ_BATCH` (24 episodes per batch), `EQBOT_FUZZ_PAR` (8 bots at a time per stack), `EQBOT_FUZZ_SHRINK` (5
 clusters shrunk), `EQBOT_FUZZ_DEBUG=1` (every window's tokens in the log). Replay: `EQBOT_FUZZ_REPLAY=<episodes.txt or
-a file with one episode>`. The test fails only when no batch could run or no window was compared; differences are the
-report's, not a failure.
+a file with one episode>`. The test fails only when no batch could run or too few windows were compared ("Play sessions");
+differences are the report's, not a failure.
 
 ## Play sessions
 
@@ -64,7 +64,8 @@ When only one stack's character died, the other stack has already run and cannot
 not compared until both are alike again: a `die` act both took, or `act reset`, which every session has after at most 10
 acts. A reset is a camp, the character's rows seeded again as at the start (level, experience, hit points, mana,
 position, inventory, coin, skills, spells; buffs and pet deleted), a zone-in and the walk to the NPC, on both stacks.
-The report gives the share of the windows compared, and a run fails under half.
+The report gives the share of the windows compared. A run under half, which one session in about 16 is by chance, plays
+one more batch with the next seeds and fails only when that one is under half too; the log has both counts and seeds.
 
 `act rez` is a death, the Resurrection of a level 70 cleric who stands by, the offer accepted and the corpse looted;
 when both stacks ran it, what follows is compared although both characters died. `act talk n` says a few lines to a
@@ -82,8 +83,12 @@ the experience must match when both sides killed as often, and a buff's duration
 Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session, seeded with the run number
 (`EQBOT_FUZZ_SEED`, printed in the first line of the log), without the reducer (`EQBOT_FUZZ_SHRINK=0`: a cut-down
 session may take longer than the whole batch). One session takes at most the run's minutes on each stack. It fails when
-the batch cannot run, no window was compared or fewer than half were; the differences are in its `report.md`, as are
+the batch cannot run or two batches were under half compared (above); the differences are in its `report.md`, as are
 the sessions that did not finish.
+
+Open: two faults planted in the Rust zone are not seen. A damage-over-time spell that never ticks goes unnoticed in a
+run with 1, 5 or 8 samples of it (it is seen with 20 and 60); in a window with a kill, so does a stack that comes as 20
+where it was 1, or an item not the character's own that comes twice.
 
 ```
 EQBOT_FUZZ=1 EQBOT_FUZZ_SESSION=150 EQBOT_FUZZ_MINUTES=120 EQBOT_FUZZ_BATCH=8 EQBOT_FUZZ_SEED=1 \

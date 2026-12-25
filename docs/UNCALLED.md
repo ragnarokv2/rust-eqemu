@@ -23,7 +23,7 @@ may use it, so it was not removed.
 | `is_raid` | zone/dynamic_zone.cpp:99-103 | fixed in the script path: the leader is told when not all party members fit. `dz_tell_leader` is reached only from `dz_try_create` |
 | `MAX_ACTIVE_TASKS` | zone/task_client_state.cpp:2038-2063, 2158-2161 | fixed: full task slots send their message |
 | script `RefundAA` | zone/aa.cpp:838, lua_client.cpp:1167 | fixed: only refunds; deletes only the rows it gives back |
-| LDoN hail with a charmed pet (seen on the way) | zone/client.cpp:6874-6895 | fixed: the charm fades, the NPC is not depopped |
+| LDoN hail with a charmed pet (seen on the way) | zone/client.cpp:6874-6895 | fixed: the charm fades and the NPC stays (also not as a pet when a fade script keeps the buff); a follower pet despawns, as SetOwnerID(0) does |
 | task touch against an NPC list (seen on the way) | zone/task_client_state.cpp:524-531 | fixed: such a step is not counted |
 | cursor queue past 200 (seen on the way) | common/shareddb.cpp `SaveCursor` | the C++ loses the rest; kept in overflow rows (data-loss guard) |
 

@@ -492,7 +492,7 @@ impl Server {
                 continue;
             }
             let Some(z) = self.zone.as_ref() else { return };
-            let list = z.spawns.loot.drop_entries(lootdrop_id);
+            let list = z.spawns.loot.drop_entries(lootdrop_id, &self.content);
             if list.is_empty() {
                 continue;
             }

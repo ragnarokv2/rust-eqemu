@@ -196,7 +196,7 @@ impl WorldContent {
         )
     }
 
-    /// DoesPassContentFiltering(ContentFlags)
+    /// WorldContentService::DoesPassContentFiltering(ContentFlags)
     pub fn does_pass(&self, min: i8, max: i8, flags: &str, flags_disabled: &str) -> bool {
         if !self.expansion_ok(min, max) {
             return false;

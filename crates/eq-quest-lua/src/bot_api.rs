@@ -142,13 +142,7 @@ pub(crate) fn add_entity_list_methods<M: UserDataMethods<EntityList>>(m: &mut M)
     m.add_method(
         "GetBotListByClientName",
         |lua, l, (name, class): (String, Option<u8>)| {
-            let cid = l
-                .host
-                .entities(EntKind::Client)
-                .into_iter()
-                .filter_map(|r| l.host.mob(r.id))
-                .find(|i| i.name.eq_ignore_ascii_case(&name))
-                .map_or(0, |i| i.character_id);
+            let cid = client_named(&l.host, &name);
             let refs = bots(&l.host)
                 .into_iter()
                 .filter(|(_, i)| {
@@ -161,15 +155,61 @@ pub(crate) fn add_entity_list_methods<M: UserDataMethods<EntityList>>(m: &mut M)
             l.list(lua, refs)
         },
     );
-    // shortcut: a script cannot signal bots yet (C++ zone/lua_entity_list.cpp), port when a script uses it
-    for n in [
-        "SignalAllBotsByOwnerCharacterID",
-        "SignalAllBotsByOwnerName",
-        "SignalBotByBotID",
+    // SignalBot*(..): `Bot::Signal` of the bots named (zone/entity.cpp:5162-5200)
+    m.add_method("SignalBotByBotID", |_, l, (id, signal): (u32, i32)| {
+        signal_bots(&l.host, signal, |i| i.bot_id == id)
+    });
+    m.add_method(
         "SignalBotByBotName",
-    ] {
-        m.add_method(n, |_, _, _: Variadic<mlua::Value>| Ok(()));
+        |_, l, (name, signal): (String, i32)| {
+            let first = bots(&l.host)
+                .into_iter()
+                .find(|(_, i)| i.name.eq_ignore_ascii_case(&name))
+                .map_or(0, |(_, i)| i.bot_id);
+            signal_bots(&l.host, signal, |i| i.bot_id == first)
+        },
+    );
+    m.add_method(
+        "SignalAllBotsByOwnerCharacterID",
+        |_, l, (cid, signal): (u32, i32)| {
+            signal_bots(&l.host, signal, |i| {
+                cid != 0 && i.bot_owner_character_id == cid
+            })
+        },
+    );
+    m.add_method(
+        "SignalAllBotsByOwnerName",
+        |_, l, (name, signal): (String, i32)| {
+            let cid = client_named(&l.host, &name);
+            signal_bots(&l.host, signal, |i| {
+                cid != 0 && i.bot_owner_character_id == cid
+            })
+        },
+    );
+}
+
+fn signal_bots(
+    host: &Rc<dyn crate::host::QuestHost>,
+    signal: i32,
+    which: impl Fn(&crate::host::MobInfo) -> bool,
+) -> mlua::Result<()> {
+    for (r, _) in bots(host).into_iter().filter(|(_, i)| which(i)) {
+        let e = Ent {
+            r,
+            host: host.clone(),
+        };
+        crate::api::signal_call(&e, signal)?;
     }
+    Ok(())
+}
+
+/// The character id of the client of that name, 0 for none.
+fn client_named(host: &Rc<dyn crate::host::QuestHost>, name: &str) -> u32 {
+    host.entities(EntKind::Client)
+        .into_iter()
+        .filter_map(|r| host.mob(r.id))
+        .find(|i| i.name.eq_ignore_ascii_case(name))
+        .map_or(0, |i| i.character_id)
 }
 
 /// `Strings::IsNumber` then `Strings::ToInt` of a bucket value

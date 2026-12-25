@@ -2521,6 +2521,44 @@ mod tests {
         }
     }
 
+    /// A lore item of its own (group -1) conflicts with a copy of itself, not with another such item
+    #[tokio::test]
+    async fn two_different_lore_items_do_not_conflict() {
+        let (mut s, id) = server_with_client();
+        let lore = |item_id| {
+            test_item(item_id, |d| {
+                d.LoreFlag = 1;
+                d.LoreGroup = -1;
+            })
+        };
+        put(&mut s, id, 23, lore(7702), 1);
+        let inv = &s.cl(id).unwrap().items.inv;
+        for (item_id, clash) in [(7702, true), (7703, false)] {
+            assert_eq!(check_lore_conflict(inv, &lore(item_id)), clash);
+            assert_eq!(cursor_lore_pass(inv, &lore(item_id)), !clash);
+        }
+    }
+
+    /// Client::SummonItem: an augment goes into a socket of its type, and never into an augment
+    #[tokio::test]
+    async fn a_summoned_augment_needs_a_socket_of_its_type() {
+        let (mut s, id) = server_with_client();
+        let mut src = DbItems::default();
+        for (item_id, socket, aug_type) in [(1, 7, 0), (2, 0, 1 << 6), (3, 7, 1)] {
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = item_id;
+            d.AugSlotType[0] = socket;
+            d.AugSlotVisible[0] = 1;
+            d.AugType = aug_type;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        s.rules.set("Inventory:EnforceAugmentWear", "true");
+        let aug = [2, 0, 0, 0, 0, 0];
+        assert!(s.summon_item(id, 1, 1, aug, false, 33, (0, 0, 0)).await);
+        assert!(!s.summon_item(id, 3, 1, aug, false, 33, (0, 0, 0)).await);
+    }
+
     /// Every serialized item gets a reference of its own, so the encoder finds each one
     #[tokio::test]
     async fn serialized_items_do_not_share_a_reference() {

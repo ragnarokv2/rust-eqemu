@@ -196,6 +196,8 @@ pub struct Party {
     /// A group whose leader is not in this zone: the zone's name for it may be stale, the request reads
     /// `group_leaders` (ExpeditionRequest::CanGroupRequest, Group::GetLeaderName).
     pub leader_group: Option<u32>,
+    /// The requester is a GM here with the status to skip the player counts (ExpeditionRequest::IsPlayerCountValidated)
+    pub gm_bypass: bool,
 }
 
 impl Party {
@@ -205,6 +207,7 @@ impl Party {
             leader: name.to_string(),
             names: vec![name.to_string()],
             leader_group: None,
+            gm_bypass: false,
         }
     }
 }

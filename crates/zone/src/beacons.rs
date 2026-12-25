@@ -295,5 +295,9 @@ mod tests {
         let (mut s, caster, npc) = zone_fixture();
         s.spell_finished(caster, npc, &rain(905, 7500)).await;
         assert_eq!(s.beacons.len(), 1);
+        s.beacons.clear();
+        s.entity.npcs.get_mut(&npc).unwrap().mob.position = [500.0, 0.0, 0.0, 0.0];
+        s.spell_finished(caster, npc, &rain(905, 7500)).await;
+        assert!(s.beacons.is_empty(), "out of range");
     }
 }

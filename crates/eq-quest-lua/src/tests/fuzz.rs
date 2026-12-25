@@ -98,6 +98,14 @@ fn bound_names() -> Vec<String> {
     let mut names = std::collections::BTreeSet::new();
     for src in [
         include_str!("../api.rs"),
+        include_str!("../api/ent.rs"),
+        include_str!("../api/entity_list.rs"),
+        include_str!("../api/eq.rs"),
+        include_str!("../api/group.rs"),
+        include_str!("../api/inventory.rs"),
+        include_str!("../api/item_inst.rs"),
+        include_str!("../api/raid.rs"),
+        include_str!("../api/spawn.rs"),
         include_str!("../cz_api.rs"),
         include_str!("../data_api.rs"),
         include_str!("../eq_misc.rs"),
@@ -118,6 +126,8 @@ fn bound_names() -> Vec<String> {
             }
         }
     }
+    // a binding file missing from the list above would quietly shrink the fuzzing
+    assert!(names.len() >= 579, "only {} bound names", names.len());
     names.into_iter().collect()
 }
 

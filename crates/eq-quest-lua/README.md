@@ -29,7 +29,7 @@ What is in it (details and limits in [PORTING_STATUS.md](../../PORTING_STATUS.md
 - the player, NPC and encounter events the zone raises, with their argument tables (item scripts, spell
   scripts and zone scripts are bound too, see PORTING_STATUS.md);
 - the `Mob`, `Client`, `NPC`, `EntityList`, `Group`, `Door`, `Spawn` and related
-  bindings (`src/bindings.rs`, `src/api.rs`, `src/eq_misc.rs`), the `eq.*` functions, the constant tables
+  bindings (`src/bindings.rs`, `src/api.rs`, `src/api/`, `src/eq_misc.rs`), the `eq.*` functions, the constant tables
   (`src/constants.rs`), data buckets (`src/data_api.rs`), instances and dynamic zones
   (`src/instance_api.rs`, `src/expedition_api.rs`), and the cross-zone and world-wide calls (`src/cz_api.rs`);
 - timers, proximities, and errors logged and kept (`#questerrors`), never propagated into the zone;

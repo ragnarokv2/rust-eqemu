@@ -47,6 +47,9 @@ pub struct Row {
     pub good: bool,
     pub fx: String,
     pub second: Option<(u32, String)>,
+    /// cast and recast time (ms), for `cast_mode`
+    pub cast_ms: u32,
+    pub recast_ms: u32,
 }
 
 static ROWS: Mutex<Vec<Row>> = Mutex::new(Vec::new());
@@ -89,6 +92,12 @@ const BODIES: &[(&str, u32, u8, &[u32])] = &[
 ];
 
 /// A magician's pet (Greater Vocaration: Water), for the spells that are cast on the caster's pet (`ST_Pet`).
+/// `EQBOT_SPELL_CAST=1`, with `EQBOT_SPELL_IDS`: a real cast from a gem instead of `#castspell`, so that the cast
+/// time, the mana, the reagents and the recast timer are on the wire too.
+fn cast_mode() -> bool {
+    by_id() && std::env::var("EQBOT_SPELL_CAST").is_ok_and(|v| v == "1")
+}
+
 const PET_SPELL: u32 = 1676;
 
 /// The effects that leave the caster a pet: the next spell starts without it.
@@ -131,8 +140,8 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
             .join(",");
         let all: Vec<mysql_async::Row> = c
             .query(format!(
-                "SELECT s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', {fx_list}) FROM spells_new s \
-                 WHERE s.id IN ({list}) ORDER BY s.id"
+                "SELECT s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', {fx_list}), s.cast_time, s.recast_time \
+                 FROM spells_new s WHERE s.id IN ({list}) ORDER BY s.id"
             ))
             .await
             .unwrap();
@@ -145,6 +154,8 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
                 good: r.get::<i64, _>(3).unwrap_or(0) == 1,
                 fx: r.get::<String, _>(4).unwrap_or_default(),
                 second: None,
+                cast_ms: r.get::<i64, _>(5).unwrap_or(0) as u32,
+                recast_ms: r.get::<i64, _>(6).unwrap_or(0) as u32,
             })
             .collect()
     } else {
@@ -174,6 +185,8 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
                 good: n(r, 4) == 1,
                 fx: t(r, 5),
                 second: None,
+                cast_ms: 0,
+                recast_ms: 0,
             })
             .collect()
     };
@@ -256,6 +269,8 @@ async fn stack_pairs(c: &mut mysql_async::Conn, group: usize) -> Vec<Row> {
             good: good == 1,
             fx,
             second: Some((second, n2)),
+            cast_ms: 0,
+            recast_ms: 0,
         });
     }
     out
@@ -274,6 +289,29 @@ pub fn seed_sql(p: &str, name: &str) -> Vec<String> {
     for skill in (0..=77).filter(|s| !(43..=47).contains(s)) {
         v.push(format!(
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 250 FROM {p}character_data WHERE name = '{name}'"
+        ));
+    }
+    if cast_mode() {
+        // the reagents of the run's spells, one stack each in the general slots, as far as those go
+        let ids: Vec<String> = ROWS
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.spell.to_string())
+            .collect();
+        let items = (1..=4)
+            .map(|i| {
+                format!(
+                    "SELECT components{i} AS item FROM {p}spells_new WHERE id IN ({})",
+                    ids.join(",")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" UNION ");
+        v.push(format!(
+            "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) \
+             SELECT c.id, 22 + ROW_NUMBER() OVER (ORDER BY x.item), x.item, 20 FROM {p}character_data c \
+             JOIN ({items}) x ON x.item > 0 WHERE c.name = '{name}' ORDER BY x.item LIMIT 10"
         ));
     }
     v
@@ -390,6 +428,13 @@ fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
             if e.op == "OP_Action" && e.body.len() >= 22 {
                 e.body[18..22].fill(0);
             }
+            // {timer id, end, start}: seconds since the zone started, so only the length of the timer compares
+            if e.op == "OP_LinkedReuse" && e.body.len() >= 12 {
+                let at = |i: usize, b: &[u8]| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+                let left = at(4, &e.body).wrapping_sub(at(8, &e.body));
+                e.body[4..8].copy_from_slice(&left.to_le_bytes());
+                e.body[8..12].fill(0);
+            }
             e
         })
         // the combat record's "[Stop]" line comes when the zone's combat timer runs out: timing
@@ -479,6 +524,15 @@ async fn clear(bot: &Bot, ids: &[u16]) {
     }
 }
 
+/// The bot's mana and endurance back to full, so that both stacks cast from the same pool.
+async fn refill(bot: &Bot, me: u16) {
+    bot.target_id(me);
+    settle().await;
+    bot.say("#set mana_full");
+    bot.say("#set endurance_full");
+    settle().await;
+}
+
 /// The tics of the buffs a window's buff lists name (the layout `blank_buff_tics` reads).
 fn buff_tics(t: &[diff::Entry]) -> Vec<(u32, i32)> {
     let mut out = BTreeMap::new();
@@ -558,6 +612,9 @@ pub async fn step(
             pet = false;
         }
         clear(bot, &mobs).await;
+        if cast_mode() {
+            refill(bot, me as u16).await;
+        }
         if by_id() && r.target_type == 14 {
             bot.say(&format!("#castspell {PET_SPELL}"));
             tokio::time::sleep(Duration::from_millis(1500)).await;
@@ -573,9 +630,33 @@ pub async fn step(
         };
         bot.target_id(t as u16);
         settle().await;
-        let (start, start_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
-        let t0 = std::time::Instant::now();
-        bot.say(&format!("#castspell {}", r.spell));
+        let (mut start, mut start_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
+        let mut t0 = std::time::Instant::now();
+        if cast_mode() {
+            bot.say(&format!("#memspell {} 0", r.spell));
+            settle().await;
+            for attempt in 1.. {
+                bot.cast_spell(r.spell, t, 0);
+                let after = if fast() { 1000 } else { 2200 };
+                tokio::time::sleep(Duration::from_millis(u64::from(r.cast_ms) + after)).await;
+                let got = diff::trace(&cap.lock().unwrap()[start..]);
+                if attempt == 4 || !super::diff_casting::fizzled(&got) {
+                    break;
+                }
+                // a fizzle is a roll: the window starts again, with the mana it cost back
+                refill(bot, me as u16).await;
+                bot.target_id(t as u16);
+                settle().await;
+                (start, start_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
+                t0 = std::time::Instant::now();
+            }
+            // pressed again while the recast timer runs: the refusal
+            if r.recast_ms >= 6000 {
+                bot.cast_spell(r.spell, t, 0);
+            }
+        } else {
+            bot.say(&format!("#castspell {}", r.spell));
+        }
         let wait = if stack {
             1800
         } else if fast() {

@@ -61,8 +61,13 @@ delete a spell's lines to run it again. A FAIL counts when it repeats with the l
 CRASH means the C++ zone stopped answering on that spell (its logs are beside the chunk's log); the rows after it run
 in a fresh process.
 
-Not in the sweep: the effects that move the character (Gate, Teleport, Translocate, Succor), corpse, plant, giant and
-dragon targets, and everything `#castspell` skips (cast time, mana, endurance, reagents, recast, fizzle, refusals).
+`--cast` casts from a spell gem instead of `#castspell` (into `target/spell-sweep-cast/`): the bot memorizes the
+spell, carries its components, has its mana and endurance filled, casts again after a fizzle and presses the gem a
+second time when the recast is 6 s or more. That compares cast time, mana, reagents, recast and the refusals. A spell
+alone in its run (`--chunk 1`) rules out what an earlier one left behind.
+
+Not in the sweep: the effects that move the character (Gate, Teleport, Translocate, Succor) and corpse, plant, giant and
+dragon targets.
 
 ## Masks of this module (each is timing or a rounding, not behaviour)
 
@@ -72,6 +77,7 @@ dragon targets, and everything `#castspell` skips (cast time, mana, endurance, r
 - `[CombatRecord] [Stop]` (the combat record's timer runs out);
 - the `tics` of each entry of `OP_BuffCreate` and `OP_TargetBuffs` (`blank_buff_tics`; the buff timer takes one off at a phase of its own);
 - bytes 18..22 of `OP_Action` (`hit_heading`: the caster's heading decoded with another float rounding, 456.5667 and 456.5632);
+- the start and end of `OP_LinkedReuse` (seconds since the zone started): their difference, the timer's length, compares;
 - the comparison of damage packets is by count only (`diff_aamelee::COUNT_ONLY`).
 
 ## Rust bugs found and fixed (each with a unit test in `crates/zone`)

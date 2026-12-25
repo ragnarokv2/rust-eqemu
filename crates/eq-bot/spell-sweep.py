@@ -58,17 +58,18 @@ def test_binary():
     sys.exit("no diff_cpp binary")
 
 
-def run_chunk(binary, ids, fast, log):
+def run_chunk(binary, ids, fast, cast, log):
     """One test process (its own scratch database and servers): {id: (verdict, detail)} of the rows it finished."""
     env = {**os.environ, "EQBOT_SPELL_IDS": ",".join(map(str, ids)), "EQBOT_RNG_ONCE": "1",
-           "EQBOT_SPELL_FAST": "1" if fast else "0", "RUST_BACKTRACE": "1",
+           "EQBOT_SPELL_FAST": "1" if fast else "0",
+           "EQBOT_SPELL_CAST": "1" if cast else "0", "RUST_BACKTRACE": "1",
            # the report and the C++ logs (cpp-logs-spfx) of this run, apart from the runs beside it
            "EQBOT_DIFF_OUT": str(log.with_suffix("") / "report.json")}
     with open(log, "w") as f:
         p = subprocess.Popen([binary, TEST, "--exact", "--nocapture"], cwd=ROOT / "crates/eq-bot", env=env,
                              stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            p.wait(timeout=240 + len(ids) * (15 if fast else 30))
+            p.wait(timeout=240 + len(ids) * (15 if fast else 30) * (3 if cast else 1))
         except subprocess.TimeoutExpired:
             pass
         finally:
@@ -109,13 +110,14 @@ def read(results):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("ids", nargs="*", type=int, help="only these spells (default: all without a result)")
-    ap.add_argument("--out", default=str(ROOT / "target/spell-sweep"), help="results.tsv and the logs")
+    ap.add_argument("--out", help="results.tsv and the logs (default target/spell-sweep, -cast with --cast)")
     ap.add_argument("--jobs", type=int, default=4, help="server pairs at once")
     ap.add_argument("--chunk", type=int, default=60, help="spells of one server pair")
     ap.add_argument("--first", action="store_true", help="only one spell of every effect and target combination")
     ap.add_argument("--confirm", action="store_true", help="run the FAILs of the short windows again in long ones")
+    ap.add_argument("--cast", action="store_true", help="real casts from a gem: cast time, mana, reagents, recast")
     a = ap.parse_args()
-    out = pathlib.Path(a.out)
+    out = pathlib.Path(a.out or ROOT / ("target/spell-sweep-cast" if a.cast else "target/spell-sweep"))
     (out / "logs").mkdir(parents=True, exist_ok=True)
     results = out / "results.tsv"
     done = read(results)
@@ -145,7 +147,7 @@ def main():
                 ids = queue.pop(0)
                 n += 1
                 log = out / "logs" / f"{int(started)}-{n}.log"
-                running[pool.submit(run_chunk, binary, ids, fast, log)] = (ids, log)
+                running[pool.submit(run_chunk, binary, ids, fast, a.cast, log)] = (ids, log)
             finished, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
             for f in finished:
                 ids, log = running.pop(f)

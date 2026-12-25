@@ -166,6 +166,8 @@ pub enum Action {
     Fish,
     /// walk to the n-th door of the zone, click it, walk back
     Door(u32),
+    /// combine what is in the session's kit (general slot 30, `KIT`)
+    Craft,
 }
 
 pub const CUT_CAST: u32 = 1;
@@ -225,6 +227,7 @@ impl Action {
             Action::Forage => "forage",
             Action::Fish => "fish",
             Action::Door(_) => "door",
+            Action::Craft => "craft",
         }
     }
     /// the spell, skill or command it is about
@@ -460,6 +463,7 @@ impl Episode {
                         "forage" => Action::Forage,
                         "fish" => Action::Fish,
                         "door" => Action::Door(n()?),
+                        "craft" => Action::Craft,
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -502,6 +506,7 @@ impl Episode {
                     | Action::Forage
                     | Action::Fish
                     | Action::Door(_)
+                    | Action::Craft
             )
         })
     }
@@ -883,6 +888,12 @@ pub fn test_catalog() -> Catalog {
 /// the fishing pole and the bait a session carries, in general slots `generate` leaves free
 const FISHING: [(u8, u32); 2] = [(31, 13100), (32, 13101)];
 
+/// The session's tradeskill: a kit in general slot 30 with the two things of a recipe that cannot fail
+/// (`diff_fuzz::seed` adds it).
+pub const KIT: (u8, u32) = (30, 17128);
+pub const KIT_PARTS: [u32; 2] = [1726, 5598];
+pub const KIT_RESULT: u32 = 9124;
+
 /// A play session of `seed`: one character does `len` or more things. Its setup is the episode of `seed`; the acts are
 /// those of further episodes of its class and level, with movement, consider, loot, death and return, foraging, fishing
 /// and doors between them. No cut: a session goes on.
@@ -891,6 +902,12 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
     let who = Some((s.class, s.level));
     s.actions.retain(|a| !matches!(a, Action::Cut(_)));
     s.gear.extend(FISHING);
+    // (a setup that carries eight things has none left for the kit: its combines are refused)
+    if s.gear.iter().all(|g| g.0 != KIT.0) {
+        s.gear.push(KIT);
+        let at = bag_slot(KIT.0);
+        s.store.extend([(at, KIT_PARTS[0]), (at + 1, KIT_PARTS[1])]);
+    }
     let mut distinct = s.spells();
     let mut r = Rng(seed ^ 0x5E55_1011);
     let mut k = 0u64;
@@ -921,7 +938,7 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
             s.actions.push(a);
         }
         for _ in 0..=r.below(4) {
-            let a = match r.below(16) {
+            let a = match r.below(17) {
                 0..=2 => Action::Walk(r.below(8) as u32),
                 3 | 4 => Action::Consider,
                 5 | 6 => Action::Loot,
@@ -929,6 +946,7 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
                 8 => Action::Forage,
                 9 => Action::Fish,
                 10 => Action::Door(r.below(4) as u32),
+                11 => Action::Craft,
                 _ => {
                     // a fight is followed by its loot
                     s.actions.push(Action::Melee(*r.pick(MELEE_SECONDS)?));

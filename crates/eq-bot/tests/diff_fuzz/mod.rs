@@ -18,7 +18,7 @@ mod episode;
 mod report;
 
 use analyze::{EpRes, Pair};
-use episode::{Action, Catalog, ClassCat, Episode, ItemRow, SpellRow};
+use episode::{Action, Catalog, ClassCat, Episode, ItemRow, KIT, KIT_PARTS, KIT_RESULT, SpellRow};
 
 pub fn owns(kind: &str) -> bool {
     kind == "fuzz"
@@ -523,6 +523,22 @@ fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<Stri
         at.3
     )];
     // (a session dies and goes on: its bind point is in the one zone that is booted)
+    if ep.is_session() {
+        // the recipe of the session's kit: the kit is its container, nothing is learned and nothing fails
+        let id = 99_991_001;
+        v.push(format!("REPLACE INTO {p}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, must_learn, learned_by_item_id, quest, enabled) VALUES ({id}, 'Session recipe', 60, 0, 0, 1, 0, '', 0, 0, 0, 1)"));
+        v.push(format!(
+            "DELETE FROM {p}tradeskill_recipe_entries WHERE recipe_id = {id}"
+        ));
+        for (item, success, count, container) in [
+            (KIT.1, 0, 0, 1),
+            (KIT_PARTS[0], 0, 1, 0),
+            (KIT_PARTS[1], 0, 1, 0),
+            (KIT_RESULT, 1, 0, 0),
+        ] {
+            v.push(format!("INSERT INTO {p}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, iscontainer, salvagecount) VALUES ({id}, {item}, {success}, 0, {count}, {container}, 0)"));
+        }
+    }
     if ep.is_session() {
         v.extend((0..5).map(|slot| format!(
             "REPLACE INTO {p}character_bind (id, slot, zone_id, instance_id, x, y, z, heading) SELECT id, {slot}, {}, 0, {}, {}, {}, 0 FROM {p}character_data WHERE name = '{name}'",
@@ -1622,6 +1638,18 @@ async fn do_action(
             act(bot, Act::Wait(1500)).await;
             bot.move_item((0, 13), (0, 31), 0);
             act(bot, Act::Wait(500)).await;
+        }
+        Action::Craft => {
+            bot.send_raw(
+                eq_rof2::ops::OP_TradeSkillCombine,
+                eq_bot::wire::combine(i16::from(KIT.0)),
+            );
+            act(bot, Act::Wait(1000)).await;
+            // the result off the cursor, into the slot the kit's neighbour leaves free
+            if bot.with_model(|m| m.inv.contains_key(&33) && !m.inv.contains_key(&29)) {
+                bot.move_item_slot(33, 29, 1);
+                act(bot, Act::Wait(500)).await;
+            }
         }
         Action::Door(n) => {
             let back = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));

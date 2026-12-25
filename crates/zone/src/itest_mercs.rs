@@ -114,7 +114,7 @@ fn liaison(s: &mut Server) -> u16 {
     let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
     let id = s.entity.get_free_id();
     n.id = id;
-    s.entity.npcs.insert(id, n);
+    s.entity.npcs.insert(id, n.into());
     id
 }
 

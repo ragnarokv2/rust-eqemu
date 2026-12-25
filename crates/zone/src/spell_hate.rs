@@ -337,7 +337,7 @@ impl Server {
     /// spell and the heal aggro of a beneficial one (:4567-4583) both run only when this is false.
     pub(crate) fn npc_on_npc_spell(&self, caster: u16, target: u16) -> bool {
         let plain_npc = |n: &crate::npc::Npc| n.bot.is_none();
-        self.entity.npcs.get(&target).is_some_and(plain_npc)
+        self.entity.npcs.get(&target).is_some_and(|n| plain_npc(n))
             && self.entity.npcs.get(&caster).is_some_and(|n| {
                 plain_npc(n)
                     // (`IsPet()` is false for a swarm pet: it has only a swarm owner, aa.cpp:159)

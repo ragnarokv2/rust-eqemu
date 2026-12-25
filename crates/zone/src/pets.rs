@@ -1945,7 +1945,12 @@ impl Server {
                 }
             }
         }
-        let Some(owner) = self.entity.npcs.get(&pet).and_then(Self::owner_of_npc) else {
+        let Some(owner) = self
+            .entity
+            .npcs
+            .get(&pet)
+            .and_then(|n| Self::owner_of_npc(n))
+        else {
             return Some(effective);
         };
         // the owner (a client, a bot or an NPC) joins unless its own AggroImmunity or the target's immunity to its kind

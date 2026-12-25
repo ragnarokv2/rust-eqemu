@@ -841,7 +841,7 @@ async fn hover_window_respawns_at_bind_and_a_rez_brings_the_player_back_to_the_c
     let old = s.entity.add_client(c);
     let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
     npc.id = 2;
-    s.entity.npcs.insert(2, npc);
+    s.entity.npcs.insert(2, npc.into());
     // the world's rez data for the test: spell 1 revives for 90%
     let mut spell = crate::spell_data::SpellData::from_row(Default::default(), 1);
     spell.formula.effect_id = [254; 12];
@@ -940,7 +940,7 @@ async fn hover_timer_runs_out_and_the_player_goes_to_the_bind_point() {
     let old = s.entity.add_client(c);
     let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
     npc.id = 2;
-    s.entity.npcs.insert(2, npc);
+    s.entity.npcs.insert(2, npc.into());
     for damage_done in [5, 1, 9, 1] {
         let hit = DamageHitInfo {
             damage_done,

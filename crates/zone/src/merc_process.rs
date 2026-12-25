@@ -1039,7 +1039,7 @@ pub(crate) mod tests {
         }));
         let id = s.entity.get_free_id();
         n.id = id;
-        s.entity.npcs.insert(id, n);
+        s.entity.npcs.insert(id, n.into());
         let mut g = crate::groups::Group::new(5, "Owner".into());
         g.add_member("Owner".into(), 9, false);
         g.add_member("Soldier".into(), 9, true);

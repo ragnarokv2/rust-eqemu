@@ -2,6 +2,7 @@
 //! catalog (what the content tables offer) is plain data, so the generator is a function of `(seed, catalog)` and
 //! an episode prints as text a person can read and `parse` reads back (a replay).
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 /// splitmix64: the same sequence on every platform, no dependency
@@ -80,6 +81,20 @@ pub struct Catalog {
     pub misc: Vec<u32>,
     /// bags (item id, the slots it has) for a general slot: with things inside
     pub bags: Vec<(u32, u32)>,
+    /// the no-drop items (`items.nodrop` 0)
+    pub nodrop: BTreeSet<u32>,
+}
+
+/// Whether a client lets what general slot `slot` holds into a trade window: neither it nor anything in it is no-drop (the
+/// server kicks a client that tries).
+fn tradeable(slot: u8, gear: &[(u8, u32)], store: &[(u16, u32)], nodrop: &BTreeSet<u32>) -> bool {
+    let bag = 4010 + 10 * u16::from(slot - 23);
+    let held = gear.iter().filter(|g| g.0 == slot).map(|g| g.1);
+    let inside = store
+        .iter()
+        .filter(|s| (bag..bag + 10).contains(&s.0))
+        .map(|s| s.1);
+    held.chain(inside).all(|id| !nodrop.contains(&id))
 }
 
 /// `IsDiscipline` (spdat.cpp:1160): no mana and an endurance cost or upkeep. No spell book holds one, so it goes in no gem; a
@@ -775,7 +790,11 @@ fn generate_for(seed: u64, cat: &Catalog, who: Option<(u32, u32)>) -> Option<Epi
         }
     }
     // a trade of something it carries (drawn after the carried items it needs, before the visit)
-    let carried: Vec<u8> = gear.iter().map(|g| g.0).filter(|s| *s >= 23).collect();
+    let carried: Vec<u8> = gear
+        .iter()
+        .map(|g| g.0)
+        .filter(|s| *s >= 23 && tradeable(*s, &gear, &store, &cat.nodrop))
+        .collect();
     if !carried.is_empty() && r.chance(50) {
         let s = carried[r.below(carried.len())];
         actions.insert(r.below(actions.len() + 1), Action::Trade(u32::from(s)));
@@ -854,6 +873,7 @@ pub fn test_catalog() -> Catalog {
         cut_all: false,
         misc: (1..=40).map(|i| 9000 + i).collect(),
         bags: vec![(9500, 4), (9501, 8)],
+        nodrop: BTreeSet::new(),
     }
 }
 
@@ -877,7 +897,10 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
             let fits = match a {
                 // (its gear is the first episode's)
                 Action::Cut(_) | Action::Click(_) => false,
-                Action::Trade(n) => s.gear.iter().any(|g| u32::from(g.0) == n),
+                Action::Trade(n) => s
+                    .gear
+                    .iter()
+                    .any(|g| u32::from(g.0) == n && tradeable(g.0, &s.gear, &s.store, &cat.nodrop)),
                 Action::MateCast(n) => s.mate_spells.contains(&n),
                 ref a => !a.needs_mates() || !s.mates.is_empty(),
             };
@@ -981,6 +1004,16 @@ mod tests {
             (30..=120).contains(&grouped),
             "{grouped} of 300 have a group"
         );
+    }
+
+    /// Before, a session traded a bag with a no-drop item in it and both servers kicked the character.
+    #[test]
+    fn a_bag_with_a_no_drop_item_is_not_traded() {
+        let gear = [(23, 9500), (24, 9001)];
+        let store = [(4010, 9002), (4020, 9003)];
+        let nodrop = BTreeSet::from([9002]);
+        assert!(!tradeable(23, &gear, &store, &nodrop));
+        assert!(tradeable(24, &gear, &store, &nodrop));
     }
 
     #[test]

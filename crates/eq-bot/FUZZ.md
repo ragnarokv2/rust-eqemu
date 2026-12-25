@@ -48,7 +48,12 @@ a file with one episode>`. The test fails only when no batch could run; differen
 `EQBOT_FUZZ_SESSION=<n>` plays one character for `n` or more acts in place of a short episode (150 is about a quarter
 of an hour). The setup is the episode of the seed; the acts are those of further episodes of its class and level
 (melee, casts, skills, pet, group, raid, trade, merchant, camp), with a walk, a consider, a loot, a death and the way
-back, foraging, fishing and doors between them. The NPC comes back after 30 s. A death does not end it.
+back, foraging, fishing and doors between them. The NPC comes back after 30 s. A death does not end it: the character
+is bound where it starts, and the doors it clicks are those that do not teleport, since only its zone is booted.
+`EQBOT_FUZZ_PROGRESS=1` prints each act as it begins.
+
+Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one batch of four sessions of 8 acts, about five minutes. It
+fails only when the batch cannot run; the differences are in its `report.md`.
 
 ```
 EQBOT_FUZZ=1 EQBOT_FUZZ_SESSION=150 EQBOT_FUZZ_MINUTES=120 EQBOT_FUZZ_BATCH=8 EQBOT_FUZZ_SEED=1 \

@@ -312,6 +312,9 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
     cat.misc = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
     let q = "SELECT id, bagslots FROM items WHERE itemclass = 1 AND bagslots BETWEEN 2 AND 10 AND Name <> '' AND id % 5 = 0 ORDER BY id";
     cat.bags = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
+    let q = "SELECT id FROM items WHERE nodrop = 0";
+    let nodrop: Vec<u32> = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
+    cat.nodrop = nodrop.into_iter().collect();
     Ok(cat)
 }
 
@@ -519,6 +522,13 @@ fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<Stri
         at.2,
         at.3
     )];
+    // (a session dies and goes on: its bind point is in the one zone that is booted)
+    if ep.is_session() {
+        v.extend((0..5).map(|slot| format!(
+            "REPLACE INTO {p}character_bind (id, slot, zone_id, instance_id, x, y, z, heading) SELECT id, {slot}, {}, 0, {}, {}, {}, 0 FROM {p}character_data WHERE name = '{name}'",
+            at.0, at.1, at.2, at.3
+        )));
+    }
     // the skills the class has at the level (skill_caps), at 5 a level + 5 or the cap if that is less: a skill the class cannot
     // have stays 0, as upstream's Client::HasSkill wants a cap (the specializations and the skills the zone does not know are left)
     let skill = (ep.level * 5 + 5).min(250);
@@ -950,6 +960,16 @@ async fn episode(
     let before: Vec<u16> = bot.with_model(|m| m.spawns.keys().copied().collect());
     for (n, a) in ep.actions.iter().enumerate() {
         starts.push((a.cell(), t0.elapsed().as_secs_f32()));
+        // EQBOT_FUZZ_PROGRESS: each act as it begins (a long session prints nothing else until it is over)
+        if std::env::var_os("EQBOT_FUZZ_PROGRESS").is_some() {
+            eprintln!(
+                "diff_fuzz: at {} {} {n} {} t={:.0}",
+                if rust { "Rust" } else { "C++" },
+                ep.seed,
+                a.cell(),
+                t0.elapsed().as_secs_f32()
+            );
+        }
         // a session's NPC has another id once it respawned (and once the character zoned in again)
         if session && let Some(id) = bot.with_model(|m| find_mob(m, &mob, false)) {
             npc = id;
@@ -1241,6 +1261,11 @@ async fn offer<'a>(
         }
     }
     act(bot, Act::Wait(600)).await;
+    // with something already on the cursor (a summoned item) a client picks up nothing: what it holds would go into
+    // the window, and a no-drop item there is a kick
+    if bot.with_model(|m| m.inv.contains_key(&33)) {
+        return Ok((other, mate));
+    }
     bot.move_item_slot(slot, 33, 0);
     act(bot, Act::Wait(600)).await;
     bot.move_item_slot(33, 3000, 0);
@@ -1600,12 +1625,13 @@ async fn do_action(
         }
         Action::Door(n) => {
             let back = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
-            // one of the four nearest doors
+            // one of the four nearest doors that does not teleport (only the episode's zone is booted)
             let door = bot.with_model(|m| {
                 let d = |x: f32, y: f32| (x - m.me.x).hypot(y - m.me.y);
                 let mut all: Vec<_> = m
                     .doors
                     .values()
+                    .filter(|o| !matches!(o.open_type, 57 | 58))
                     .map(|o| (d(o.x, o.y), o.id, (o.x, o.y, o.z)))
                     .collect();
                 all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -2005,6 +2031,18 @@ fn merge(dir: &std::path::Path, shards: &[u64]) -> Result<(), String> {
 
 #[test]
 fn diff_fuzz_run() {
+    fuzz(0, 90, 24);
+}
+
+/// The five-minute run of Acceptance: one batch of short play sessions (FUZZ.md, "Play sessions").
+#[test]
+fn diff_fuzz_sessions_run() {
+    fuzz(8, 5, 4);
+}
+
+/// The fuzzer: batches of episodes (of play sessions of `session` or more acts, if not 0) for `minutes`; each is a
+/// default that its `EQBOT_FUZZ_*` variable replaces.
+fn fuzz(session: u64, minutes: u64, batch: u64) {
     if std::env::var("EQBOT_FUZZ").is_err() {
         eprintln!("EQBOT_FUZZ not set: skipping the fuzzer");
         return;
@@ -2023,10 +2061,10 @@ fn diff_fuzz_run() {
     let out = std::env::var("EQBOT_FUZZ_OUT").unwrap_or_else(|_| "target/fuzz".into());
     std::fs::create_dir_all(&out).expect("the report folder");
     let started = Instant::now();
-    let budget = Duration::from_secs(60 * env_u64("EQBOT_FUZZ_MINUTES", 90));
+    let budget = Duration::from_secs(60 * env_u64("EQBOT_FUZZ_MINUTES", minutes));
     let (base, size) = (
         env_u64("EQBOT_FUZZ_SEED", 1),
-        env_u64("EQBOT_FUZZ_BATCH", 24),
+        env_u64("EQBOT_FUZZ_BATCH", batch),
     );
     let creds = super::creds(&dir);
     let cat = rust_world::run_big_stack(async move {
@@ -2060,7 +2098,7 @@ fn diff_fuzz_run() {
     while started.elapsed() + slowest < budget.mul_f64(0.8) {
         let eps: Vec<Episode> = (0..size)
             // (EQBOT_FUZZ_SESSION=<n>: play sessions of n acts instead of short episodes)
-            .filter_map(|k| match env_u64("EQBOT_FUZZ_SESSION", 0) {
+            .filter_map(|k| match env_u64("EQBOT_FUZZ_SESSION", session) {
                 0 => episode::generate(next + k, &cat),
                 n => episode::session(next + k, &cat, n as usize),
             })
@@ -2079,13 +2117,19 @@ fn diff_fuzz_run() {
             panic!("diff_fuzz: two batches in a row failed to run");
         }
     }
-    shrink(&mut run, started, budget, slowest);
+    shrink(&mut run, started, budget, slowest, batch);
     current(&run);
     assert!(run.batches > 0, "diff_fuzz: no batch ran");
 }
 
 /// Drop actions from the episodes of the best deterministic clusters while the difference stays; three rounds at most.
-fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Duration) {
+fn shrink(
+    run: &mut report::Run,
+    started: Instant,
+    budget: Duration,
+    slowest: Duration,
+    batch: u64,
+) {
     let known = known();
     let top = |pairs: &[Pair]| {
         let cl = analyze::clusters(pairs, &masks(), super::UNORDERED);
@@ -2103,7 +2147,7 @@ fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Du
         }
     }
     // a wave of candidates costs about what a wave of a batch did (the batch's boot included: rather long than short)
-    let waves = env_u64("EQBOT_FUZZ_BATCH", 24)
+    let waves = env_u64("EQBOT_FUZZ_BATCH", batch)
         .div_ceil(parallel() as u64)
         .max(1);
     let wave_time = slowest.div_f64(waves as f64);

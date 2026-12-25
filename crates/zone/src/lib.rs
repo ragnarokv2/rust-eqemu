@@ -441,6 +441,8 @@ mod itest_pets;
 #[cfg(test)]
 mod itest_player_corpse;
 #[cfg(test)]
+mod itest_save_safety;
+#[cfg(test)]
 mod itest_spells;
 #[cfg(test)]
 mod itest_tasks;

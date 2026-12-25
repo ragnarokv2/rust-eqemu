@@ -19,7 +19,7 @@ ucs ServerOP_PlayerEvent	present	crates/ucs/src/lib.rs	-	0x5100 ucs/worldserver.
 ucs ServerOP_ServerReloadRequest	present	crates/ucs/src/lib.rs	-	0x4100 ucs/worldserver.cpp
 ucs ServerOP_UCSMailMessage	present	crates/ucs/src/lib.rs	-	0x4003 ucs/worldserver.cpp
 ucs ServerOP_UCSMessage	present	crates/ucs/src/lib.rs	-	0x4004 ucs/worldserver.cpp
-world ServerOP_AcceptWorldEntrance	present	crates/world/src/zones.rs	-	0x0024 world/zoneserver.cpp
+world ServerOP_AcceptWorldEntrance	present	crates/world/src/zones/messages.rs	-	0x0024 world/zoneserver.cpp
 world ServerOP_AdventureAssaCountUpdate	present	crates/world/src/adventure.rs	-	0x0160 world/zoneserver.cpp
 world ServerOP_AdventureClickDoor	present	crates/world/src/adventure.rs	-	0x0158 world/zoneserver.cpp
 world ServerOP_AdventureCountUpdate	present	crates/world/src/adventure.rs	-	0x015e world/zoneserver.cpp
@@ -29,37 +29,37 @@ world ServerOP_AdventureLeave	present	crates/world/src/adventure.rs	-	0x015b wor
 world ServerOP_AdventureRequest	present	crates/world/src/adventure.rs	-	0x0150 world/zoneserver.cpp
 world ServerOP_AdventureRequestCreate	present	crates/world/src/adventure.rs	-	0x0153 world/zoneserver.cpp
 world ServerOP_AdventureZoneData	present	crates/world/src/adventure.rs	-	0x015f world/zoneserver.cpp
-world ServerOP_BazaarPurchase	present	crates/world/src/zones.rs	-	0x0121 world/zoneserver.cpp
-world ServerOP_BuyerMessaging	present	crates/world/src/zones.rs	-	0x0122 world/zoneserver.cpp
-world ServerOP_CZClientMessageString	present	crates/world/src/zones.rs	-	0x4509 world/zoneserver.cpp
-world ServerOP_CZDialogueWindow	present	crates/world/src/zones.rs	-	0x4500 world/zoneserver.cpp
-world ServerOP_CZLDoNUpdate	present	crates/world/src/zones.rs	-	0x4501 world/zoneserver.cpp
-world ServerOP_CZMarquee	present	crates/world/src/zones.rs	-	0x4502 world/zoneserver.cpp
-world ServerOP_CZMessage	present	crates/world/src/zones.rs	-	0x4503 world/zoneserver.cpp
-world ServerOP_CZMove	present	crates/world/src/zones.rs	-	0x4504 world/zoneserver.cpp
-world ServerOP_CZSetEntityVariable	present	crates/world/src/zones.rs	-	0x4505 world/zoneserver.cpp
-world ServerOP_CZSignal	present	crates/world/src/zones.rs	-	0x4506 world/zoneserver.cpp
-world ServerOP_CZSpell	present	crates/world/src/zones.rs	-	0x4507 world/zoneserver.cpp
-world ServerOP_CZTaskUpdate	present	crates/world/src/zones.rs	-	0x4508 world/zoneserver.cpp
-world ServerOP_CameraShake	present	crates/world/src/zones.rs	-	0x4000 world/zoneserver.cpp
-world ServerOP_ChangeSharedMem	present	crates/world/src/zones.rs	-	0x0065 world/zoneserver.cpp
-world ServerOP_ChannelMessage	present	crates/world/src/zones.rs	-	0x0002 world/zoneserver.cpp
-world ServerOP_ClientList	present	crates/world/src/zones.rs	-	0x000a world/zoneserver.cpp
-world ServerOP_ClientListKA	present	crates/world/src/zones.rs	-	0x0028 world/zoneserver.cpp
-world ServerOP_ClientVersionSummary	present	crates/world/src/zones.rs	-	0x0215 world/zoneserver.cpp
-world ServerOP_Consent	present	crates/world/src/zones.rs	-	0x0039 world/zoneserver.cpp
-world ServerOP_Consent_Response	present	crates/world/src/zones.rs	-	0x003a world/zoneserver.cpp
+world ServerOP_BazaarPurchase	present	crates/world/src/zones/messages.rs	-	0x0121 world/zoneserver.cpp
+world ServerOP_BuyerMessaging	present	crates/world/src/zones/messages.rs	-	0x0122 world/zoneserver.cpp
+world ServerOP_CZClientMessageString	present	crates/world/src/zones/messages.rs	-	0x4509 world/zoneserver.cpp
+world ServerOP_CZDialogueWindow	present	crates/world/src/zones/messages.rs	-	0x4500 world/zoneserver.cpp
+world ServerOP_CZLDoNUpdate	present	crates/world/src/zones/messages.rs	-	0x4501 world/zoneserver.cpp
+world ServerOP_CZMarquee	present	crates/world/src/zones/messages.rs	-	0x4502 world/zoneserver.cpp
+world ServerOP_CZMessage	present	crates/world/src/zones/messages.rs	-	0x4503 world/zoneserver.cpp
+world ServerOP_CZMove	present	crates/world/src/zones/messages.rs	-	0x4504 world/zoneserver.cpp
+world ServerOP_CZSetEntityVariable	present	crates/world/src/zones/messages.rs	-	0x4505 world/zoneserver.cpp
+world ServerOP_CZSignal	present	crates/world/src/zones/messages.rs	-	0x4506 world/zoneserver.cpp
+world ServerOP_CZSpell	present	crates/world/src/zones/messages.rs	-	0x4507 world/zoneserver.cpp
+world ServerOP_CZTaskUpdate	present	crates/world/src/zones/messages.rs	-	0x4508 world/zoneserver.cpp
+world ServerOP_CameraShake	present	crates/world/src/zones/messages.rs	-	0x4000 world/zoneserver.cpp
+world ServerOP_ChangeSharedMem	present	crates/world/src/zones/messages.rs	-	0x0065 world/zoneserver.cpp
+world ServerOP_ChannelMessage	present	crates/world/src/zones/messages.rs	-	0x0002 world/zoneserver.cpp
+world ServerOP_ClientList	present	crates/world/src/zones/messages.rs	-	0x000a world/zoneserver.cpp
+world ServerOP_ClientListKA	present	crates/world/src/zones/messages.rs	-	0x0028 world/zoneserver.cpp
+world ServerOP_ClientVersionSummary	present	crates/world/src/zones/messages.rs	-	0x0215 world/zoneserver.cpp
+world ServerOP_Consent	present	crates/world/src/zones/messages.rs	-	0x0039 world/zoneserver.cpp
+world ServerOP_Consent_Response	present	crates/world/src/zones/messages.rs	-	0x003a world/zoneserver.cpp
 world ServerOP_DeleteGuild	present	crates/world/src/guilds.rs	-	0x0011 world/wguild_mgr.cpp world/zoneserver.cpp
-world ServerOP_DepopAllPlayersCorpses	present	crates/world/src/zones.rs	-	0x0060 world/zoneserver.cpp
-world ServerOP_DepopPlayerCorpse	present	crates/world/src/zones.rs	-	0x0063 world/zoneserver.cpp
-world ServerOP_DetailsChange	present	crates/world/src/zones.rs	-	0x0108 world/zoneserver.cpp
-world ServerOP_DisbandGroup	present	crates/world/src/zones.rs	-	0x003d world/zoneserver.cpp
-world ServerOP_DiscordWebhookMessage	present	crates/world/src/zones.rs	-	0x4008 world/zoneserver.cpp
+world ServerOP_DepopAllPlayersCorpses	present	crates/world/src/zones/messages.rs	-	0x0060 world/zoneserver.cpp
+world ServerOP_DepopPlayerCorpse	present	crates/world/src/zones/messages.rs	-	0x0063 world/zoneserver.cpp
+world ServerOP_DetailsChange	present	crates/world/src/zones/messages.rs	-	0x0108 world/zoneserver.cpp
+world ServerOP_DisbandGroup	present	crates/world/src/zones/messages.rs	-	0x003d world/zoneserver.cpp
+world ServerOP_DiscordWebhookMessage	present	crates/world/src/zones/messages.rs	-	0x4008 world/zoneserver.cpp
 world ServerOP_DzAddPlayer	present	crates/world/src/dz.rs	-	0x0465 world/dynamic_zone_manager.cpp world/zoneserver.cpp
 world ServerOP_DzAddRemoveMember	present	crates/world/src/dz.rs	-	0x0450 world/dynamic_zone_manager.cpp world/zoneserver.cpp
 world ServerOP_DzCharacterLockout	present	crates/world/src/dz.rs	-	0x0464 world/dynamic_zone_manager.cpp world/zoneserver.cpp
-world ServerOP_DzCreated	present	crates/world/src/zones.rs	-	0x045c world/dynamic_zone_manager.cpp world/zoneserver.cpp
-world ServerOP_DzGetBulkMemberStatuses	present	crates/world/src/zones.rs	-	0x0469 world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world ServerOP_DzCreated	present	crates/world/src/zones/messages.rs	-	0x045c world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world ServerOP_DzGetBulkMemberStatuses	present	crates/world/src/zones/messages.rs	-	0x0469 world/dynamic_zone_manager.cpp world/zoneserver.cpp
 world ServerOP_DzGetMemberStatuses	present	crates/world/src/dz.rs	-	0x0458 world/dynamic_zone_manager.cpp world/zoneserver.cpp
 world ServerOP_DzLock	present	crates/world/src/dz.rs	-	0x0460 world/dynamic_zone_manager.cpp world/zoneserver.cpp
 world ServerOP_DzLockout	present	crates/world/src/dz.rs	-	0x0462 world/dynamic_zone_manager.cpp world/zoneserver.cpp
@@ -77,19 +77,19 @@ world ServerOP_DzSetSwitchID	present	crates/world/src/dz.rs	-	0x045e world/dynam
 world ServerOP_DzSetZoneIn	present	crates/world/src/dz.rs	-	0x0456 world/dynamic_zone_manager.cpp world/zoneserver.cpp
 world ServerOP_DzSwapMembers	present	crates/world/src/dz.rs	-	0x0457 world/dynamic_zone_manager.cpp world/zoneserver.cpp
 world ServerOP_DzUpdateMemberStatus	present	crates/world/src/dz.rs	-	0x0459 world/dynamic_zone_manager.cpp world/zoneserver.cpp
-world ServerOP_EmoteMessage	present	crates/world/src/zones.rs	-	0x0009 world/zoneserver.cpp
-world ServerOP_FlagUpdate	present	crates/world/src/zones.rs	-	0x0018 world/zoneserver.cpp
-world ServerOP_ForceGroupUpdate	present	crates/world/src/zones.rs	-	0x003b world/zoneserver.cpp
-world ServerOP_FriendsWho	present	crates/world/src/zones.rs	-	0x0211 world/zoneserver.cpp
-world ServerOP_GMGoto	present	crates/world/src/zones.rs	-	0x0019 world/zoneserver.cpp
-world ServerOP_GetWorldTime	present	crates/world/src/zones.rs	-	0x200c world/zoneserver.cpp
-world ServerOP_GroupCancelInvite	present	crates/world/src/zones.rs	-	0x0112 world/zoneserver.cpp
-world ServerOP_GroupFollow	present	crates/world/src/zones.rs	-	0x0110 world/zoneserver.cpp
-world ServerOP_GroupFollowAck	present	crates/world/src/zones.rs	-	0x0111 world/zoneserver.cpp
-world ServerOP_GroupIDReq	present	crates/world/src/zones.rs	-	0x0030 world/zoneserver.cpp
-world ServerOP_GroupInvite	present	crates/world/src/zones.rs	-	0x010f world/zoneserver.cpp
-world ServerOP_GroupJoin	present	crates/world/src/zones.rs	-	0x003e world/zoneserver.cpp
-world ServerOP_GroupLeave	present	crates/world/src/zones.rs	-	0x0032 world/zoneserver.cpp
+world ServerOP_EmoteMessage	present	crates/world/src/zones/messages.rs	-	0x0009 world/zoneserver.cpp
+world ServerOP_FlagUpdate	present	crates/world/src/zones/messages.rs	-	0x0018 world/zoneserver.cpp
+world ServerOP_ForceGroupUpdate	present	crates/world/src/zones/messages.rs	-	0x003b world/zoneserver.cpp
+world ServerOP_FriendsWho	present	crates/world/src/zones/messages.rs	-	0x0211 world/zoneserver.cpp
+world ServerOP_GMGoto	present	crates/world/src/zones/messages.rs	-	0x0019 world/zoneserver.cpp
+world ServerOP_GetWorldTime	present	crates/world/src/zones/messages.rs	-	0x200c world/zoneserver.cpp
+world ServerOP_GroupCancelInvite	present	crates/world/src/zones/messages.rs	-	0x0112 world/zoneserver.cpp
+world ServerOP_GroupFollow	present	crates/world/src/zones/messages.rs	-	0x0110 world/zoneserver.cpp
+world ServerOP_GroupFollowAck	present	crates/world/src/zones/messages.rs	-	0x0111 world/zoneserver.cpp
+world ServerOP_GroupIDReq	present	crates/world/src/zones/messages.rs	-	0x0030 world/zoneserver.cpp
+world ServerOP_GroupInvite	present	crates/world/src/zones/messages.rs	-	0x010f world/zoneserver.cpp
+world ServerOP_GroupJoin	present	crates/world/src/zones/messages.rs	-	0x003e world/zoneserver.cpp
+world ServerOP_GroupLeave	present	crates/world/src/zones/messages.rs	-	0x0032 world/zoneserver.cpp
 world ServerOP_GuildChannel	present	crates/world/src/guilds.rs	-	0x007c world/wguild_mgr.cpp world/zoneserver.cpp
 world ServerOP_GuildCharRefresh	present	crates/world/src/guilds.rs	-	0x0013 world/wguild_mgr.cpp world/zoneserver.cpp
 world ServerOP_GuildMemberAdd	present	crates/world/src/guilds.rs	-	0x007b world/wguild_mgr.cpp world/zoneserver.cpp
@@ -107,66 +107,66 @@ world ServerOP_GuildTributeOptInToggle	present	crates/world/src/guilds.rs	-	0x00
 world ServerOP_GuildTributeUpdate	present	crates/world/src/guilds.rs	-	0x0070 world/zoneserver.cpp
 world ServerOP_GuildTributeUpdateDonations	present	crates/world/src/guilds.rs	-	0x0077 world/zoneserver.cpp
 world ServerOP_GuildURL	present	crates/world/src/guilds.rs	-	0x007d world/wguild_mgr.cpp world/zoneserver.cpp
-world ServerOP_IPLookup	present	crates/world/src/zones.rs	-	0x002a world/zoneserver.cpp
-world ServerOP_InstanceUpdateTime	present	crates/world/src/zones.rs	-	0x014f world/zoneserver.cpp
-world ServerOP_IsOwnerOnline	present	crates/world/src/zones.rs	-	0x0042 world/zoneserver.cpp
-world ServerOP_ItemStatus	present	crates/world/src/zones.rs	-	0x002c world/zoneserver.cpp
+world ServerOP_IPLookup	present	crates/world/src/zones/messages.rs	-	0x002a world/zoneserver.cpp
+world ServerOP_InstanceUpdateTime	present	crates/world/src/zones/messages.rs	-	0x014f world/zoneserver.cpp
+world ServerOP_IsOwnerOnline	present	crates/world/src/zones/messages.rs	-	0x0042 world/zoneserver.cpp
+world ServerOP_ItemStatus	present	crates/world/src/zones/messages.rs	-	0x002c world/zoneserver.cpp
 world ServerOP_KeepAlive	present	crates/world/src/launchers.rs	-	0x0001 world/launcher_link.cpp world/ucs.cpp world/zoneserver.cpp
-world ServerOP_KickPlayer	present	crates/world/src/zones.rs	-	0x000d world/zoneserver.cpp
-world ServerOP_KillPlayer	present	crates/world/src/zones.rs	-	0x001f world/zoneserver.cpp
-world ServerOP_LFGMatches	present	crates/world/src/zones.rs	-	0x0212 world/zoneserver.cpp
+world ServerOP_KickPlayer	present	crates/world/src/zones/messages.rs	-	0x000d world/zoneserver.cpp
+world ServerOP_KillPlayer	present	crates/world/src/zones/messages.rs	-	0x001f world/zoneserver.cpp
+world ServerOP_LFGMatches	present	crates/world/src/zones/messages.rs	-	0x0212 world/zoneserver.cpp
 world ServerOP_LFGuildUpdate	present	crates/world/src/world.rs	-	0x0017 world/queryserv.cpp
-world ServerOP_LFPMatches	present	crates/world/src/zones.rs	-	0x0214 world/zoneserver.cpp
-world ServerOP_LFPUpdate	present	crates/world/src/zones.rs	-	0x0213 world/zoneserver.cpp
+world ServerOP_LFPMatches	present	crates/world/src/zones/messages.rs	-	0x0214 world/zoneserver.cpp
+world ServerOP_LFPUpdate	present	crates/world/src/zones/messages.rs	-	0x0213 world/zoneserver.cpp
 world ServerOP_LSAccountUpdate	present	crates/world/src/login.rs	-	0x100a world/login_server.cpp world/zoneserver.cpp
 world ServerOP_LSClientAuth	present	crates/world/src/login.rs	-	0x100b world/login_server.cpp
 world ServerOP_LSClientAuthLeg	present	crates/world/src/login.rs	-	0x1002 world/login_server.cpp
 world ServerOP_LSFatalError	present	crates/world/src/login.rs	-	0x1003 world/login_server.cpp
 world ServerOP_LSRemoteAddr	present	crates/world/src/login.rs	-	0x1009 world/login_server.cpp
-world ServerOP_LSZoneBoot	present	crates/world/src/zones.rs	-	0x3003 world/zoneserver.cpp
+world ServerOP_LSZoneBoot	present	crates/world/src/zones/messages.rs	-	0x3003 world/zoneserver.cpp
 world ServerOP_LauncherConnectInfo	present	crates/world/src/launchers.rs	-	0x3000 world/launcher_link.cpp
 world ServerOP_LauncherZoneStatus	present	crates/world/src/launchers.rs	-	0x3002 world/launcher_link.cpp
-world ServerOP_Lock	present	crates/world/src/zones.rs	-	0x001b world/zoneserver.cpp
-world ServerOP_LockZone	present	crates/world/src/zones.rs	-	0x002b world/zoneserver.cpp
-world ServerOP_Motd	present	crates/world/src/zones.rs	-	0x001c world/zoneserver.cpp
-world ServerOP_MultiLineMsg	present	crates/world/src/zones.rs	-	0x001a world/zoneserver.cpp
-world ServerOP_OOCMute	present	crates/world/src/zones.rs	-	0x002d world/zoneserver.cpp
-world ServerOP_OOZGroupMessage	present	crates/world/src/zones.rs	-	0x003c world/zoneserver.cpp
-world ServerOP_ParcelDelivery	present	crates/world/src/zones.rs	-	0x0090 world/zoneserver.cpp
-world ServerOP_Petition	present	crates/world/src/zones.rs	-	0x001e world/zoneserver.cpp
-world ServerOP_PlayerEvent	present	crates/world/src/zones.rs	-	0x5100 world/zoneserver.cpp
-world ServerOP_QGlobalDelete	present	crates/world/src/zones.rs	-	0x0062 world/zoneserver.cpp
-world ServerOP_QGlobalUpdate	present	crates/world/src/zones.rs	-	0x0061 world/zoneserver.cpp
+world ServerOP_Lock	present	crates/world/src/zones/messages.rs	-	0x001b world/zoneserver.cpp
+world ServerOP_LockZone	present	crates/world/src/zones/messages.rs	-	0x002b world/zoneserver.cpp
+world ServerOP_Motd	present	crates/world/src/zones/messages.rs	-	0x001c world/zoneserver.cpp
+world ServerOP_MultiLineMsg	present	crates/world/src/zones/messages.rs	-	0x001a world/zoneserver.cpp
+world ServerOP_OOCMute	present	crates/world/src/zones/messages.rs	-	0x002d world/zoneserver.cpp
+world ServerOP_OOZGroupMessage	present	crates/world/src/zones/messages.rs	-	0x003c world/zoneserver.cpp
+world ServerOP_ParcelDelivery	present	crates/world/src/zones/messages.rs	-	0x0090 world/zoneserver.cpp
+world ServerOP_Petition	present	crates/world/src/zones/messages.rs	-	0x001e world/zoneserver.cpp
+world ServerOP_PlayerEvent	present	crates/world/src/zones/messages.rs	-	0x5100 world/zoneserver.cpp
+world ServerOP_QGlobalDelete	present	crates/world/src/zones/messages.rs	-	0x0062 world/zoneserver.cpp
+world ServerOP_QGlobalUpdate	present	crates/world/src/zones/messages.rs	-	0x0061 world/zoneserver.cpp
 world ServerOP_QueryServGeneric	present	crates/world/src/world.rs	-	0x4002 world/queryserv.cpp world/zoneserver.cpp
-world ServerOP_RaidAdd	present	crates/world/src/zones.rs	-	0x0100 world/zoneserver.cpp
-world ServerOP_RaidChangeGroup	present	crates/world/src/zones.rs	-	0x010c world/zoneserver.cpp
-world ServerOP_RaidDisband	present	crates/world/src/zones.rs	-	0x0102 world/zoneserver.cpp
-world ServerOP_RaidGroupAdd	present	crates/world/src/zones.rs	-	0x010d world/zoneserver.cpp
-world ServerOP_RaidGroupDisband	present	crates/world/src/zones.rs	-	0x010b world/zoneserver.cpp
-world ServerOP_RaidGroupLeader	present	crates/world/src/zones.rs	-	0x0104 world/zoneserver.cpp
-world ServerOP_RaidGroupRemove	present	crates/world/src/zones.rs	-	0x010e world/zoneserver.cpp
-world ServerOP_RaidGroupSay	present	crates/world/src/zones.rs	-	0x0106 world/zoneserver.cpp
-world ServerOP_RaidLeader	present	crates/world/src/zones.rs	-	0x0105 world/zoneserver.cpp
-world ServerOP_RaidLockFlag	present	crates/world/src/zones.rs	-	0x0103 world/zoneserver.cpp
-world ServerOP_RaidMOTD	present	crates/world/src/zones.rs	-	0x0113 world/zoneserver.cpp
-world ServerOP_RaidNote	present	crates/world/src/zones.rs	-	0x0114 world/zoneserver.cpp
-world ServerOP_RaidRemove	present	crates/world/src/zones.rs	-	0x0101 world/zoneserver.cpp
-world ServerOP_RaidSay	present	crates/world/src/zones.rs	-	0x0107 world/zoneserver.cpp
-world ServerOP_RefreshCensorship	present	crates/world/src/zones.rs	-	0x200f world/zoneserver.cpp
+world ServerOP_RaidAdd	present	crates/world/src/zones/messages.rs	-	0x0100 world/zoneserver.cpp
+world ServerOP_RaidChangeGroup	present	crates/world/src/zones/messages.rs	-	0x010c world/zoneserver.cpp
+world ServerOP_RaidDisband	present	crates/world/src/zones/messages.rs	-	0x0102 world/zoneserver.cpp
+world ServerOP_RaidGroupAdd	present	crates/world/src/zones/messages.rs	-	0x010d world/zoneserver.cpp
+world ServerOP_RaidGroupDisband	present	crates/world/src/zones/messages.rs	-	0x010b world/zoneserver.cpp
+world ServerOP_RaidGroupLeader	present	crates/world/src/zones/messages.rs	-	0x0104 world/zoneserver.cpp
+world ServerOP_RaidGroupRemove	present	crates/world/src/zones/messages.rs	-	0x010e world/zoneserver.cpp
+world ServerOP_RaidGroupSay	present	crates/world/src/zones/messages.rs	-	0x0106 world/zoneserver.cpp
+world ServerOP_RaidLeader	present	crates/world/src/zones/messages.rs	-	0x0105 world/zoneserver.cpp
+world ServerOP_RaidLockFlag	present	crates/world/src/zones/messages.rs	-	0x0103 world/zoneserver.cpp
+world ServerOP_RaidMOTD	present	crates/world/src/zones/messages.rs	-	0x0113 world/zoneserver.cpp
+world ServerOP_RaidNote	present	crates/world/src/zones/messages.rs	-	0x0114 world/zoneserver.cpp
+world ServerOP_RaidRemove	present	crates/world/src/zones/messages.rs	-	0x0101 world/zoneserver.cpp
+world ServerOP_RaidSay	present	crates/world/src/zones/messages.rs	-	0x0107 world/zoneserver.cpp
+world ServerOP_RefreshCensorship	present	crates/world/src/zones/messages.rs	-	0x200f world/zoneserver.cpp
 world ServerOP_RefreshGuild	present	crates/world/src/guilds.rs	-	0x000e world/wguild_mgr.cpp world/zoneserver.cpp
 world ServerOP_RequestGuildActiveTributes	present	crates/world/src/guilds.rs	-	0x0075 world/zoneserver.cpp
 world ServerOP_RequestGuildFavorAndTimer	present	crates/world/src/guilds.rs	-	0x0076 world/zoneserver.cpp
-world ServerOP_RequestOnlineGuildMembers	present	crates/world/src/zones.rs	-	0x0015 world/zoneserver.cpp
-world ServerOP_RequestTellQueue	present	crates/world/src/zones.rs	-	0x0064 world/zoneserver.cpp
-world ServerOP_Revoke	present	crates/world/src/zones.rs	-	0x002e world/zoneserver.cpp
-world ServerOP_RezzPlayer	present	crates/world/src/zones.rs	-	0x0021 world/zoneserver.cpp
-world ServerOP_RezzPlayerAccept	present	crates/world/src/zones.rs	-	0x0033 world/zoneserver.cpp
-world ServerOP_RezzPlayerReject	present	crates/world/src/zones.rs	-	0x0037 world/zoneserver.cpp
-world ServerOP_ServerReloadRequest	present	crates/world/src/zones.rs	-	0x4100 world/zoneserver.cpp
-world ServerOP_SetConnectInfo	present	crates/world/src/zones.rs	-	0x0008 world/zoneserver.cpp
-world ServerOP_SetLaunchName	present	crates/world/src/zones.rs	-	0x0036 world/zoneserver.cpp
-world ServerOP_SetWorldTime	present	crates/world/src/zones.rs	-	0x200b world/zoneserver.cpp
-world ServerOP_SetZone	present	crates/world/src/zones.rs	-	0x0003 world/zoneserver.cpp
+world ServerOP_RequestOnlineGuildMembers	present	crates/world/src/zones/messages.rs	-	0x0015 world/zoneserver.cpp
+world ServerOP_RequestTellQueue	present	crates/world/src/zones/messages.rs	-	0x0064 world/zoneserver.cpp
+world ServerOP_Revoke	present	crates/world/src/zones/messages.rs	-	0x002e world/zoneserver.cpp
+world ServerOP_RezzPlayer	present	crates/world/src/zones/messages.rs	-	0x0021 world/zoneserver.cpp
+world ServerOP_RezzPlayerAccept	present	crates/world/src/zones/messages.rs	-	0x0033 world/zoneserver.cpp
+world ServerOP_RezzPlayerReject	present	crates/world/src/zones/messages.rs	-	0x0037 world/zoneserver.cpp
+world ServerOP_ServerReloadRequest	present	crates/world/src/zones/messages.rs	-	0x4100 world/zoneserver.cpp
+world ServerOP_SetConnectInfo	present	crates/world/src/zones/messages.rs	-	0x0008 world/zoneserver.cpp
+world ServerOP_SetLaunchName	present	crates/world/src/zones/messages.rs	-	0x0036 world/zoneserver.cpp
+world ServerOP_SetWorldTime	present	crates/world/src/zones/messages.rs	-	0x200b world/zoneserver.cpp
+world ServerOP_SetZone	present	crates/world/src/zones/messages.rs	-	0x0003 world/zoneserver.cpp
 world ServerOP_SharedTaskAddPlayer	present	crates/world/src/shared_tasks.rs	-	0x0301 world/shared_task_world_messaging.cpp world/zoneserver.cpp
 world ServerOP_SharedTaskCreateDynamicZone	present	crates/world/src/shared_tasks.rs	-	0x0311 world/shared_task_world_messaging.cpp world/zoneserver.cpp
 world ServerOP_SharedTaskEnd	present	crates/world/src/shared_tasks.rs	-	0x0317 world/shared_task_world_messaging.cpp world/zoneserver.cpp
@@ -182,38 +182,38 @@ world ServerOP_SharedTaskRemovePlayer	present	crates/world/src/shared_tasks.rs	-
 world ServerOP_SharedTaskRequest	present	crates/world/src/shared_tasks.rs	-	0x0300 world/shared_task_world_messaging.cpp world/zoneserver.cpp
 world ServerOP_SharedTaskRequestMemberlist	present	crates/world/src/shared_tasks.rs	-	0x0307 world/shared_task_world_messaging.cpp world/zoneserver.cpp
 world ServerOP_SharedTaskUpdate	present	crates/world/src/shared_tasks.rs	-	0x0305 world/shared_task_world_messaging.cpp world/zoneserver.cpp
-world ServerOP_ShutdownAll	present	crates/world/src/zones.rs	-	0x0004 world/zoneserver.cpp
-world ServerOP_SpawnCondition	present	crates/world/src/zones.rs	-	0x0034 world/zoneserver.cpp
-world ServerOP_SpawnEvent	present	crates/world/src/zones.rs	-	0x0035 world/zoneserver.cpp
-world ServerOP_SpawnPlayerCorpse	present	crates/world/src/zones.rs	-	0x0038 world/zoneserver.cpp
-world ServerOP_SpawnStatusChange	present	crates/world/src/zones.rs	-	0x0040 world/zoneserver.cpp
+world ServerOP_ShutdownAll	present	crates/world/src/zones/messages.rs	-	0x0004 world/zoneserver.cpp
+world ServerOP_SpawnCondition	present	crates/world/src/zones/messages.rs	-	0x0034 world/zoneserver.cpp
+world ServerOP_SpawnEvent	present	crates/world/src/zones/messages.rs	-	0x0035 world/zoneserver.cpp
+world ServerOP_SpawnPlayerCorpse	present	crates/world/src/zones/messages.rs	-	0x0038 world/zoneserver.cpp
+world ServerOP_SpawnStatusChange	present	crates/world/src/zones/messages.rs	-	0x0040 world/zoneserver.cpp
 world ServerOP_SystemwideMessage	present	crates/world/src/login.rs	-	0x1005 world/login_server.cpp
-world ServerOP_TraderMessaging	present	crates/world/src/zones.rs	-	0x0120 world/zoneserver.cpp
-world ServerOP_UCSMailMessage	present	crates/world/src/zones.rs	-	0x4003 world/zoneserver.cpp
-world ServerOP_UCSServerStatusRequest	present	crates/world/src/zones.rs	-	0x4006 world/zoneserver.cpp
-world ServerOP_UpdateGroup	present	crates/world/src/zones.rs	-	0x010a world/zoneserver.cpp
-world ServerOP_UpdateSpawn	present	crates/world/src/zones.rs	-	0x003f world/zoneserver.cpp
-world ServerOP_Uptime	present	crates/world/src/zones.rs	-	0x001d world/zoneserver.cpp
+world ServerOP_TraderMessaging	present	crates/world/src/zones/messages.rs	-	0x0120 world/zoneserver.cpp
+world ServerOP_UCSMailMessage	present	crates/world/src/zones/messages.rs	-	0x4003 world/zoneserver.cpp
+world ServerOP_UCSServerStatusRequest	present	crates/world/src/zones/messages.rs	-	0x4006 world/zoneserver.cpp
+world ServerOP_UpdateGroup	present	crates/world/src/zones/messages.rs	-	0x010a world/zoneserver.cpp
+world ServerOP_UpdateSpawn	present	crates/world/src/zones/messages.rs	-	0x003f world/zoneserver.cpp
+world ServerOP_Uptime	present	crates/world/src/zones/messages.rs	-	0x001d world/zoneserver.cpp
 world ServerOP_UsertoWorldReq	present	crates/world/src/login.rs	-	0xab02 world/login_server.cpp
 world ServerOP_UsertoWorldReqLeg	present	crates/world/src/login.rs	-	0xab00 world/login_server.cpp
-world ServerOP_VoiceMacro	present	crates/world/src/zones.rs	-	0x000f world/zoneserver.cpp
-world ServerOP_WWDialogueWindow	present	crates/world/src/zones.rs	-	0x4750 world/zoneserver.cpp
-world ServerOP_WWLDoNUpdate	present	crates/world/src/zones.rs	-	0x4751 world/zoneserver.cpp
-world ServerOP_WWMarquee	present	crates/world/src/zones.rs	-	0x4752 world/zoneserver.cpp
-world ServerOP_WWMessage	present	crates/world/src/zones.rs	-	0x4753 world/zoneserver.cpp
-world ServerOP_WWMove	present	crates/world/src/zones.rs	-	0x4754 world/zoneserver.cpp
-world ServerOP_WWSetEntityVariable	present	crates/world/src/zones.rs	-	0x4755 world/zoneserver.cpp
-world ServerOP_WWSignal	present	crates/world/src/zones.rs	-	0x4756 world/zoneserver.cpp
-world ServerOP_WWSpell	present	crates/world/src/zones.rs	-	0x4757 world/zoneserver.cpp
-world ServerOP_WWTaskUpdate	present	crates/world/src/zones.rs	-	0x4758 world/zoneserver.cpp
+world ServerOP_VoiceMacro	present	crates/world/src/zones/messages.rs	-	0x000f world/zoneserver.cpp
+world ServerOP_WWDialogueWindow	present	crates/world/src/zones/messages.rs	-	0x4750 world/zoneserver.cpp
+world ServerOP_WWLDoNUpdate	present	crates/world/src/zones/messages.rs	-	0x4751 world/zoneserver.cpp
+world ServerOP_WWMarquee	present	crates/world/src/zones/messages.rs	-	0x4752 world/zoneserver.cpp
+world ServerOP_WWMessage	present	crates/world/src/zones/messages.rs	-	0x4753 world/zoneserver.cpp
+world ServerOP_WWMove	present	crates/world/src/zones/messages.rs	-	0x4754 world/zoneserver.cpp
+world ServerOP_WWSetEntityVariable	present	crates/world/src/zones/messages.rs	-	0x4755 world/zoneserver.cpp
+world ServerOP_WWSignal	present	crates/world/src/zones/messages.rs	-	0x4756 world/zoneserver.cpp
+world ServerOP_WWSpell	present	crates/world/src/zones/messages.rs	-	0x4757 world/zoneserver.cpp
+world ServerOP_WWTaskUpdate	present	crates/world/src/zones/messages.rs	-	0x4758 world/zoneserver.cpp
 world ServerOP_WebInterfaceCall	present	crates/world/src/world.rs	-	0x002f world/web_interface.cpp
-world ServerOP_Who	present	crates/world/src/zones.rs	-	0x000b world/zoneserver.cpp
+world ServerOP_Who	present	crates/world/src/zones/messages.rs	-	0x000b world/zoneserver.cpp
 world ServerOP_ZAAuth	present	crates/world/src/launchers.rs	-	0x0025 world/launcher_link.cpp world/ucs.cpp world/zoneserver.cpp
-world ServerOP_ZoneBootup	present	crates/world/src/zones.rs	-	0x0006 world/zoneserver.cpp
-world ServerOP_ZonePlayer	present	crates/world/src/zones.rs	-	0x000c world/zoneserver.cpp
-world ServerOP_ZoneShutdown	present	crates/world/src/zones.rs	-	0x0005 world/zoneserver.cpp
-world ServerOP_ZoneStatus	present	crates/world/src/zones.rs	-	0x0007 world/zoneserver.cpp
-world ServerOP_ZoneToZoneRequest	present	crates/world/src/zones.rs	-	0x0023 world/zoneserver.cpp
+world ServerOP_ZoneBootup	present	crates/world/src/zones/messages.rs	-	0x0006 world/zoneserver.cpp
+world ServerOP_ZonePlayer	present	crates/world/src/zones/messages.rs	-	0x000c world/zoneserver.cpp
+world ServerOP_ZoneShutdown	present	crates/world/src/zones/messages.rs	-	0x0005 world/zoneserver.cpp
+world ServerOP_ZoneStatus	present	crates/world/src/zones/messages.rs	-	0x0007 world/zoneserver.cpp
+world ServerOP_ZoneToZoneRequest	present	crates/world/src/zones/messages.rs	-	0x0023 world/zoneserver.cpp
 zone ServerOP_AcceptWorldEntrance	present	crates/zone/src/worldserver.rs	-	0x0024 zone/worldserver.cpp
 zone ServerOP_AdventureClickDoorError	present	crates/zone/src/adventure.rs	-	0x015a zone/worldserver.cpp
 zone ServerOP_AdventureClickDoorReply	present	crates/zone/src/adventure.rs	-	0x0159 zone/worldserver.cpp

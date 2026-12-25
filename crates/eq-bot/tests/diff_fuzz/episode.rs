@@ -900,9 +900,10 @@ pub const KIT: (u8, u32) = (30, 17128);
 pub const KIT_PARTS: [u32; 2] = [1726, 5598];
 pub const KIT_RESULT: u32 = 9124;
 
-/// A play session of `seed`: one character does `len` or more things. Its setup is the episode of `seed`; the acts are
-/// those of further episodes of its class and level, with movement, consider, loot, death and return, foraging, fishing
-/// and doors between them. No cut: a session goes on.
+/// A play session of `seed`: one character does `len` or more things. Its setup is the episode of `seed`. It begins with
+/// what every session does (walk, consider, fight, loot, hand something in, camp), so even a short one has all of it; then
+/// the acts of that episode and of further ones of its class and level, with movement, consider, loot, death and return,
+/// foraging, fishing and doors between them. No cut: a session goes on.
 pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
     let mut s = generate(seed, cat)?;
     let who = Some((s.class, s.level));
@@ -916,6 +917,32 @@ pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
     }
     let mut distinct = s.spells();
     let mut r = Rng(seed ^ 0x5E55_1011);
+    let carried = (23..30u8).find(|slot| {
+        s.gear.iter().any(|g| g.0 == *slot) && tradeable(*slot, &s.gear, &s.store, &cat.nodrop)
+    });
+    let hand_in = match carried {
+        Some(slot) => slot,
+        None => {
+            let free = (23..30u8).find(|slot| s.gear.iter().all(|g| g.0 != *slot))?;
+            let loose: Vec<u32> = cat
+                .misc
+                .iter()
+                .copied()
+                .filter(|i| !cat.nodrop.contains(i))
+                .collect();
+            s.gear.push((free, *r.pick(&loose)?));
+            free
+        }
+    };
+    let backbone = [
+        Action::Walk(r.below(8) as u32),
+        Action::Consider,
+        Action::Melee(*r.pick(MELEE_SECONDS)?),
+        Action::Loot,
+        Action::Trade(u32::from(hand_in)),
+        Action::Zone,
+    ];
+    s.actions.splice(0..0, backbone);
     let mut k = 0u64;
     while s.actions.len() < len && k < len as u64 {
         k += 1;
@@ -1058,6 +1085,14 @@ mod tests {
             (base.class, base.level, base.npc)
         );
         assert!(!s.actions.iter().any(|a| matches!(a, Action::Cut(_))));
+        // however short, a session walks, considers, fights, loots, hands in and camps
+        for seed in 1..40 {
+            let short = session(seed, &cat, 1).unwrap();
+            let did: Vec<&str> = short.actions.iter().take(6).map(Action::kind).collect();
+            assert_eq!(did[..2], ["walk", "consider"]);
+            assert_eq!(did[3..], ["loot", "trade", "zone"]);
+            assert!(matches!(short.actions[2], Action::Melee(_)));
+        }
         assert!(!s.mates.is_empty() || !s.actions.iter().any(Action::needs_mates));
         // (a long one is cut in big pieces first)
         assert_eq!(

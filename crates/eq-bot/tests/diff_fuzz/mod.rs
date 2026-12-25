@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use eq_bot::net::Capture;
@@ -122,6 +123,8 @@ static ITEM_SPELLS: Mutex<std::collections::BTreeSet<u32>> =
     Mutex::new(std::collections::BTreeSet::new());
 /// every pair of the run
 static PAIRS: Mutex<Vec<Pair>> = Mutex::new(Vec::new());
+/// the longest one episode may take on one stack (seconds): the run's budget
+static ONE_MAX: AtomicU64 = AtomicU64::new(u64::MAX);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -843,11 +846,13 @@ async fn run_episode(
     db: (mysql_async::Pool, String),
     at: (u32, f32, f32, f32),
 ) -> EpRes {
-    let secs: u64 = 240
+    // (the run's budget also bounds one episode: its windows until then are compared)
+    let secs: u64 = (240
         + ep.actions
             .iter()
             .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
-            .sum::<u64>();
+            .sum::<u64>())
+    .min(ONE_MAX.load(Ordering::Relaxed));
     let mut res = EpRes {
         items_roll: rolls_items(&ep),
         ..EpRes::default()
@@ -2170,6 +2175,7 @@ fn fuzz(session: u64, minutes: u64, batch: u64) {
     std::fs::create_dir_all(&out).expect("the report folder");
     let started = Instant::now();
     let budget = Duration::from_secs(60 * env_u64("EQBOT_FUZZ_MINUTES", minutes));
+    ONE_MAX.store(budget.as_secs(), Ordering::Relaxed);
     let (base, size) = (
         env_u64("EQBOT_FUZZ_SEED", 1),
         env_u64("EQBOT_FUZZ_BATCH", batch),

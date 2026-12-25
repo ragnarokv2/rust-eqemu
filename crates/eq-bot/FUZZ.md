@@ -18,7 +18,11 @@ Finds behaviour differences between the upstream C++ servers (1d9cb5c) and the R
    - *deterministic*: a window whose outcome tokens (opcodes, message ids, kinds of swing) are the same on both stacks is
      compared packet by packet with `diff::compare` and the masks of `diff_cpp` (`masks()`) and `diff_melee` (damage folded);
      the rows the character leaves (book, gems, buffs, inventory, coin, level and experience, pet, pet buffs and pet
-     items) and its mates' inventory and coin are compared too;
+     items) and its mates' inventory and coin are compared too. Little is folded: a bystander's id (one no actor list names)
+     is paired one C++ id to one Rust id per window; the hits of one caster's spell on several targets are put in the order
+     of the targets (each server walks its lists its own way), everything else stays in the order sent; a tick of a
+     damage-over-time spell that ticks on one stack only is left out, that packet and no other. An episode that failed at
+     an action is compared up to it, without rows and rates;
    - *random outcomes*: per cell (the action and its spell or skill, and the action kind as a whole) the rate of each token,
      the swing outcomes and the mean of the damage are tested between the stacks over the whole run: two-proportion z or
      Welch z, `|z| > 4`, at least 8 samples (30 for a mean) per side, a gap of 10 % (5 % for a mean).
@@ -41,12 +45,14 @@ EQBOT_FUZZ=1 EQBOT_FUZZ_MINUTES=90 EQBOT_FUZZ_SEED=1 EQBOT_FUZZ_OUT=target/fuzz 
 
 `EQBOT_FUZZ_BATCH` (24 episodes per batch), `EQBOT_FUZZ_PAR` (8 bots at a time per stack), `EQBOT_FUZZ_SHRINK` (5
 clusters shrunk), `EQBOT_FUZZ_DEBUG=1` (every window's tokens in the log). Replay: `EQBOT_FUZZ_REPLAY=<episodes.txt or
-a file with one episode>`. The test fails only when no batch could run; differences are the report's, not a failure.
+a file with one episode>`. The test fails only when no batch could run or no window was compared; differences are the
+report's, not a failure.
 
 ## Play sessions
 
 `EQBOT_FUZZ_SESSION=<n>` plays one character for `n` or more acts in place of a short episode (150 is about a quarter
-of an hour). The setup is the episode of the seed; the acts are those of further episodes of its class and level
+of an hour). The setup is the episode of the seed. Every session begins with a walk, a consider, a fight, its loot, a
+hand-in and a camp; then come the acts of that episode and of further ones of its class and level
 (melee, casts, skills, pet, group, raid, trade, merchant, camp), with a walk, a consider, a loot, a death and the way
 back, foraging, fishing, doors, a combine in a tradeskill kit and a walk through a zone line into the second zone and
 back through another between them (`act cross`; the two lines of each character are added to `zone_points`, both zones
@@ -61,9 +67,11 @@ A rolled window does not hide everything: the items a character started with mus
 the experience must match when both sides killed as often, and a buff's duration must match at the moment it lands.
 `EQBOT_FUZZ_PROGRESS=1` prints each act as it begins.
 
-Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session (about five minutes), without the reducer
-(`EQBOT_FUZZ_SHRINK=0`: a cut-down session may take longer than the whole batch). It
-fails only when the batch cannot run; the differences are in its `report.md`.
+Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session, seeded with the run number
+(`EQBOT_FUZZ_SEED`, printed in the first line of the log), without the reducer (`EQBOT_FUZZ_SHRINK=0`: a cut-down
+session may take longer than the whole batch). One session takes at most the run's minutes on each stack. It fails when
+the batch cannot run or no window was compared; the differences are in its `report.md`, as are the sessions that did not
+finish.
 
 ```
 EQBOT_FUZZ=1 EQBOT_FUZZ_SESSION=150 EQBOT_FUZZ_MINUTES=120 EQBOT_FUZZ_BATCH=8 EQBOT_FUZZ_SEED=1 \

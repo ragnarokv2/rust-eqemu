@@ -411,7 +411,10 @@ jobs:
         run: cargo test -p eq-bot --test diff_cpp diff_pets_ -- --nocapture --test-threads 1
       - name: Play sessions, five minutes (crates/eq-bot/FUZZ.md)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'sessions') }}
+        timeout-minutes: 20
         env:
+          # another session every run; the log's first line prints it
+          EQBOT_FUZZ_SEED: ${{ github.run_number }}
           EQBOT_FUZZ_SHRINK: 0
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu

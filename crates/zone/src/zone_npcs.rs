@@ -1599,16 +1599,20 @@ impl Server {
         self.ai_events();
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for &id in &ids {
-            if self
-                .entity
-                .npcs
-                .get(&id)
-                .is_some_and(|n| n.aura.is_some() || n.asleep)
-            {
+            let Some(n) = self.entity.npcs.get(&id) else {
+                continue;
+            };
+            // nothing below acts for an NPC with no one to fight, forget or calm down, which is most of them
+            let idle = n.combat.hate.is_empty()
+                && !n.combat.enraged
+                && n.combat.feign_memory.is_empty()
+                && n.combat.target.is_none()
+                && n.combat.timers.timed_for.is_none();
+            if n.aura.is_some() || n.asleep || idle {
                 continue;
             }
             // Bot::Process does not run NPC::Process: no hate list ageing, enrage, tether or feign memory
-            if self.entity.npcs.get(&id).is_none_or(|n| n.bot.is_none()) {
+            if n.bot.is_none() {
                 self.npc_engaged_upkeep(id);
                 self.npc_feign_memory_tick(id);
             }

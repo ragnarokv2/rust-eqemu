@@ -453,7 +453,7 @@ async fn start(db: Db, id: u32, name: String, account: u32, s: &Setup) -> Sessio
         }
     }
     // the world connection stays open for the life of the zone task
-    std::mem::forget(world);
+    Box::leak(Box::new(world));
     let mut client = FakeClient::connect(port).await;
     client.zone_entry(name.as_bytes());
     let (_, self_spawn) = client.wait_for(ops::OP_ZoneEntry).await;

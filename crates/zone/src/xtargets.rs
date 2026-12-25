@@ -260,10 +260,19 @@ impl Server {
     /// Client::ProcessXTargetAutoHaters: drop auto slots whose mob no longer hates, close the gaps, fill the
     /// empty slots with new haters; the client hears about the slots that changed.
     pub(crate) fn process_xtarget_auto_haters(&mut self, client: u16) {
-        let haters: Vec<(u16, Vec<u8>)> = self
+        // a mob that hates the client itself is one `Client::AddAutoXTarget` put in a slot, which writes no name
+        // there; only the haters of the others in the group or raid bring theirs
+        let haters: Vec<(u16, Option<Vec<u8>>)> = self
             .xtarget_haters(client)
             .into_iter()
-            .map(|h| (h, self.mob_clean_name_bytes(h).unwrap_or_default()))
+            .map(|h| {
+                let direct = self
+                    .entity
+                    .npcs
+                    .get(&h)
+                    .is_some_and(|n| n.combat.hate.seq_of(client).is_some());
+                (h, self.mob_clean_name_bytes(h).filter(|_| !direct))
+            })
             .collect();
         let enabled = self.xtarget_available();
         let Some(c) = self.entity.clients.get_mut(&client) else {
@@ -306,7 +315,9 @@ impl Server {
                 let held = c.xt.has(h);
                 if !held && let Some(slot) = empty.pop_front() {
                     c.xt.slots[slot].id = h;
-                    c.xt.slots[slot].name = name;
+                    if let Some(name) = name {
+                        c.xt.slots[slot].name = name;
+                    }
                     dirty.push(slot);
                 }
             }
@@ -824,33 +835,41 @@ mod tests {
         );
     }
 
-    /// A slot that empties keeps its mob's name, which goes out with id 0 (`Client::ProcessXTargetAutoHaters`
-    /// and `Client::RemoveXTarget` set the id only). Before, the name was cleared.
+    /// A slot that empties sends the name it holds with id 0 (`Client::ProcessXTargetAutoHaters` and
+    /// `Client::RemoveXTarget` set the id only). `Client::AddAutoXTarget` writes no name, so a mob that hates
+    /// the client leaves none behind; a group member's hater does. Before, both left the name.
     #[test]
-    fn an_emptied_auto_slot_keeps_the_name_of_its_mob() {
+    fn an_emptied_auto_slot_keeps_only_a_name_it_was_given() {
         let (mut s, me, orcs) = fixture();
-        s.entity
-            .npcs
-            .get_mut(&orcs[0])
-            .unwrap()
-            .combat
-            .hate
-            .add(me, 5, 0);
-        s.process_xtarget_auto_haters(me);
-        let filled = packets(&mut s, me).remove(0);
-        s.entity
-            .npcs
-            .get_mut(&orcs[0])
-            .unwrap()
-            .combat
-            .hate
-            .remove(me);
-        s.process_xtarget_auto_haters(me);
-        let emptied = packets(&mut s, me).remove(0);
-        // max, count, slot, state, id, name
-        assert_eq!(emptied[12..17], [0, 0, 0, 0, 0]);
-        assert!(filled.len() > 18, "a name went out");
-        assert_eq!(emptied[17..], filled[17..]);
+        let mut other = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        other.client_state = ClientState::Connected;
+        other.conn_state = ConnState::ClientConnectFinished;
+        other.name = b"Friend".to_vec();
+        let other = s.entity.add_client(other);
+        let mut group = crate::groups::Group::new(9, "Hater".into());
+        group.add_member("Hater".into(), 1, false);
+        group.add_member("Friend".into(), 2, false);
+        s.groups.groups.insert(9, group);
+        for (hated, kept) in [(me, false), (other, true)] {
+            let orc = &mut s.entity.npcs.get_mut(&orcs[0]).unwrap().combat.hate;
+            orc.add(hated, 5, 0);
+            s.process_xtarget_auto_haters(me);
+            let filled = packets(&mut s, me).remove(0);
+            assert!(filled.len() > 18, "a name went out");
+            s.entity
+                .npcs
+                .get_mut(&orcs[0])
+                .unwrap()
+                .combat
+                .hate
+                .remove(hated);
+            s.process_xtarget_auto_haters(me);
+            let emptied = packets(&mut s, me).remove(0);
+            // max, count, slot, state, id, name
+            assert_eq!(emptied[12..17], [0, 0, 0, 0, 0]);
+            let name = if kept { &filled[17..] } else { &[0][..] };
+            assert_eq!(&emptied[17..], name, "kept: {kept}");
+        }
     }
 
     /// Client:ClearXTargets: every held slot empties and goes out in one bulk packet

@@ -384,6 +384,22 @@ impl Server {
         already
     }
 
+    /// The (source, target) `Mob::SpellOnTarget` writes into its action packets and the OP_Damage after them
+    /// (spells.cpp:3964-3999): a hidden GM's cast names the target as its source, so does a harmful spell of a client
+    /// on a client, and BindSight names the caster as its target
+    fn spell_action_ids(&self, caster: u16, target: u16, entry: &SpellData) -> (u16, u16) {
+        let from_target = self.entity.clients.get(&caster).is_some_and(|c| {
+            c.gm_hide_me || (entry.formula.detrimental && self.entity.clients.contains_key(&target))
+        });
+        let source = if from_target { target } else { caster };
+        let target = if entry.formula.effect_id.contains(&73) {
+            caster
+        } else {
+            target
+        };
+        (source, target)
+    }
+
     /// SpellOnTarget's "actual cast action" (zone/spells.cpp:3957-4021): "we do this first, that way we get the
     /// particles even if the spell doesn't land": the caster, the target and those near the target get the action
     /// (effect_flag 0) before the checks that can end the landing (the target's level for a buff, a blocked buff,
@@ -400,8 +416,7 @@ impl Server {
             return;
         };
         let mut action: Action_Struct = pod::zeroed();
-        action.target = target;
-        action.source = caster;
+        (action.source, action.target) = self.spell_action_ids(caster, target, entry);
         action.level = u16::from(m.level);
         action.instrument_mod = imod as _;
         action.hit_heading = from.pos[3];
@@ -959,8 +974,7 @@ impl Server {
             && let Some(from) = self.combat_body(caster)
         {
             let mut action: Action_Struct = pod::zeroed();
-            action.target = target;
-            action.source = caster;
+            (action.source, action.target) = self.spell_action_ids(caster, target, entry);
             action.level = u16::from(m.level);
             action.instrument_mod = imod as _;
             action.hit_heading = from.pos[3];
@@ -997,8 +1011,8 @@ impl Server {
                     crate::filtered_msgs::F_NPC_SPELLS
                 };
                 let damage = eq_rof2::structs::emu::CombatDamage_Struct {
-                    target,
-                    source: caster,
+                    target: action.target,
+                    source: action.source,
                     r#type: action.r#type,
                     spellid: entry.id,
                     damage: 0,

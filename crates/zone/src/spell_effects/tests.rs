@@ -615,6 +615,37 @@ async fn heal_aggro_skips_bots_and_pets_but_not_swarm_pets() {
     assert!(drew(foes[4]), "a swarm pet");
 }
 
+/// `Mob::SpellOnTarget` (spells.cpp:3964-3999): the action of a BindSight names the caster as its target, the action
+/// of a harmful spell of a client on a client, or of a hidden GM, the target as its source. Before, always the caster
+/// as source and the target as target.
+#[tokio::test]
+async fn a_spell_action_names_source_and_target_as_upstream_does() {
+    let (mut s, caster, npc) = zone_fixture();
+    let c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+    let other = s.entity.add_client(c);
+    let mob = s.spell_mob(caster).unwrap();
+    let plain = spell(1, 0, 1, 0, false);
+    let sight = spell(2, 73, 1, 0, false);
+    let harm = spell(3, 0, 1, 0, true);
+    let ids = |s: &mut Server, target: u16, entry: &SpellData| {
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.send_spell_action(caster, target, &mob, entry, 10);
+        s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Action)
+            .and_then(|(_, b)| pod::read::<Action_Struct>(b).ok())
+            .map(|a| (a.source, a.target))
+            .unwrap()
+    };
+    assert_eq!(ids(&mut s, npc, &plain), (caster, npc));
+    assert_eq!(ids(&mut s, npc, &sight), (caster, caster));
+    assert_eq!(ids(&mut s, npc, &harm), (caster, npc));
+    assert_eq!(ids(&mut s, other, &harm), (other, other));
+    s.entity.clients.get_mut(&caster).unwrap().gm_hide_me = true;
+    assert_eq!(ids(&mut s, npc, &plain), (npc, npc));
+}
+
 /// A Bind Sight buff is the caster's, wherever the spell is aimed (`caster->AddBuff(caster, spell_id)`, spell_effects.cpp:109-113),
 /// unless the cast has a level override, which buffs the target (:89-96); the cast counts as taken (spells.cpp:2590).
 #[tokio::test]

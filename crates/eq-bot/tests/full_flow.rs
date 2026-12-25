@@ -2225,4 +2225,5 @@ end
         }
     })
     .await;
+    eq_bot::time::assert_kept_up();
 }

@@ -16,6 +16,8 @@ jobs:
       # the vendored LuaJIT (mlua) builds with cc and make, both on the runner
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # the fast clock of a test build (docs/adr/0005-test-clock.md) is off above: it must keep compiling
+      - run: cargo clippy -p eq-bot --all-targets --features fast -- -D warnings && cargo test -p eq-clock --features fast
       # no EQEmu server here: the database and server tests skip themselves
       - run: cargo test --workspace
       # every test of diff_cpp is in exactly one step of the Acceptance and Fuzz workflows

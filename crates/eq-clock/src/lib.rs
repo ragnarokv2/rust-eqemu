@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime};
 mod lag;
 mod rate;
 
-pub use lag::{Lag, lagged};
+pub use lag::{Lag, take_lagged};
 pub use rate::{speed, sql_now, sql_unix_time};
 
 /// A point in game time: `std::time::Instant` whose differences count [`speed`] times.

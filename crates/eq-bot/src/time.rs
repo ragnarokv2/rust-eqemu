@@ -15,6 +15,14 @@ pub async fn sleep(game: Duration) {
     eq_clock::real::sleep(length(game, eq_clock::speed())).await;
 }
 
+/// Fails a fast run in which a zone of this process fell behind: its results prove nothing.
+pub fn assert_kept_up() {
+    assert!(
+        !eq_clock::take_lagged(),
+        "a zone could not keep up with EQ_CLOCK: use a lower speed"
+    );
+}
+
 /// What `cargo build` of a server the bots start takes, so that it reads `EQ_CLOCK` like the bots do.
 pub fn cargo_features() -> &'static [&'static str] {
     if eq_clock::speed() > 1 {

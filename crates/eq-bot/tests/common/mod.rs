@@ -1312,6 +1312,8 @@ where
         }
         drop(c);
         pool.disconnect().await.ok();
+        // first: a scenario that failed on a slow machine says so
+        eq_bot::time::assert_kept_up();
         if let Err(e) = res {
             std::panic::resume_unwind(e.into_panic());
         }

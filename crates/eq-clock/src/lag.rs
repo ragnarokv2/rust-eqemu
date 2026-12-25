@@ -12,9 +12,9 @@ const WINDOW: Duration = Duration::from_secs(2);
 
 static LAGGED: AtomicBool = AtomicBool::new(false);
 
-/// Whether any loop of this process fell behind in a fast run.
-pub fn lagged() -> bool {
-    LAGGED.load(Ordering::Relaxed)
+/// Whether any loop of this process fell behind in a fast run since the last call.
+pub fn take_lagged() -> bool {
+    LAGGED.swap(false, Ordering::Relaxed)
 }
 
 #[derive(Default)]

@@ -1363,6 +1363,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     }
     drop(conn);
     pool.disconnect().await.ok();
+    eq_bot::time::assert_kept_up();
 
     report
 }

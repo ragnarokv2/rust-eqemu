@@ -1653,6 +1653,8 @@ pub async fn serve(
     });
     let status = s.hosted.as_ref().map(|h| h.status.clone());
     let mut was_loaded = false;
+    // a fast test run only: nothing at speed 1
+    let mut lag = eq_clock::Lag::default();
     while s.running {
         if let Some(st) = &status {
             let loaded = s.is_zone_loaded();
@@ -1691,6 +1693,9 @@ pub async fn serve(
                     st.last_counts = [in_use, npcs, corpses];
                 }
                 s.process().await;
+                if let Some(mean) = lag.step(s.numclients > 0) {
+                    log!(Error, "The zone cannot keep up with EQ_CLOCK: {mean:?} a step where 32ms are due");
+                }
                 if let Some(m) = &s.metrics {
                     m.tick_done(t0.elapsed(), loop_stats::thread_cpu() - c0);
                     m.update(&s);

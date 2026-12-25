@@ -25,7 +25,7 @@ the wall clock.
 - The date is `anchor + (wall - anchor) * speed`, a function of the wall date alone: every process agrees, and a
   restart with the same setting continues the date (the downtime counted at speed, so no saved time is in the
   future).
-- A zone that cannot keep up sets `eq_clock::lagged()` and the bot harness fails the run.
+- A zone that cannot keep up sets `eq_clock::take_lagged()` and the bot harness fails the run.
 
 ## Consequences
 - Without the feature every call is the call of the standard library or tokio behind an inlined newtype, and the SQL

@@ -41,6 +41,9 @@ use crate::inventory_profile::{INVALID_INDEX, invbag, invslot};
 use crate::item_instance::ItemInstance;
 use crate::servertalk::OP_BUYER_MESSAGING;
 
+#[cfg(test)]
+mod save_tests;
+
 /// `BarterBuyerActions`
 mod act {
     pub const BUYER_SEARCH: u32 = 0;
@@ -1936,6 +1939,16 @@ impl Server {
             return Err(Refused::NotSaved);
         }
         let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
+        // `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
+        // neither tells the client
+        if let Some(b) = self.cl(buyer) {
+            b.take_money_from_pp(total, false);
+        }
+        // the purse was checked against the same plan: nothing is left over
+        if let Some(s) = self.cl(seller) {
+            let unpaid = s.add_money_what_fits(total, false);
+            debug_assert_eq!(unpaid, 0);
+        }
         // the incoming items reuse slots just emptied
         // what each side received is saved: what left the other is not dropped however late
         self.items.moving = true;
@@ -1946,19 +1959,12 @@ impl Server {
             if let Some(c) = self.entity.clients.get(&id) {
                 crate::inventory::as_it_stands(&mut out, &c.items.inv);
             }
+            // each side's coin commits with what left it: a crash never leaves one without the other
+            self.hold_coin(id);
+            out.extend(self.take_held_saves(true));
             self.submit_held_saves(character, out).await;
         }
         self.items.moving = false;
-        // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
-        // neither tells the client
-        if let Some(b) = self.cl(buyer) {
-            b.take_money_from_pp(total, false);
-        }
-        // the purse was checked against the same plan: nothing is left over
-        if let Some(s) = self.cl(seller) {
-            let unpaid = s.add_money_what_fits(total, false);
-            debug_assert_eq!(unpaid, 0);
-        }
         Ok(Sale {
             line: line_at,
             quantity,

@@ -317,12 +317,15 @@ impl Connection {
         if p.len() < 2 {
             return;
         }
+        // bytes_after_decode counts each datagram once, at its decoded size
         if p[0] == 0 && (p[1] == OP_KEEPALIVE || p[1] == OP_OUTBOUND_PING) {
+            self.stats.bytes_after_decode += p.len() as u64;
             return;
         }
         if can_be_encoded(p) {
             if !self.validate_crc(p) {
                 eq_log::warn!("[net] tossed packet that failed CRC of type {:#x}", p[1]);
+                self.stats.bytes_after_decode += p.len() as u64;
                 return;
             }
             let mut body = p[..p.len() - self.crc_bytes].to_vec();
@@ -339,8 +342,10 @@ impl Connection {
                     _ => {}
                 }
             }
+            self.stats.bytes_after_decode += body.len() as u64;
             self.decoded(&body, now, 1);
         } else {
+            self.stats.bytes_after_decode += p.len() as u64;
             self.decoded(p, now, 1);
         }
     }
@@ -348,9 +353,6 @@ impl Connection {
     /// DaybreakConnection::ProcessDecodedPacket. `depth` counts the protocol packets this one is
     /// nested in, itself included.
     fn decoded(&mut self, p: &[u8], now: Instant, depth: u8) {
-        if depth == 0 {
-            self.stats.bytes_after_decode += p.len() as u64;
-        }
         if p.is_empty() {
             return;
         }
@@ -1399,6 +1401,338 @@ mod tests {
         assert_eq!(c.incoming.len(), MAX_HELD_PACKETS + 1);
         assert!(c.streams[0].queue.is_empty());
         assert_eq!(c.streams[0].seq_in, MAX_HELD_PACKETS as u16 + 1);
+    }
+
+    /// CompareSequence's window: up to 10000 ahead is future, further is past; mirrored behind.
+    #[test]
+    fn sequence_window_edges() {
+        assert_eq!(compare_sequence(0, 10000), Order::Future);
+        assert_eq!(compare_sequence(0, 10001), Order::Past);
+        assert_eq!(compare_sequence(10000, 0), Order::Past);
+        assert_eq!(compare_sequence(10001, 0), Order::Future);
+    }
+
+    #[test]
+    fn stat_request_and_response_record_the_peer_counts() {
+        let now = Instant::now();
+        let mut c = server(now);
+        for (op, at, sent, recv) in [
+            (OP_SESSION_STAT_REQUEST, 24, 1u64 << 40 | 5, 6),
+            (OP_SESSION_STAT_RESPONSE, 24, 7, 8),
+        ] {
+            let mut p = vec![0, op];
+            p.resize(at, 0);
+            p.extend(sent.to_be_bytes());
+            p.extend(u64::to_be_bytes(recv));
+            c.process_packet(&with_crc(p, 0xdeadbeef), now);
+            let s = c.stats();
+            assert_eq!(s.sync_remote_sent_packets, sent);
+            assert_eq!(s.sync_remote_recv_packets, recv);
+        }
+    }
+
+    #[test]
+    fn backlog_counts_sent_held_and_unread() {
+        let now = Instant::now();
+        let mut c = server(now);
+        c.tick(now);
+        assert_eq!(c.backlog(), 0);
+        c.queue_packet(&[1, 1], now); // waits in the datagram buffer and for its ack
+        c.queue_packet(&[1, 2], now);
+        let buffered = c.held;
+        assert_eq!(c.streams[0].sent.len(), 2);
+        c.process_packet(&pkt(0, &[1, 3]), now); // unread; its ack joins the buffer
+        assert_eq!(c.backlog(), 2 + c.held + 1);
+        assert!(c.held > buffered);
+    }
+
+    #[test]
+    fn only_a_session_request_opens_a_session() {
+        let now = Instant::now();
+        for i in [0, 1] {
+            let mut r = session_request(1, 512);
+            r[i] = 9;
+            assert!(Connection::new_server(&r, 1, now, Opts::default()).is_none());
+        }
+    }
+
+    #[test]
+    fn short_and_look_alike_packets() {
+        let now = Instant::now();
+        let mut c = server(now);
+        // app data whose second byte is the keepalive opcode is still app data
+        c.process_packet(&with_crc(vec![1, OP_KEEPALIVE], 0xdeadbeef), now);
+        assert_eq!(c.incoming.pop_front().unwrap(), vec![1, OP_KEEPALIVE]);
+        // a reliable packet with no payload is acked and takes its sequence number
+        c.process_packet(&pkt(0, &[]), now);
+        assert_eq!(c.streams[0].seq_in, 1);
+        // a two byte protocol packet is handled
+        c.process_packet(&with_crc(vec![0, OP_SESSION_DISCONNECT], 0xdeadbeef), now);
+        assert_eq!(c.status, Status::Disconnecting);
+        // while disconnecting a fragment is still taken (the C++ only turns away whole packets)
+        let mut f = vec![0, OP_FRAGMENT, 0, 1];
+        f.extend(100u32.to_be_bytes());
+        c.process_packet(&with_crc(f, 0xdeadbeef), now);
+        assert_eq!(c.streams[0].seq_in, 2);
+    }
+
+    #[test]
+    fn crc_sizes() {
+        let now = Instant::now();
+        let mut c = server(now);
+        c.crc_bytes = 0;
+        c.process_packet(&[1, 2], now);
+        assert_eq!(c.incoming.pop_front().unwrap(), vec![1, 2]);
+        c.crc_bytes = 4;
+        c.process_packet(&[1, 2, 3], now); // shorter than the CRC
+        assert!(c.incoming.is_empty());
+        let mut p = vec![1, 2, 3];
+        p.extend(crc32_keyed(&p, 0xdeadbeef).to_be_bytes());
+        c.process_packet(&p, now);
+        assert_eq!(c.incoming.pop_front().unwrap(), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn app_combined_two_byte_length_with_one_ff() {
+        let now = Instant::now();
+        let mut c = server(now);
+        let mut p = vec![0, OP_APP_COMBINED, 2, 1, 1, 0xFF, 0x00, 0xFF];
+        p.extend([1u8; 255]);
+        c.process_packet(&with_crc(p, 0xdeadbeef), now);
+        assert_eq!(c.incoming.len(), 2);
+        assert_eq!(c.incoming[1].len(), 255);
+    }
+
+    /// `[0, OP_COMBINED]` around one protocol packet.
+    fn combined(inner: Vec<u8>) -> Vec<u8> {
+        let mut p = vec![0, OP_COMBINED, inner.len() as u8];
+        p.extend(inner);
+        p
+    }
+
+    #[test]
+    fn nesting_limit_holds_inside_a_fragment() {
+        let now = Instant::now();
+        let app = vec![0, OP_APP_COMBINED, 2, 1, 1];
+        // as a datagram: the third level is taken
+        let mut c = server(now);
+        c.process_packet(&with_crc(combined(combined(app.clone())), 0xdeadbeef), now);
+        assert_eq!(c.incoming.len(), 1);
+        // the same inside a fragment is one level deeper and dropped
+        c.incoming.clear();
+        let whole = combined(combined(app));
+        let mut first = vec![0, OP_FRAGMENT, 0, 0];
+        first.extend((whole.len() as u32).to_be_bytes());
+        let mut rest = vec![0, OP_FRAGMENT, 0, 1];
+        rest.extend(&whole);
+        for f in [first, rest] {
+            c.process_packet(&with_crc(f, 0xdeadbeef), now);
+        }
+        assert_eq!(c.streams[0].seq_in, 2);
+        assert!(c.incoming.is_empty());
+    }
+
+    #[test]
+    fn limits_are_inclusive() {
+        let now = Instant::now();
+        let mut c = server(now);
+        // the longest packet held out of order
+        c.process_packet(&pkt(1, &vec![1; MAX_PACKET_SIZE as usize]), now);
+        c.process_packet(&pkt(2, &vec![1; MAX_HELD_LEN - 4]), now);
+        c.process_packet(&pkt(3, &vec![1; MAX_HELD_LEN - 3]), now);
+        assert_eq!(c.streams[0].queue.len(), 2);
+        // a fragment total of exactly the maximum is accepted
+        let mut f = vec![0, OP_FRAGMENT, 0, 0];
+        f.extend(c.opts.max_fragment_total.to_be_bytes());
+        c.process_packet(&with_crc(f, 0xdeadbeef), now);
+        assert_eq!(c.status, Status::Connected);
+    }
+
+    // The timers of the C++ connection loop: every limit is "longer than"
+    #[test]
+    fn keepalive_and_stale_timers() {
+        let t0 = Instant::now();
+        let at = |ms| t0 + Duration::from_millis(ms);
+        let mut c = server(t0);
+        c.outgoing.clear();
+        assert!(c.tick(at(9000)));
+        assert!(c.outgoing.is_empty());
+        assert!(c.tick(at(9001)));
+        // 2 bytes and the CRC
+        assert_eq!(c.outgoing[0].len(), 4);
+        assert_eq!(unwrap_out(&mut c), [vec![0, OP_KEEPALIVE]]);
+        assert!(c.tick(at(60000)));
+        assert!(!c.tick(at(60001)));
+
+        let mut c = Connection::new_client(7, t0);
+        c.outgoing.clear();
+        assert!(c.tick(at(500)));
+        assert!(c.outgoing.is_empty());
+        assert!(c.tick(at(501)));
+        assert_eq!(c.outgoing.len(), 1);
+        assert!(c.tick(at(5000)));
+        assert!(!c.tick(at(5001)));
+    }
+
+    #[test]
+    fn close_says_goodbye_and_lingers() {
+        let t0 = Instant::now();
+        let mut c = server(t0);
+        c.outgoing.clear();
+        c.close(t0);
+        assert_eq!(unwrap_out(&mut c)[0][1], OP_SESSION_DISCONNECT);
+        assert!(c.tick(t0 + Duration::from_millis(1999)));
+        assert!(!c.tick(t0 + Duration::from_millis(2001)));
+    }
+
+    #[test]
+    fn data_budget_refills_each_tick_up_to_the_rate() {
+        let t0 = Instant::now();
+        let opts = Opts {
+            outgoing_data_rate: 2.0,
+            ..Opts::default()
+        };
+        let mut c = Connection::new_server(&session_request(1, 512), 0xdeadbeef, t0, opts).unwrap();
+        c.process_packet(&session_request(1, 512), t0);
+        c.queue_packet(&[1; 300], t0);
+        c.flush(t0);
+        let before = c.stats().datarate_remaining;
+        c.tick(t0);
+        // 16 ms (60 Hz) of 2 KB/s
+        let added = c.stats().datarate_remaining - before;
+        assert!((added - 0.032).abs() < 1e-9, "{added}");
+        for _ in 0..100 {
+            c.tick(t0);
+        }
+        assert_eq!(c.stats().datarate_remaining, 2.0);
+        for _ in 0..8 {
+            c.queue_packet(&[1; 300], t0);
+            c.flush(t0);
+        }
+        assert_eq!(c.stats().dropped_datarate_packets, 2);
+    }
+
+    // InternalBufferedSend flushes only when the datagram would be longer than the maximum; a packet alone goes bare
+    #[test]
+    fn combined_datagram_may_fill_the_maximum() {
+        let t0 = Instant::now();
+        for (len, datagrams) in [(249, vec![512]), (250, vec![255, 256])] {
+            let mut c = server(t0);
+            c.outgoing.clear();
+            c.queue_packet(&[1; 249], t0);
+            c.queue_packet(&vec![1; len], t0);
+            c.flush(t0);
+            let got: Vec<usize> = c.outgoing.iter().map(Vec::len).collect();
+            assert_eq!(got, datagrams);
+        }
+        // a 255 byte packet is still held back to be combined
+        let mut c = server(t0);
+        c.outgoing.clear();
+        c.queue_packet(&[1; 251], t0);
+        c.queue_packet(&[1; 10], t0);
+        c.flush(t0);
+        assert_eq!(c.outgoing.iter().map(Vec::len).collect::<Vec<_>>(), [275]);
+    }
+
+    // ProcessPacket: keepalives and bad CRCs count at wire size, the rest after decoding
+    #[test]
+    fn bytes_after_decode_counts_each_datagram_once() {
+        let t0 = Instant::now();
+        let mut c = server(t0);
+        c.encode_passes = [ENCODE_COMPRESSION, 0];
+        let mut count = |p: &[u8]| {
+            let before = c.stats().bytes_after_decode;
+            c.process_packet(p, t0);
+            c.stats().bytes_after_decode - before
+        };
+        assert_eq!(count(&[0, OP_KEEPALIVE]), 2);
+        assert_eq!(count(&session_request(1, 512)), 14);
+        assert_eq!(count(&[0, OP_PACKET, 9, 9, 9, 9]), 6);
+        // a stored (0xa5) body of five bytes: the marker and the CRC do not count
+        let mut wire = vec![0, OP_PACKET, 0xa5, 0, 0, 1, 2, 3];
+        let crc = crc32_keyed(&wire, 0xdeadbeef) as u16;
+        wire.extend(crc.to_be_bytes());
+        assert_eq!(count(&wire), 7);
+    }
+
+    #[test]
+    fn send_encodes_compression_in_either_place_and_four_byte_crc() {
+        let t0 = Instant::now();
+        let mut c = server(t0);
+        c.encode_passes = [ENCODE_XOR, ENCODE_COMPRESSION];
+        c.crc_bytes = 4;
+        c.outgoing.clear();
+        let (before, sent) = (c.stats().bytes_before_encode, c.stats().sent_bytes);
+        c.queue_packet(&[1; 100], t0);
+        c.flush(t0);
+        assert_eq!(c.stats().bytes_before_encode, before + 104);
+        assert_eq!(c.stats().sent_bytes, sent + 104);
+        let wire = c.outgoing.remove(0);
+        let (body, crc) = wire.split_at(wire.len() - 4);
+        assert_eq!(crc, crc32_keyed(body, 0xdeadbeef).to_be_bytes());
+        // compression was last, so it comes off first
+        assert_eq!(body[2], 0x5a);
+        let mut plain = body.to_vec();
+        decompress(&mut plain, 2);
+        xor_decode(&mut plain, 2, 0xdeadbeef);
+        assert_eq!(&plain[4..], [1; 100]);
+    }
+
+    #[test]
+    fn stored_body_of_one_byte_decompresses() {
+        let mut p = vec![0, OP_PACKET, 0xa5, 7];
+        decompress(&mut p, 2);
+        assert_eq!(p, [0, OP_PACKET, 7]);
+    }
+
+    // ProcessResend: the counters, and MAX_CLIENT_RECV_PACKETS / BYTES_PER_WINDOW
+    #[test]
+    fn resend_counts_by_kind_and_stops_at_the_window() {
+        let t0 = Instant::now();
+        // past the first delay: 500 ms rolling ping * 1.25 + 30
+        let later = t0 + Duration::from_millis(656);
+        let resent = |packets: &[usize]| {
+            let mut c = server(t0);
+            for &n in packets {
+                c.queue_packet(&vec![1; n], t0);
+            }
+            c.tick(t0);
+            assert_eq!(c.stats().resent_packets, 0);
+            c.tick(later);
+            let s = c.stats();
+            (s.resent_packets, s.resent_full, s.resent_fragments)
+        };
+        assert_eq!(resent(&[10, 1200]), (4, 1, 3));
+        assert_eq!(resent(&[10; 301]), (300, 300, 0));
+        // fragments of 509 bytes: 282 of them are the first to reach 140 KB
+        assert_eq!(resent(&[200_000]), (282, 0, 282));
+    }
+
+    // Ack(stream): the acknowledgement names the stream it is for
+    #[test]
+    fn acks_carry_the_stream_number() {
+        let t0 = Instant::now();
+        let mut c = server(t0);
+        c.outgoing.clear();
+        for seq in [0, 5] {
+            let p = vec![0, OP_PACKET + 1, 0, seq, 1, 0];
+            c.process_packet(&with_crc(p, 0xdeadbeef), t0);
+        }
+        c.flush(t0);
+        let ops: Vec<u8> = unwrap_out(&mut c).iter().map(|p| p[1]).collect();
+        assert_eq!(ops, [OP_ACK + 1, OP_OUT_OF_ORDER_ACK + 1]);
+    }
+
+    // OutOfOrderAck: rolling ping = (2 * rolling + round trip) / 3, from 500
+    #[test]
+    fn out_of_order_ack_moves_the_rolling_ping() {
+        let t0 = Instant::now();
+        let mut c = server(t0);
+        c.queue_packet(&[1, 0], t0);
+        let ack = with_crc(vec![0, OP_OUT_OF_ORDER_ACK, 0, 0], 0xdeadbeef);
+        c.process_packet(&ack, t0 + Duration::from_millis(200));
+        assert_eq!(c.stats().avg_ping, 400);
+        assert_eq!(c.unacked(), 0);
     }
 
     #[test]

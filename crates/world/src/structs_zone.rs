@@ -16,7 +16,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerDisbandGroup_Struct, instance_id) == 4);
         assert!(core::mem::offset_of!(ServerDisbandGroup_Struct, groupid) == 6);
     };
-    unsafe impl crate::pod::Pod for ServerDisbandGroup_Struct {}
+    crate::pod::pod!(ServerDisbandGroup_Struct { zoneid, instance_id, groupid });
     /// `ServerForceGroupUpdate_Struct` (10 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -31,7 +31,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerForceGroupUpdate_Struct, instance_id) == 4);
         assert!(core::mem::offset_of!(ServerForceGroupUpdate_Struct, gid) == 6);
     };
-    unsafe impl crate::pod::Pod for ServerForceGroupUpdate_Struct {}
+    crate::pod::pod!(ServerForceGroupUpdate_Struct { origZoneID, instance_id, gid });
     /// `ServerGroupJoin_Struct` (74 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -48,7 +48,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGroupJoin_Struct, gid) == 6);
         assert!(core::mem::offset_of!(ServerGroupJoin_Struct, member_name) == 10);
     };
-    unsafe impl crate::pod::Pod for ServerGroupJoin_Struct {}
+    crate::pod::pod!(ServerGroupJoin_Struct { zoneid, instance_id, gid, member_name });
     /// `ServerGroupLeave_Struct` (74 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -65,7 +65,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGroupLeave_Struct, gid) == 6);
         assert!(core::mem::offset_of!(ServerGroupLeave_Struct, member_name) == 10);
     };
-    unsafe impl crate::pod::Pod for ServerGroupLeave_Struct {}
+    crate::pod::pod!(ServerGroupLeave_Struct { zoneid, instance_id, gid, member_name });
     /// `ServerQGlobalDelete_Struct` (84 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -86,7 +86,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerQGlobalDelete_Struct, from_zone_id) == 76);
         assert!(core::mem::offset_of!(ServerQGlobalDelete_Struct, from_instance_id) == 80);
     };
-    unsafe impl crate::pod::Pod for ServerQGlobalDelete_Struct {}
+    crate::pod::pod!(ServerQGlobalDelete_Struct { name, npc_id, char_id, zone_id, from_zone_id, from_instance_id });
     /// `ServerQGlobalUpdate_Struct` (220 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -113,7 +113,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerQGlobalUpdate_Struct, from_zone_id) == 212);
         assert!(core::mem::offset_of!(ServerQGlobalUpdate_Struct, from_instance_id) == 216);
     };
-    unsafe impl crate::pod::Pod for ServerQGlobalUpdate_Struct {}
+    crate::pod::pod!(ServerQGlobalUpdate_Struct { id, name, value, npc_id, char_id, zone_id, expdate, from_zone_id, from_instance_id });
     /// `ServerRaidGeneralAction_Struct` (78 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -132,7 +132,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerRaidGeneralAction_Struct, gid) == 10);
         assert!(core::mem::offset_of!(ServerRaidGeneralAction_Struct, playername) == 14);
     };
-    unsafe impl crate::pod::Pod for ServerRaidGeneralAction_Struct {}
+    crate::pod::pod!(ServerRaidGeneralAction_Struct { zoneid, instance_id, rid, gid, playername });
     /// `ServerRaidGroupAction_Struct` (72 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -147,7 +147,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerRaidGroupAction_Struct, gid) == 64);
         assert!(core::mem::offset_of!(ServerRaidGroupAction_Struct, rid) == 68);
     };
-    unsafe impl crate::pod::Pod for ServerRaidGroupAction_Struct {}
+    crate::pod::pod!(ServerRaidGroupAction_Struct { membername, gid, rid });
     /// `ServerRaidMOTD_Struct` (1028 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -160,7 +160,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerRaidMOTD_Struct, rid) == 0);
         assert!(core::mem::offset_of!(ServerRaidMOTD_Struct, motd) == 4);
     };
-    unsafe impl crate::pod::Pod for ServerRaidMOTD_Struct {}
+    crate::pod::pod!(ServerRaidMOTD_Struct { rid, motd });
     /// `ServerRaidNote_Struct` (4 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -171,7 +171,7 @@ pub mod emu {
         assert!(core::mem::size_of::<ServerRaidNote_Struct>() == 4);
         assert!(core::mem::offset_of!(ServerRaidNote_Struct, rid) == 0);
     };
-    unsafe impl crate::pod::Pod for ServerRaidNote_Struct {}
+    crate::pod::pod!(ServerRaidNote_Struct { rid });
     /// `ServerGuildRankUpdate_Struct` (81 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -192,7 +192,7 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, alt) == 76);
         assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, no_update) == 80);
     };
-    unsafe impl crate::pod::Pod for ServerGuildRankUpdate_Struct {}
+    crate::pod::pod!(ServerGuildRankUpdate_Struct { guild_id, member_name, rank, banker, alt, no_update });
     /// `ServerGuildMemberUpdate_Struct` (76 bytes)
     #[repr(C, packed)]
     #[derive(Clone, Copy)]
@@ -209,6 +209,6 @@ pub mod emu {
         assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, zone_id) == 68);
         assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, last_seen) == 72);
     };
-    unsafe impl crate::pod::Pod for ServerGuildMemberUpdate_Struct {}
+    crate::pod::pod!(ServerGuildMemberUpdate_Struct { guild_id, member_name, zone_id, last_seen });
 }
 

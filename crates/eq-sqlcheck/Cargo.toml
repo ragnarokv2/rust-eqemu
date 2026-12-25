@@ -12,3 +12,6 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 regex = "1"
 syn = { version = "2", default-features = false, features = ["parsing"] }
 tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

@@ -22,3 +22,6 @@ eq-rof2 = { path = "../eq-rof2" }
 [dev-dependencies]
 rust-zone = { path = "../zone", features = ["test-support"] }
 tokio = { version = "1", features = ["rt", "macros"] }
+
+[lints]
+workspace = true

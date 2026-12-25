@@ -81,6 +81,10 @@ are rolls, so their counts are compared only when no roll differed, and kills on
 
 A rolled window does not hide everything: the items a character started with must be in the same places unless it died,
 the experience must match when both sides killed as often, and a buff's duration must match at the moment it lands.
+Where drops are rolls, the Rust side still may not end with more of an item than the C++ side and than it started with
+plus one for each window that can hand one out. A damage-over-time spell that ticked twice or more on one stack and never
+on the other over a target's life is reported however few episodes there are, unless a cast on that target failed or only
+one stack killed it.
 `EQBOT_FUZZ_PROGRESS=1` prints each act as it begins.
 
 Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session, seeded with the run number

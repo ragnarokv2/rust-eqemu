@@ -999,6 +999,53 @@ pub fn share(pairs: &[Pair]) -> (usize, usize) {
     (n, n - left)
 }
 
+/// The ticks of each damage-over-time spell over one life of the target: [C++, Rust].
+#[derive(Default)]
+struct Dots {
+    ticks: BTreeMap<String, [u32; 2]>,
+    /// a cast failed, or one stack's target died and the other's did not: the rates judge this life
+    open: bool,
+}
+
+impl Dots {
+    fn window(&mut self, a: &WinRec, b: &WinRec, out: &mut Vec<Det>) {
+        let over = |w: &WinRec| {
+            a.kind == "reset"
+                || w.tokens.contains("kill")
+                || w.tokens.contains("op:OP_PlayerProfile")
+        };
+        let (x, y) = (over(a), over(b));
+        if x || y {
+            self.end(out);
+            self.open = x != y;
+            return;
+        }
+        for (k, w) in [a, b].into_iter().enumerate() {
+            let dice = window_dice(w);
+            self.open |= ["fizzled", "resisted", "interrupted"]
+                .iter()
+                .any(|d| dice.contains(d));
+            for spell in w.entries.iter().filter_map(tick_spell) {
+                self.ticks.entry(spell).or_default()[k] += 1;
+            }
+        }
+    }
+
+    /// Which window a tick falls into is timing, but a spell that ticked twice on one stack and never on the other does not
+    /// tick there, however few the episodes are.
+    fn end(&mut self, out: &mut Vec<Det>) {
+        for (spell, [c, r]) in std::mem::take(&mut self.ticks) {
+            if !self.open && c.min(r) == 0 && c.max(r) >= 2 {
+                out.push(Det {
+                    sig: format!("dot {spell} never ticks"),
+                    cpp: format!("{c} ticks"),
+                    rust: format!("{r} ticks"),
+                });
+            }
+        }
+    }
+}
+
 /// `det_diffs`, and how many windows were left out because one stack's character had a new life and the other's had not.
 pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, usize) {
     let mut out = vec![];
@@ -1030,6 +1077,7 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
     // a stack whose character died and came back (its buffs gone, another id, the zone-in of its own) is not the other stack's:
     // what follows is another life, the rates of `died` judge the death
     let mut other_life = false;
+    let mut dots = Dots::default();
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
         // a reset seeds both characters alike: what follows compares again (the reset itself, only if nothing had parted them)
         if other_life && a.kind == "reset" {
@@ -1053,6 +1101,8 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
         // a death that was asked for and that both got brings them into the same new life: what follows compares again
         if a.kind == "die" && dead(a) && dead(b) {
             other_life = false;
+            dots.end(&mut out);
+            dots.open = false;
             continue;
         }
         // (a resurrection both got: the same, and its window compares, the offer and the corpse looted)
@@ -1063,6 +1113,8 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
         }
         if other_life {
             skipped += 1;
+            dots.end(&mut out);
+            dots.open = false;
             continue;
         }
         // a zone-in (the profile again) that one stack sent and the other did not, with nothing dead, is no roll
@@ -1083,6 +1135,7 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
         ) {
             social_diffs(a, b, &mut out);
         }
+        dots.window(a, b, &mut out);
         let branch = |t: &&String| !t.starts_with("dot:");
         if a.tokens
             .iter()
@@ -1144,6 +1197,7 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
             }
         }
     }
+    dots.end(&mut out);
     // the rows the character and its mates left. When a roll took the two stacks different ways their buffs, gems, pets and
     // corpses are not compared (`stats` has the rolls as rates); coin only after a death, experience after a death or a kill,
     // and what is carried also when a spell of the episode eats or makes items
@@ -1221,6 +1275,43 @@ pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, 
                 "(none)".into()
             },
         });
+    }
+    // Which loot dropped is open then, not how much of an item can turn up: more of one on the Rust side than on the C++
+    // side, and than it started with plus one for each window that can hand one out, is a stack or a copy from nowhere.
+    // shortcut: a drop that comes as a stack reads as extra, and a copy hides where there were more kills; read the corpses'
+    // loot packets if either matters.
+    if items_rolled {
+        let held = |r: &EpRes| {
+            let mut held = BTreeMap::<u32, u32>::new();
+            for row in &r.rows {
+                let Some(cols) = row.strip_prefix("inventory:") else {
+                    continue;
+                };
+                let mut cols = cols.split(',').skip(1).map(|c| c.parse().unwrap_or(0));
+                if let (Some(item), Some(charges)) = (cols.next(), cols.next()) {
+                    *held.entry(item).or_default() += charges.max(1);
+                }
+            }
+            held
+        };
+        let rolls =
+            |w: &WinRec| matches!(w.kind, "forage" | "fish" | "craft") || w.tokens.contains("kill");
+        let windows = p.cpp.wins.iter().zip(&p.rust.wins);
+        let rolls = windows.filter(|(a, b)| rolls(a) || rolls(b)).count() as u32;
+        let theirs = held(&p.cpp);
+        for (item, n) in held(&p.rust) {
+            let gear = p.ep.gear.iter().map(|g| g.1);
+            let started = gear.chain(p.ep.store.iter().map(|s| s.1));
+            let started = started.filter(|i| *i == item).count() as u32;
+            let cpp = theirs.get(&item).copied().unwrap_or(0);
+            if n > cpp.max(started + rolls) {
+                out.push(Det {
+                    sig: format!("rows item {item} from nowhere"),
+                    cpp: cpp.to_string(),
+                    rust: n.to_string(),
+                });
+            }
+        }
     }
     (out, skipped)
 }
@@ -2420,6 +2511,83 @@ mod tests {
         };
         assert_eq!(share(&[pair(&["respawn"])]), (1, 1));
         assert_eq!(share(&[pair(&[])]), (1, 0));
+    }
+
+    #[test]
+    fn a_dot_that_never_ticks_is_found_in_one_episode() {
+        let a = Action::Cast(1);
+        let mut tick = with(12, &[(4, 9072)]);
+        tick.extend(b"Flame Lick\0");
+        let tick = entry("OP_FormattedMessage", &tick);
+        let side = |ticks: usize, toks: &[&str]| {
+            let mut first = win(&a, toks, &[]);
+            first.entries = vec![tick.clone(); ticks.min(1)];
+            let mut second = win(&a, &[], &[]);
+            second.entries = vec![tick.clone(); ticks.saturating_sub(1)];
+            EpRes {
+                wins: vec![first, second],
+                ..EpRes::default()
+            }
+        };
+        let found = |rust: usize, toks: &[&str]| {
+            let p = Pair {
+                ep: ep(1, vec![a.clone(), a.clone()]),
+                cpp: side(2, &[]),
+                rust: side(rust, toks),
+            };
+            det_diffs(&p, &[], &[])
+                .iter()
+                .any(|d| d.sig == "dot Flame Lick never ticks")
+        };
+        assert!(found(0, &[]));
+        // fewer ticks are timing
+        assert!(!found(1, &[]));
+        // a resisted cast, or a target only one stack killed, leaves nothing to tick
+        assert!(!found(0, &["fmsg:425"]));
+        assert!(!found(0, &["kill"]));
+    }
+
+    #[test]
+    fn a_roll_does_not_hide_an_item_from_nowhere() {
+        let a = Action::Melee(12);
+        let found = |cpp: &[&str], rust: &[&str]| -> Vec<String> {
+            let side = |toks: &[&str], rows: &[&str]| EpRes {
+                wins: vec![win(&a, toks, &[])],
+                rows: rows.iter().map(|r| r.to_string()).collect(),
+                ..EpRes::default()
+            };
+            let mut ep = ep(1, vec![a.clone()]);
+            ep.gear = vec![(22, 8005)];
+            // (a kill and a resist: the dice took the two apart)
+            let p = Pair {
+                ep,
+                cpp: side(&["kill", "fmsg:425"], cpp),
+                rust: side(&["kill"], rust),
+            };
+            det_diffs(&p, &[], &[])
+                .into_iter()
+                .map(|d| d.sig)
+                .filter(|s| s.ends_with("from nowhere"))
+                .collect()
+        };
+        let started = ["inventory:22,8005,1"];
+        // one piece of loot, whichever
+        assert!(found(&started, &["inventory:22,8005,1", "inventory:23,9,1"]).is_empty());
+        assert_eq!(
+            found(&started, &["inventory:22,8005,20"]),
+            ["rows item 8005 from nowhere"]
+        );
+        assert_eq!(
+            found(
+                &started,
+                &[
+                    "inventory:22,8005,1",
+                    "inventory:23,9,1",
+                    "inventory:24,9,1"
+                ]
+            ),
+            ["rows item 9 from nowhere"]
+        );
     }
 
     #[test]

@@ -254,3 +254,48 @@ fn finishing_blow_needs_low_health_level_and_the_roll() {
     a.spellbonuses.finishing_blow_lvl[1] = 200;
     assert_eq!(blow(&a, &d, 1), (true, 1230));
 }
+
+#[test]
+fn one_avoidance_parameter_alone_is_enough() {
+    for (i, s, code, chance) in [
+        (1, skill::RIPOSTE, DMG_RIPOSTED, 12),
+        (2, skill::BLOCK, DMG_BLOCKED, 24),
+        (3, skill::PARRY, DMG_PARRIED, 13),
+        (4, skill::DODGE, DMG_DODGED, 13),
+    ] {
+        let less = (chance as f32 - chance as f32 * 0.25) as i32;
+        let more = (chance as f32 + chance as f32 * 0.25) as i32;
+        // only the "all" parameter, then only this kind's own
+        for param in [0, i] {
+            let mut a = Mob::default();
+            a.special[special::COUNTER_AVOID_DAMAGE] = 1;
+            a.special_param[special::COUNTER_AVOID_DAMAGE][param] = 25;
+            chance_is(&npc_with(s, 500), &a, SLOT_PRIMARY, less, code);
+            let mut m = npc_with(s, 500);
+            m.special[special::MODIFY_AVOID_DAMAGE] = 1;
+            m.special_param[special::MODIFY_AVOID_DAMAGE][param] = 25;
+            chance_is(&m, &Mob::default(), SLOT_PRIMARY, more, code);
+        }
+    }
+    // shield and two hand blunt blocks take the block parameters, added to the "all" one
+    let mut shield = Mob {
+        is_npc: true,
+        shield: true,
+        ..Default::default()
+    };
+    shield.aabonuses.shield_block = 60;
+    let mut blunt = Mob {
+        is_npc: true,
+        two_hand_blunt: true,
+        ..Default::default()
+    };
+    blunt.aabonuses.two_hand_blunt_block = 60;
+    for (all, own) in [(50, 0), (0, 50), (20, 30)] {
+        let mut a = Mob::default();
+        a.special[special::COUNTER_AVOID_DAMAGE] = 1;
+        a.special_param[special::COUNTER_AVOID_DAMAGE][0] = all;
+        a.special_param[special::COUNTER_AVOID_DAMAGE][2] = own;
+        chance_is(&shield, &a, SLOT_PRIMARY, 30, DMG_BLOCKED);
+        chance_is(&blunt, &a, SLOT_PRIMARY, 30, DMG_BLOCKED);
+    }
+}

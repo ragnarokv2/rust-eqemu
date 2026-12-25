@@ -1933,18 +1933,48 @@ impl Server {
 
     /// `CheckNumHitsRemaining(NumHit::MatchingSpells, slot)`: one buff with a hit count loses a hit.
     pub(crate) fn numhit_matching(&mut self, id: u16, slot: usize) {
-        let mut fade = false;
+        let mut fade = None;
         if let Some(Some(b)) = self.buffs_mut(id).and_then(|b| b.slots.get_mut(slot))
             && b.row.numhits > 0
         {
             b.row.numhits -= 1;
-            fade = b.row.numhits == 0;
-            if !fade {
+            if b.row.numhits == 0 {
+                fade = Some(b.row.spell_id);
+            } else {
                 self.send_buff_num_hit_packet(id, slot);
             }
         }
-        if fade {
+        if let Some(spell) = fade {
             self.fade_spell_buff(id, slot);
+            // upstream quirk: this branch counts only the last hit, as `0 - 1`
+            self.bot_buff_counter(id, spell, u32::MAX);
+        }
+    }
+
+    /// The end of `Mob::CheckNumHitsRemaining`: a bot's owner with `^owneroption buffcounter` on sees a
+    /// marquee with the hits left on the buff just counted.
+    pub(crate) fn bot_buff_counter(&mut self, id: u16, spell: u16, left: u32) {
+        let Some(owner) = self.bot_owner_by_entity_id(id) else {
+            return;
+        };
+        let option = crate::bot::commands::manage::OPTION_BUFF_COUNTER;
+        let Some(c) = self.entity.clients.get(&owner) else {
+            return;
+        };
+        if self.bot_commands.owner_opts.get(&(c.character_id, option)) != Some(&true) {
+            return;
+        }
+        let text = format!(
+            "{} has [{left}] hit{} remaining on '{}'",
+            eq_db_repos::latin1_decode(&self.clean_name(id)),
+            if left == 1 { "" } else { "s" },
+            self.spells.get(spell).map_or("", |s| s.name.as_str()),
+        );
+        // Chat::Yellow
+        if let Some(p) = crate::czww::marquee_packet(15, 510, 0, 1000, 3000, &text)
+            && let Some(c) = self.entity.clients.get_mut(&owner)
+        {
+            c.queue(eq_rof2::ops::OP_Marquee, p);
         }
     }
 
@@ -1973,10 +2003,12 @@ impl Server {
             .unwrap_or_default();
         let mut fade = vec![];
         let mut left = vec![];
+        let mut told = None;
         if let Some(b) = self.buffs_mut(id) {
             for slot in counted {
                 if let Some(Some(b)) = b.slots.get_mut(slot) {
                     b.row.numhits -= 1;
+                    told = Some((b.row.spell_id, b.row.numhits));
                     if b.row.numhits == 0 {
                         fade.push(slot);
                     } else {
@@ -1993,6 +2025,9 @@ impl Server {
             if !self.try_fade_effect(id, slot) {
                 self.fade_spell_buff(id, slot);
             }
+        }
+        if let Some((spell, left)) = told {
+            self.bot_buff_counter(id, spell, left as u32);
         }
     }
 

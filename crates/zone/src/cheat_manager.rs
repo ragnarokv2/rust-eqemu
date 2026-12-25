@@ -454,6 +454,28 @@ mod tests {
         out
     }
 
+    /// zone.cpp:2066-2074: an unsolicited zone request far from every zone line, with no water map.
+    #[tokio::test]
+    async fn a_zone_request_far_from_the_line_is_an_unknown_destination() {
+        let (mut s, id, mut rx) = setup();
+        s.zone.as_mut().unwrap().zone_point_list = vec![crate::zone::ZonePoint {
+            x: 1000.0,
+            target_zone_id: 4,
+            client_version_mask: u32::MAX,
+            ..Default::default()
+        }];
+        let mut zc: crate::structs::emu::ZoneChange_Struct = crate::pod::zeroed();
+        zc.zoneID = 4;
+        for exempt in [false, true] {
+            s.cl(id).unwrap().cheat.exempt[Exempt::Port as usize] = exempt;
+            s.handle_zone_change(id, crate::pod::bytes(&zc)).await;
+            let unknown = hacks(&mut rx)
+                .iter()
+                .any(|h| h.contains("with Unknown Destination"));
+            assert_eq!(unknown, !exempt);
+        }
+    }
+
     #[tokio::test]
     async fn a_big_jump_is_a_warp_and_a_slow_walk_is_not() {
         let (mut s, id, mut rx) = setup();

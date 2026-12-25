@@ -59,6 +59,18 @@ back through another between them (`act cross`; the two lines of each character 
 stay loaded and the second one has no spawns). The NPC comes back after 30 s. A death does not end it: the character
 is bound where it starts, and the doors it clicks are those that do not teleport.
 
+The NPC of a session is 5 to 8 levels under the character (an episode's is within 3), so that random deaths are rare.
+When only one stack's character died, the other stack has already run and cannot be told, so the windows that follow are
+not compared until both are alike again: a `die` act both took, or `act reset`, which every session has after at most 10
+acts. A reset is a camp, the character's rows seeded again as at the start (level, experience, hit points, mana,
+position, inventory, coin, skills, spells; buffs and pet deleted), a zone-in and the walk to the NPC, on both stacks.
+The report gives the share of the windows compared, and a run fails under half.
+
+`act rez` is a death, the Resurrection of a level 70 cleric who stands by, the offer accepted and the corpse looted;
+when both stacks ran it, what follows is compared although both characters died. `act talk n` says a few lines to a
+stock quest NPC beside the character (0 `Baxok_Curhunter`, 1 `Kimble_Nogflop`, the scripts of `diff_death/quests/`)
+and destroys what it summons.
+
 Every character of every fuzz run carries one task (`global_player.lua` assigns it at a zone-in) whose five activities
 count a kill, a combine, loot, fishing and forage; the task rows are compared after the camp. Loot, fishing and forage
 are rolls, so their counts are compared only when no roll differed, and kills only when both stacks killed as often.
@@ -70,8 +82,8 @@ the experience must match when both sides killed as often, and a buff's duration
 Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session, seeded with the run number
 (`EQBOT_FUZZ_SEED`, printed in the first line of the log), without the reducer (`EQBOT_FUZZ_SHRINK=0`: a cut-down
 session may take longer than the whole batch). One session takes at most the run's minutes on each stack. It fails when
-the batch cannot run or no window was compared; the differences are in its `report.md`, as are the sessions that did not
-finish.
+the batch cannot run, no window was compared or fewer than half were; the differences are in its `report.md`, as are
+the sessions that did not finish.
 
 ```
 EQBOT_FUZZ=1 EQBOT_FUZZ_SESSION=150 EQBOT_FUZZ_MINUTES=120 EQBOT_FUZZ_BATCH=8 EQBOT_FUZZ_SEED=1 \

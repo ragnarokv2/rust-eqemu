@@ -213,6 +213,11 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
         ..WinRec::default()
     };
     for e in &entries {
+        // which damage-over-time spells tick hangs on the resist and interrupt rolls: a token of its own, no part of the branch
+        if let Some(spell) = tick_spell(e) {
+            w.tokens.insert(format!("dot:{spell}"));
+            continue;
+        }
         w.tokens.insert(format!("op:{}", e.op));
         match e.op.as_str() {
             "OP_SimpleMessage" => {
@@ -221,14 +226,6 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
             "OP_FormattedMessage" => {
                 let id = u32_at(&e.body, 4);
                 w.tokens.insert(format!("fmsg:{id}"));
-                // YOUR_HIT_DOT names the spell last: which ones tick hangs on the resist and interrupt rolls
-                if id == 9072 {
-                    let mut args = e.body.get(12..).unwrap_or_default().split(|&b| b == 0);
-                    if let Some(spell) = args.rfind(|a| !a.is_empty()) {
-                        w.tokens
-                            .insert(format!("dot:{}", String::from_utf8_lossy(spell)));
-                    }
-                }
             }
             "OP_SpecialMesg" => {
                 w.tokens.insert(format!(
@@ -292,6 +289,16 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
     }
     w.entries = entries;
     w
+}
+
+/// The spell of a damage-over-time line (YOUR_HIT_DOT, string 9072, which names it last).
+fn tick_spell(e: &Entry) -> Option<String> {
+    if e.op != "OP_FormattedMessage" || e.body.len() < 12 || u32_at(&e.body, 4) != 9072 {
+        return None;
+    }
+    let mut args = e.body[12..].split(|&b| b == 0);
+    args.rfind(|a| !a.is_empty())
+        .map(|a| String::from_utf8_lossy(a).into_owned())
 }
 
 fn outcome(dmg: i32) -> &'static str {
@@ -695,16 +702,36 @@ pub fn fold_numbers(e: &mut Entry) {
     e.body = out;
 }
 
-/// An area spell hits its targets in the order each server walks its lists: the OP_Actions go in the order of the actor
-/// they are on, whoever is no actor last.
+/// An area spell hits its targets in the order each server walks its lists: the OP_Actions of one caster and spell that land
+/// on several targets go, among their own places, in the order of the actor they are on. Everything else stays as sent.
+/// shortcut: a spell repeated on two targets with no OP_BeginCast between (a proc) is read as an area one; the spell table
+/// would tell them apart.
 fn by_target(entries: &mut [Entry], ids: &[(u8, u16)]) {
-    entries.sort_by_cached_key(|e| {
-        if e.op != "OP_Action" || e.body.len() < 2 {
-            return 0;
+    let mut casts: Vec<((u16, u32), Vec<usize>)> = vec![];
+    let mut open: BTreeMap<(u16, u32), usize> = BTreeMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        if e.op == "OP_BeginCast" && e.body.len() >= 6 {
+            open.retain(|k, _| k.0 != u16_at(&e.body, 4));
+        } else if e.op == "OP_Action" && e.body.len() >= 37 {
+            // Action_Struct on the wire: target u16, source u16, the spell u32 at 33
+            let key = (u16_at(&e.body, 2), u32_at(&e.body, 33));
+            let at = *open.entry(key).or_insert_with(|| {
+                casts.push((key, vec![]));
+                casts.len() - 1
+            });
+            casts[at].1.push(i);
         }
-        let target = u16_at(&e.body, 0);
-        ids.iter().find(|i| i.1 == target).map_or(u8::MAX, |i| i.0)
-    });
+    }
+    for (_, at) in casts {
+        let mut hits: Vec<Entry> = at.iter().map(|&i| entries[i].clone()).collect();
+        hits.sort_by_cached_key(|e| {
+            let target = u16_at(&e.body, 0);
+            ids.iter().find(|i| i.1 == target).map_or(u8::MAX, |i| i.0)
+        });
+        for (i, e) in at.into_iter().zip(hits) {
+            entries[i] = e;
+        }
+    }
 }
 
 /// The two stacks give the same actor another spawn id (it depends on who zoned in first): where the n-th packet of an op
@@ -712,6 +739,8 @@ fn by_target(entries: &mut [Entry], ids: &[(u8, u16)]) {
 /// both sides is forgiven; a field that happens to hold an id on one side only still differs.
 pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    // the ids of bystanders, C++ to Rust and back, as the window first pairs them
+    let (mut to, mut from) = (BTreeMap::new(), BTreeMap::new());
     for ea in a.iter_mut() {
         // (an item list is text and serial numbers: a pair of bytes in it that looks like an id is none)
         if ea.op == "OP_CharInventory" {
@@ -741,16 +770,21 @@ pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)
                 }
             }
         }
-        // an area spell's other target or caster: a bystander no actor list names, with another id on each stack
+        // an area spell's other target or caster: a bystander no actor list names, with another id on each stack. A packet on
+        // or from the wrong one breaks the pairing and stays a difference
         if matches!(ea.op.as_str(), "OP_Action" | "OP_Damage") {
             for o in [0, 2] {
                 let (x, y) = (u16_at(&ea.body, o), u16_at(&eb.body, o));
                 let actor =
                     |ids: &[(u8, u16)], v: u16| v >> 8 == 0xFE || ids.iter().any(|i| i.1 == v);
-                if x != y && x != 0 && y != 0 && !actor(ia, x) && !actor(ib, y) {
-                    for body in [&mut ea.body, &mut eb.body] {
-                        body[o..o + 2].copy_from_slice(&[0xFF, 0xFE]);
-                    }
+                if x != 0
+                    && y != 0
+                    && !actor(ia, x)
+                    && !actor(ib, y)
+                    && *to.entry(x).or_insert(y) == y
+                    && *from.entry(y).or_insert(x) == x
+                {
+                    eb.body[o..o + 2].copy_from_slice(&x.to_le_bytes());
                 }
             }
         }
@@ -1007,12 +1041,21 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         ) {
             social_diffs(a, b, &mut out);
         }
-        if a.tokens != b.tokens {
+        let branch = |t: &&String| !t.starts_with("dot:");
+        if a.tokens
+            .iter()
+            .filter(branch)
+            .ne(b.tokens.iter().filter(branch))
+        {
             // another branch of the dice: the rates of (b) judge that
             continue;
         }
-        // the dice (who hit, for how much, how many swings) are the rates' to judge, not a packet's
-        let keep = |e: &Entry| e.op != "OP_Damage";
+        // the dice (who hit, for how much, how many swings, which spell ticked) are the rates' to judge, not a packet's
+        let both = |spell: String| {
+            let t = format!("dot:{spell}");
+            a.tokens.contains(&t) && b.tokens.contains(&t)
+        };
+        let keep = |e: &Entry| e.op != "OP_Damage" && tick_spell(e).is_none_or(both);
         let mut ea: Vec<Entry> = a.entries.iter().filter(|e| keep(e)).cloned().collect();
         let mut eb: Vec<Entry> = b.entries.iter().filter(|e| keep(e)).cloned().collect();
         by_target(&mut ea, &a.ids);
@@ -2193,18 +2236,84 @@ mod tests {
         assert_eq!(hits([30, 31], [9, 31]).len(), 1);
     }
 
+    /// OP_Action as it is on the wire: target, source, and the spell at 33.
+    fn action(target: u16, source: u16, spell: u32) -> Entry {
+        let mut b = with(39, &[(33, spell)]);
+        b[..2].copy_from_slice(&target.to_le_bytes());
+        b[2..4].copy_from_slice(&source.to_le_bytes());
+        entry("OP_Action", &b)
+    }
+
+    // the planted faults the comparer once hid: each stays a difference
+
     #[test]
-    fn another_damage_over_time_spell_ticking_is_another_branch_of_the_dice() {
+    fn a_hit_on_or_from_the_wrong_bystander_is_a_difference() {
+        let cast = |c: Vec<Entry>, r: Vec<Entry>| found(&Action::Cast(1), c, r).len();
+        // 30 and 31 are two bystanders on the C++ side, 40 and 41 on the Rust one
+        let two = |a, b| vec![action(a, 7, 5), action(b, 7, 6)];
+        assert_eq!(cast(two(30, 30), two(40, 40)), 0);
+        assert_eq!(cast(two(30, 31), two(40, 41)), 0);
+        assert_eq!(cast(two(30, 30), two(40, 41)), 1);
+        assert_eq!(cast(two(30, 31), two(40, 40)), 1);
+        let from = |a, b| vec![action(7, a, 5), action(7, b, 6)];
+        assert_eq!(cast(from(30, 30), from(40, 41)), 1);
+    }
+
+    #[test]
+    fn two_hits_swapped_in_order_are_a_difference_unless_one_cast_made_them() {
+        let cast = |c: Vec<Entry>, r: Vec<Entry>| found(&Action::Cast(1), c, r).len();
+        // two spells on two targets, then in the other order
+        let (me, npc) = (action(7, 9, 5), action(9, 7, 6));
+        assert_eq!(cast(vec![me.clone(), npc.clone()], vec![npc, me]), 1);
+        // one spell cast on the one, then on the other
+        let begin = entry("OP_BeginCast", &with(8, &[(0, 5), (4, 7)]));
+        let casts = |a, b| {
+            vec![
+                begin.clone(),
+                action(a, 7, 5),
+                begin.clone(),
+                action(b, 7, 5),
+            ]
+        };
+        assert_eq!(cast(casts(7, 9), casts(9, 7)), 1);
+    }
+
+    #[test]
+    fn a_tick_of_another_spell_leaves_out_its_line_and_nothing_else() {
         let tick = |spell: &str| {
             let mut b = with(12, &[(4, 9072)]);
             b.extend(format!("a rat\x0012\0{spell}\0\0").bytes());
-            b
+            entry("OP_FormattedMessage", &b)
         };
-        let seen = |spell: &str| {
-            let e = entry("OP_FormattedMessage", &tick(spell));
-            record(&Action::Cast(1), 7, vec![e]).tokens
+        let diffs = |c: Vec<Entry>, r: Vec<Entry>| {
+            let a = Action::Cast(1);
+            let side = |e: Vec<Entry>| EpRes {
+                wins: vec![record(&a, 7, e)],
+                ..EpRes::default()
+            };
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: side(c),
+                rust: side(r),
+            };
+            det_diffs(&p, &[], &[]).len()
         };
-        assert_ne!(seen("Leech"), seen("Poison Bolt"));
+        let hit = |spell| action(9, 7, spell);
+        assert_eq!(
+            diffs(
+                vec![tick("Leech"), hit(5)],
+                vec![tick("Poison Bolt"), hit(5)]
+            ),
+            0
+        );
+        assert_eq!(diffs(vec![tick("Leech"), hit(5)], vec![hit(5)]), 0);
+        assert_eq!(
+            diffs(
+                vec![tick("Leech"), hit(5)],
+                vec![tick("Poison Bolt"), hit(6)]
+            ),
+            1
+        );
     }
 
     #[test]

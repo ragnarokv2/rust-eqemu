@@ -96,3 +96,12 @@ may use it, so it was not removed.
 
 Compared and already matching: the rest of `LinkDead()` (zone/client.cpp:4073), the feigned-owner branch of a merc
 (zone/attack.cpp:3217-3225, `merc_owner_joins_hate`), the bot follow reset on leaving a group (zone/bot.cpp:4215-4241).
+
+## Not looked at
+
+- Crates outside `zone`, `world`, `ucs`, `loginserver`, `queryserv`, `server`, `eq-rof2` and `eq-map` (such as
+  `eq-quest-lua` and `eq-db-repos`) were not scanned.
+- The pass covered functions, constants and structs, not unused fields, enum variants or statics as such.
+- The fixes above have not been run against the C++ servers (the differential tests).
+- A feared levitating player is tested in the flymode path only; the LDoN hail paths for a follower pet and a kept
+  buff have unit tests only.

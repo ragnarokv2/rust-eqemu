@@ -4086,4 +4086,4 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

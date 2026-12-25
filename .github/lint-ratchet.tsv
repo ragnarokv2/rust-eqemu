@@ -11,7 +11,7 @@ allow	eqdb-gen	1
 allow	queryserv	4
 allow	tools	1
 allow	world	7
-allow	zone	131
+allow	zone	114
 clippy::let_underscore_must_use	eq-bot	309
 clippy::let_underscore_must_use	eq-db-repos	1
 clippy::let_underscore_must_use	eq-db-update	6

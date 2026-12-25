@@ -3212,7 +3212,7 @@ mod accept_tests {
             });
         }));
         let dir = std::env::temp_dir().join(format!("zz_task_veto_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("global")).unwrap();
         std::fs::write(
             dir.join("global/global_player.lua"),
@@ -3240,7 +3240,7 @@ mod accept_tests {
         assert_eq!(done(&s), 0);
         s.update_task_activity(id, TASK, 0, 1).await;
         assert_eq!(done(&s), 1);
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

@@ -611,10 +611,10 @@ impl Server {
 
         // the send writes the sender's side itself, not through the queue: what is queued goes first.
         // shortcut: a queue that stays behind is not waited out; the removal below then writes after it
-        if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
-            if self.writer.wait_at(cid, "parcel send").await.is_err() {
-                log!(Debug, "A parcel is sent with saves still queued");
-            }
+        if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id)
+            && self.writer.wait_at(cid, "parcel send").await.is_err()
+        {
+            log!(Debug, "A parcel is sent with saves still queued");
         }
         // what may need a connection of its own comes first: none while the send's is held
         self.load_parcels_if_unknown(id).await;

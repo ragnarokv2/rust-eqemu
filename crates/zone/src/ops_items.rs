@@ -325,13 +325,13 @@ impl Server {
             return;
         };
         // a claim still in the save queue is not in the list it asks for
-        if let Some(cid) = self.cl(id).map(|c| c.character_id) {
-            if self.writer.wait_at(cid, "vet rewards").await.is_err() {
-                log!(
-                    Debug,
-                    "The vet rewards list is read with saves still queued"
-                );
-            }
+        if let Some(cid) = self.cl(id).map(|c| c.character_id)
+            && self.writer.wait_at(cid, "vet rewards").await.is_err()
+        {
+            log!(
+                Debug,
+                "The vet rewards list is read with saves still queued"
+            );
         }
         let db = self.db.clone();
         let rows: Vec<AccountRewards> = ok(

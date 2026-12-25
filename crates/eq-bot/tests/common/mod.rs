@@ -1237,6 +1237,13 @@ where
     F: FnOnce(Stack) -> Fut + Send + 'static,
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
+    let test = std::thread::current().name().unwrap_or_default().to_owned();
+    if eq_clock::speed() > 1
+        && let Some(why) = eq_bot::time::real_time_only(&test)
+    {
+        eprintln!("{test}: not run at {}x: {why}", eq_clock::speed());
+        return;
+    }
     // one stack at a time: the scenarios share the machine's ports, memory and the database
     let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let quests = std::env::temp_dir()

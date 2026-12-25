@@ -52,10 +52,8 @@ run alone. The 1x runs shared the machine with the fast ones, so their times, an
 
 5x gets most of the gain: what is left is real work (zone boots, table copies, packets).
 
-These never run fast, or gain nothing: a comparison with the C++ server (`diff_cpp`, `compare_cpp`; the C++ reads the
-real clock and the harness refuses), a run whose result is a real-time figure (latency, load, a soak's memory per
-hour), a scenario that waits on a quest script's `os.time` or on a `DEFAULT CURRENT_TIMESTAMP` column, and a database
-that is kept.
+What never runs fast is listed in `eq_bot::time::REAL_TIME_ONLY`. A new scenario that waits on a quest script's
+`os.time` or on a `DEFAULT CURRENT_TIMESTAMP` column belongs there; a database that is kept does not run fast either.
 
 ## Context
 A bot run waits most of its life: cast times, recasts, regeneration tics, respawns, sleeps in the scenarios. The C++

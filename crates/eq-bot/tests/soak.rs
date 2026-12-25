@@ -904,6 +904,11 @@ function event_timer(e) eq.stop_timer('p') end"
 }
 
 async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
+    assert_eq!(
+        eq_clock::speed(),
+        1,
+        "the soak runs at 1x: eq_bot::time::REAL_TIME_ONLY"
+    );
     let dir =
         std::env::var("EQEMU_SERVER_DIR").expect("EQEMU_SERVER_DIR must be set to run soak tests");
     let opts = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))

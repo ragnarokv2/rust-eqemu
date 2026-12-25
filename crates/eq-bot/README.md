@@ -138,7 +138,8 @@ less and some slack on swing rates: see [ADR 0005](../../docs/adr/0005-test-cloc
 EQ_CLOCK=10@$(date +%s) cargo test -p eq-bot --features fast --test full_flow -- --nocapture
 ```
 
-The date written to the database runs ahead, so use a throwaway database.
+The date written to the database runs ahead, so use a throwaway database. What must run at 1x is listed in
+`eq_bot::time::REAL_TIME_ONLY`.
 
 A fight scenario on real data wants a release build, 10x or less and one test at a time (`<file>` is the file in
 `tests/`; the database is the one `acceptance-db.sh` sets up). The first release build takes about 9 minutes on 4 cores.

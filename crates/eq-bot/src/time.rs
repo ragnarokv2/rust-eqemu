@@ -24,6 +24,30 @@ pub fn assert_kept_up() {
     );
 }
 
+/// Scenarios that must run at 1x, as `(file in tests/, module in it or "" for all of it, why)`. A night run on a fast
+/// clock runs these without `EQ_CLOCK`. A listed module of a bundle does nothing when the clock is fast.
+pub const REAL_TIME_ONLY: &[(&str, &str, &str)] = &[
+    (
+        "bundle_misc",
+        "zone_sleep",
+        "acts just around a zone's shutdown delay; a fast clock stretches the client's round trip past it, so the \
+         scenario passes without running the race",
+    ),
+    ("diff_cpp", "", "the C++ server only keeps real time"),
+    ("compare_cpp", "", "the C++ server only keeps real time"),
+    (
+        "soak",
+        "",
+        "its report is figures per real hour and latencies",
+    ),
+];
+
+/// Why the test `name` (`module::test`) may not run on a fast clock.
+pub fn real_time_only(name: &str) -> Option<&'static str> {
+    let (module, _) = name.split_once("::")?;
+    REAL_TIME_ONLY.iter().find(|e| e.1 == module).map(|e| e.2)
+}
+
 /// What `cargo build` of a server the bots start takes, so that it reads `EQ_CLOCK` like the bots do. The fast
 /// build has its own target folder: `target/debug` never holds a fast server.
 pub fn cargo_args() -> &'static [&'static str] {
@@ -51,5 +75,19 @@ mod tests {
         assert_eq!(length(ms(6000), 10), ms(600));
         assert_eq!(length(ms(100), 10), ms(20));
         assert_eq!(length(ms(5), 10), ms(5));
+    }
+
+    #[test]
+    fn the_real_time_only_list_names_scenarios_that_exist() {
+        for (file, module, _) in REAL_TIME_ONLY {
+            let path = format!("{}/tests/{file}.rs", env!("CARGO_MANIFEST_DIR"));
+            let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+            assert!(
+                module.is_empty() || source.contains(&format!("mod {module};")),
+                "{path}: no {module}"
+            );
+        }
+        assert!(real_time_only("zone_sleep::zone_sleep_sweep").is_some());
+        assert_eq!(real_time_only("zone_sleeper::x"), None);
     }
 }

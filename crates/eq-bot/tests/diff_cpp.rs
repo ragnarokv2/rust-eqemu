@@ -2142,6 +2142,15 @@ struct RustStack {
     _zone_threads: Vec<std::thread::JoinHandle<()>>,
 }
 
+/// A fast run whose zone fell behind must not pass, nor report statistics.
+impl Drop for RustStack {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            eq_bot::time::assert_kept_up();
+        }
+    }
+}
+
 /// Copy the scenario's tables to `zz_rustzone_*` copies in the scratch database and start the Rust login, world
 /// and zone(s) on them.
 #[allow(clippy::too_many_arguments)]

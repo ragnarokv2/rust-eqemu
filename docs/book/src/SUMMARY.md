@@ -4,8 +4,13 @@
 
 - [Quick start](quick-start.md)
 - [Modding without rebuilding](modding.md)
+  - [Hot reload](hot-reload.md)
+- [Metrics](metrics.md)
+- [Event feed](event-feed.md)
+- [Bazaar pages](bazaar-pages.md)
 - [Architecture](architecture.md)
 - [Extending and forking](extending.md)
+  - [Extension points](extension-points.md)
 - [Testing](testing.md)
 - [Status](status/index.md)
   - [Opcodes](status/opcodes.md)

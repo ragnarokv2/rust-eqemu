@@ -2172,35 +2172,17 @@ impl Server {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
-        let updates = {
-            let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
-            };
-            let mut to_update = Vec::new();
-            let all_tasks = c.tasks.all_active_tasks();
-            for ti in all_tasks {
-                let Some(task) = self.tasks.get_task(ti.task_id) else {
-                    continue;
-                };
-                for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != activity_type {
-                        continue;
-                    }
-                    if ti.activity[act_id].activity_state != ActivityState::Active {
-                        continue;
-                    }
-                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
-                        continue;
-                    }
-                    if is_in_match_list_u32(&act.item_id_list, item_id) {
-                        to_update.push((ti.task_id, act_id));
-                    }
-                }
-            }
-            to_update
+        // UpdateTasks with a filter that names the item and no mob
+        let no_mob = TaskMob {
+            type_id: 0,
+            name: String::new(),
+            clean: String::new(),
+            pos: None,
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
+        let updates =
+            self.task_updates_for_mob(client_id, activity_type, item_id, count, &no_mob, None);
+        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
+        for (task_id, act_id) in pairs {
             self.update_task_activity(client_id, task_id, act_id, count)
                 .await;
         }
@@ -2244,7 +2226,9 @@ impl Server {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let (zone_id, version) = self.zone.as_ref().map_or((0, 0), |z| {
+            (z.zone_id as i32, i32::from(z.instance_version))
+        });
         let proximity = self.rules.b("TaskSystem:EnableTaskProximity");
         let updates = {
             let Some(c) = self.entity.clients.get(&client_id) else {
@@ -2257,10 +2241,11 @@ impl Server {
                     continue;
                 };
                 for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::Touch
+                    if act.goal_method == TaskMethodType::Quest
+                        || act.activity_type != TaskActivityType::Touch
                         || ti.activity[act_id].activity_state != ActivityState::Active
                         || (act.dz_switch_id != 0 && act.dz_switch_id != dz_switch_id)
-                        || (!act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id))
+                        || !act.check_zone(zone_id, version)
                     {
                         continue;
                     }
@@ -2975,6 +2960,32 @@ mod accept_tests {
         s.update_tasks_for_item(id, TaskActivityType::TradeSkill, 2004, 2)
             .await;
         assert_eq!(done(&s), 2);
+    }
+
+    /// CanUpdate for an item update: a step without an item list takes any item; a step the quests drive
+    /// (METHODQUEST) and a step that names an NPC take none
+    #[tokio::test]
+    async fn an_item_update_is_filtered_as_can_update() {
+        for (method, npc_list, want) in [
+            (TaskMethodType::SingleId, "", 1),
+            (TaskMethodType::Quest, "", 0),
+            (TaskMethodType::SingleId, "orc", 0),
+        ] {
+            let (mut s, id) = setup(quest(|t| {
+                t.activities.push(crate::tasks::ActivityInformation {
+                    activity_type: TaskActivityType::Fish,
+                    goal_method: method,
+                    npc_match_list: npc_list.into(),
+                    goal_count: 5,
+                    ..Default::default()
+                });
+            }));
+            s.accept_task(id, TASK, NPC, false).await;
+            s.update_tasks_for_item(id, TaskActivityType::Fish, 2004, 1)
+                .await;
+            let done = s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count;
+            assert_eq!(done, want, "{method:?} {npc_list:?}");
+        }
     }
 
     /// CZ/WW task updates: enable and disable keep the sorted list, fail removes the task with the

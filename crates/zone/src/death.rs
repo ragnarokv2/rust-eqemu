@@ -999,7 +999,7 @@ impl Server {
         // HateList::AddEntToHateList (hate_list.cpp:250) counted the killer in as soon as it hit (`IncrementAggroCount`,
         // client.cpp:5408: OP_RestState 1); the zone brings the counts in line once a cycle, which a one hit kill never
         // reaches, so the combat indicator did not come up before the death
-        self.sync_aggro();
+        self.announce_haters();
         // `entity_list.RemoveFromTargets(this, p_depop)` (attack.cpp:2551): the clients that had it targeted lose it and are told
         // (EVENT_TARGET_CHANGE), before the slay events
         self.clients_lose_target(target);
@@ -1552,7 +1552,7 @@ impl Server {
         self.shield_clear_variables(target);
         // an NPC that hit the player before its next AI cycle already counts as hating it upstream
         // (hate_list.cpp:250, client.cpp:5408: OP_RestState 1 before the death)
-        self.sync_aggro();
+        self.announce_haters();
         let Some(c) = self
             .entity
             .clients

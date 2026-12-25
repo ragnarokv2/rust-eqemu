@@ -868,7 +868,17 @@ impl Server {
             return;
         };
         let engaged = !n.combat.hate.is_empty();
-        n.combat.hate.clear();
+        if n.combat
+            .hate
+            .ids()
+            .into_iter()
+            .any(|h| self.entity.clients.contains_key(&h))
+        {
+            self.announce_haters();
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.hate.clear();
+        }
         if engaged {
             self.ai_event_no_longer_engaged(id);
         }

@@ -245,6 +245,13 @@ fn a_pet_crit_needs_a_client_owner_or_a_swarm() {
     pet.aabonuses.crit_dmg_mod[ALL_SKILLS] = 10;
     // (95 + 5) * (170 + 10 + 20) / 100
     assert_eq!(crit(&pet, 95), 200);
+    // a draw over the pet's chance: no crit
+    let mut missed = DamageHitInfo {
+        damage_done: 95,
+        ..Default::default()
+    };
+    Vanilla.try_critical_hit(&pet, &r, &defender, &mut missed, &mut Draw(50));
+    assert_eq!(missed.damage_done, 95);
     // one point of damage can still crit: 6 * 200 / 100
     assert_eq!(crit(&pet, 1), 12);
     let mut ownerless = pet.clone();
@@ -353,6 +360,8 @@ fn client_haste_level_steps() {
         (haste(59, capped), haste(60, capped), haste(61, capped)),
         (185, 200, 200)
     );
+    // level + 25 up to 50, then 85
+    assert_eq!((haste(50, capped), haste(51, capped)), (175, 185));
     let type3: fn(&mut Mob) = |m| m.spellbonuses.hastetype3 = 20;
     assert_eq!((haste(50, type3), haste(51, type3)), (110, 120));
 }
@@ -436,6 +445,11 @@ fn head_shot_and_assassinate_refusals_one_at_a_time() {
     }
     assert_eq!(shot(&a, &d, skill::THROWING), 0);
     assert_eq!(kill(&a, &d, skill::ARCHERY), 0);
+    let elder = Mob {
+        level: 80,
+        ..d.clone()
+    };
+    assert_eq!(shot(&a, &elder, skill::ARCHERY), 0);
     let mut young = a.clone();
     young.level = 1;
     assert_eq!(kill(&young, &d, skill::BACKSTAB), 0);

@@ -307,3 +307,28 @@ fn one_avoidance_parameter_alone_is_enough() {
         chance_is(&blunt, &a, SLOT_PRIMARY, 30, DMG_BLOCKED);
     }
 }
+
+#[test]
+fn a_full_chance_from_any_one_bonus_source_always_avoids() {
+    type Set = fn(&mut eq_formulas::StatBonuses);
+    let table: [(usize, i64, Set); 4] = [
+        (skill::RIPOSTE, DMG_RIPOSTED, |b| b.riposte_chance = 10000),
+        (skill::BLOCK, DMG_BLOCKED, |b| {
+            b.increase_block_chance = 10000
+        }),
+        (skill::PARRY, DMG_PARRIED, |b| b.parry_chance = 10000),
+        (skill::DODGE, DMG_DODGED, |b| b.dodge_chance = 10000),
+    ];
+    for (s, code, set) in table {
+        for source in 0..3 {
+            let mut m = npc_with(s, 1);
+            set([&mut m.spellbonuses, &mut m.aabonuses, &mut m.itembonuses][source]);
+            // a draw no percentage roll passes
+            assert_eq!(
+                outcome(&m, &Mob::default(), SLOT_PRIMARY, i32::MAX),
+                code,
+                "skill {s} source {source}"
+            );
+        }
+    }
+}

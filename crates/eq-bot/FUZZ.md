@@ -52,7 +52,8 @@ back, foraging, fishing, doors and a combine in a tradeskill kit between them. T
 is bound where it starts, and the doors it clicks are those that do not teleport, since only its zone is booted.
 `EQBOT_FUZZ_PROGRESS=1` prints each act as it begins.
 
-Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one batch of four sessions of 8 acts, about five minutes. It
+Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one batch of four sessions of 8 acts, without the reducer
+(`EQBOT_FUZZ_SHRINK=0`: a cut-down session may take longer than the whole batch). It
 fails only when the batch cannot run; the differences are in its `report.md`.
 
 ```

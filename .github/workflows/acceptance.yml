@@ -412,6 +412,7 @@ jobs:
       - name: Play sessions, five minutes (crates/eq-bot/FUZZ.md)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'sessions') }}
         env:
+          EQBOT_FUZZ_SHRINK: 0
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_FUZZ: "1"

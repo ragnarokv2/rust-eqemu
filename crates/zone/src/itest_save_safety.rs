@@ -297,16 +297,28 @@ async fn a_bought_rank_is_stored_with_the_points_it_cost() {
     .await;
 }
 
+/// The looter zoned while their save waited: it is still made, so the coin does not leave both rows.
+#[tokio::test]
+async fn coin_looted_from_a_corpse_is_saved_after_the_looter_zoned() {
+    for owner in [8, CID] {
+        if let Some((_, after)) = corpse_coin_cut(owner, |_| {}, true).await {
+            assert_eq!(after, (0, 5), "{owner}");
+        }
+    }
+}
+
 /// A looter and a corpse of 5 platinum, its owner the looter or another. The looter's queue is held,
 /// then the database is cut as `arm` says: what the corpse's row and the looter's purse hold while the
 /// queue is held, and after. None without a database.
-async fn corpse_coin_cut(owner: u32, arm: Arm) -> Option<((i64, i64), (i64, i64))> {
+async fn corpse_coin_cut(owner: u32, arm: Arm, late: bool) -> Option<((i64, i64), (i64, i64))> {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
     let out = seen.clone();
     let tables = [
         ("character_currency", ""),
         ("character_corpses", ""),
         ("character_corpse_items", ""),
+        ("character_data", "id = 0"),
+        ("data_buckets", ""),
     ];
     with_scratch(&tables, move |db| async move {
         let (corpses, currency) = (db.t("character_corpses"), db.t("character_currency"));
@@ -315,6 +327,15 @@ async fn corpse_coin_cut(owner: u32, arm: Arm) -> Option<((i64, i64), (i64, i64)
         ))
         .await
         .unwrap();
+        // late: the looter counts as having entered a zone since their queued saves were made
+        if late {
+            let (t, at) = (db.t("character_data"), eq_db_repos::now() + 600);
+            db.raw_ok(&format!(
+                "INSERT INTO {t} (id, name, last_login) VALUES ({CID}, 'Looter', {at})"
+            ))
+            .await
+            .unwrap();
+        }
         let (through, faults) = db_through_proxy(&db).await;
         let (mut s, id) = zone_on(&db);
         s.db = through.clone();
@@ -357,7 +378,9 @@ async fn corpse_coin_cut(owner: u32, arm: Arm) -> Option<((i64, i64), (i64, i64)
         };
         let app = [corpse as u8, (corpse >> 8) as u8, 0, 0];
         let (_, held) = tokio::join!(s.make_loot_request_packets(id, corpse, &app), async {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            // past the age at which a queued save is asked whether it is out of date
+            let wait = if late { 7000 } else { 500 };
+            tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
             let held: (i64, i64) = both().await;
             arm(&faults);
             open.store(true, Ordering::SeqCst);
@@ -410,7 +433,7 @@ async fn coin_looted_from_a_corpse_moves_whole_or_not_at_all() {
     // another's corpse, and the looter's own
     for owner in [8, CID] {
         for (what, arm, want) in cuts {
-            if let Some((held, after)) = corpse_coin_cut(owner, arm).await {
+            if let Some((held, after)) = corpse_coin_cut(owner, arm, false).await {
                 assert_eq!(held, not_done, "{owner}, {what}: with the queue held");
                 assert_eq!(after, want, "{owner}, {what}");
             }

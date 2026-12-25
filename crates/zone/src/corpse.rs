@@ -530,24 +530,31 @@ impl Server {
         } else if !peek && !coin.is_empty() {
             // corpse.cpp:1298 `c->AddMoneyToPP(c, s, g, p)`: update_client defaults to false, the client has the coin
             // from the OP_MoneyOnCorpse above
-            self.hold_pay(cid);
-            self.add_money_to_pp_update(id, coin, false).await;
-            // a corpse row loses the coin in the transaction that saves it in the looter's purse
-            let purse_saved = self
+            let purse = self
                 .entity
                 .clients
                 .get(&id)
-                .is_some_and(|c| c.currency_loaded && c.items.loaded);
+                .filter(|c| c.currency_loaded && c.items.loaded)
+                .map(|c| c.purse());
+            self.hold_pay(cid);
+            self.add_money_to_pp_update(id, coin, false).await;
+            // a corpse row loses the coin in the transaction that adds it to the looter's purse
             if let Some((_, row @ 1..)) = owner
-                && purse_saved
+                && let Some(before) = purse
             {
+                // never dropped as late: the corpse's own save zeroes the row after it. So it carries
+                // the change, not the purse row
+                self.items.tx_ops.clear();
+                self.hold_coin_change(id, before);
                 let t = self.db.t("character_corpses");
                 let sql = format!(
                     "UPDATE {t} SET copper = 0, silver = 0, gold = 0, platinum = 0 WHERE id = {row}"
                 );
                 self.hold_op(cid, InvOp::Sql(sql));
+                self.items.moving = true;
             }
             Box::pin(self.commit_pay(cid)).await;
+            self.items.moving = false;
             // the corpse's own save comes after it
             if let Some((owner, _)) = owner {
                 self.writer.order(cid, owner).await;

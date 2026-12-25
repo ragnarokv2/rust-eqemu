@@ -341,6 +341,29 @@ impl Server {
         };
         let owner = attacker.and_then(|a| self.pet_owner_of(a));
         let invulnerable = damage == -5;
+        // FromDamageShield: the packets are `Mob::DamageShield`'s to send, so a spell of that school has none,
+        // but for a client's own miss or invulnerable one. A hit is told as a shield's, to the attacker or its owner.
+        if spell.is_some_and(|s| self.is_shield_school(s)) {
+            let Some(a) = attacker else { return };
+            if damage > 0 {
+                let (to, kind) = match owner {
+                    Some(o) => (o, CHAT_NON_MELEE),
+                    None => (a, crate::spell_mods::DAMAGE_SHIELD_COLOR),
+                };
+                let (name, amount) = (self.clean_name(target), damage.to_string());
+                if let Some(c) = self.entity.clients.get_mut(&to) {
+                    c.message_string_args(
+                        kind,
+                        crate::spell_mods::OTHER_HIT_NONMELEE,
+                        &[&name, amount.as_bytes()],
+                    );
+                }
+            } else if owner.is_none() {
+                let filter = if invulnerable { F_NONE } else { F_MY_MISSES };
+                self.queue_filtered(a, eq_rof2::ops::OP_Damage, packet, filter);
+            }
+            return;
+        }
         let mut skip = attacker;
         if let (Some(a), Some(o)) = (attacker, owner) {
             // a pet: its owner sees the pet's hits, under the pet filters
@@ -722,6 +745,32 @@ mod tests {
         assert_eq!(count(&mut s, tgt, OP_Damage), 1);
         s.send_damage_packet(Some(att), tgt, &p, 10, Some(500), 52);
         assert_eq!(count(&mut s, tgt, OP_Damage), 0);
+    }
+
+    /// `Mob::CommonDamage` (attack.cpp:4037, 4600-4715): damage of the Abjuration skill is a damage shield's
+    /// (`FromDamageShield`), so no OP_Damage but the attacker's own invulnerable one, and a hit is one message to
+    /// the attacker. Before, the packet and the non-melee line went out as for any other spell.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_abjuration_spell_hit_is_told_as_a_damage_shields() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (att, tgt, obs) = (
+            client(&mut s, "Att"),
+            client(&mut s, "Tgt"),
+            client(&mut s, "Obs"),
+        );
+        let mut sp = crate::spell_effects::tests::spell(500, 0, -10, 0, true);
+        sp.formula.skill = 4;
+        s.spells.insert_for_test(sp);
+        let p = [0u8; 30];
+        for (damage, packets, lines) in [(10, 0, 1), (-5, 1, 0)] {
+            s.send_damage_packet(Some(att), tgt, &p, damage, Some(500), 0);
+            assert_eq!(count(&mut s, att, OP_Damage), packets);
+            assert_eq!(count(&mut s, tgt, OP_Damage), 0);
+            assert_eq!(count(&mut s, obs, OP_Damage), 0);
+            s.send_damage_packet(Some(att), tgt, &p, damage, Some(500), 0);
+            assert_eq!(count(&mut s, att, OP_FormattedMessage), lines);
+            assert_eq!(count(&mut s, obs, OP_FormattedMessage), 0);
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -2236,8 +2236,26 @@ async fn a_reset_with_a_lost_commit_reply_still_resets() {
 async fn a_script_refund_sends_no_clear_and_no_message() {
     crate::itest::with_scratch(BUYER_TABLES, |db| async move {
         let (mut s, id) = a_buyer(db.clone());
+        s.zone.as_mut().unwrap().aa = std::sync::Arc::new(AaData::from_rows(
+            vec![AaAbility {
+                id: 50,
+                first_rank_id: 500,
+                classes: 65535,
+                ..Default::default()
+            }],
+            vec![rank(500, 1, 5, 501), rank(501, 1, 5, -1)],
+            vec![],
+            vec![],
+        ));
         s.purchase_aa_rank(id, 500).await;
         s.cl(id).unwrap().outbox.clear();
+        // the load takes a row stored under any rank of the ability: it goes with the refund
+        db.raw(&format!(
+            "INSERT INTO {} (`id`, `aa_id`, `aa_value`, `charges`) VALUES ({}, 501, 1, 0)",
+            db.t("character_alternate_abilities"),
+            0x4141
+        ))
+        .await;
         // a stored rank the load left out (not usable now) is not refunded, so its row stays
         db.raw(&format!(
             "INSERT INTO {} (`id`, `aa_id`, `aa_value`, `charges`) VALUES ({}, 999, 1, 0)",

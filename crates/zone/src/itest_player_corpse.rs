@@ -961,6 +961,50 @@ async fn hover_timer_runs_out_and_the_player_goes_to_the_bind_point() {
     // this test zone is not loaded, so the bind point (zone 2) is another zone: a zone change
     assert!(s.entity.clients[&id].hover_timer.is_none());
     assert!(ops_of(&s, id).contains(&ops::OP_RequestClientZoneChange));
+    // a bind zone they may no longer enter still takes them: MovePC(.., ignorerestrictions 1)
+    assert_eq!(s.entity.clients[&id].zonesummon_ignorerestrictions, 1);
+}
+
+/// Hover respawn into a bind zone the player may no longer enter (under its level minimum): the zone
+/// change the client then asks for is granted, where the same request without the respawn is refused.
+#[tokio::test]
+async fn hover_respawn_takes_a_player_into_a_bind_zone_that_is_closed_to_them() {
+    let bind = eq_db_repos::tables::zone::Zone {
+        min_level: 50,
+        ..test_zone_row()
+    };
+    let here = eq_db_repos::tables::zone::Zone {
+        id: 2,
+        zoneidnumber: 1,
+        short_name: "qeynos".into(),
+        ..test_zone_row()
+    };
+    for respawned in [true, false] {
+        let (mut s, _) = server(0, dead_db(), vec![bind.clone(), here.clone()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 1, 0, 0, "qeynos", 0, 0,
+        ));
+        let id = add_client(&mut s, "Hoverer", 1, [0.0; 4]);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.level = 20;
+        c.pp.binds[0].zone_id = 2;
+        if respawned {
+            c.combat.dead = true;
+            s.respawn_from_hover(id, 0).await;
+        } else {
+            s.move_pc(id, 2, 0, [0.0; 4]);
+        }
+        let mut zc: crate::structs::emu::ZoneChange_Struct = pod::zeroed();
+        pod::strn0cpy(&mut zc.char_name, b"Hoverer");
+        zc.zoneID = 2;
+        s.handle_zone_change(id, &pod::to_vec(&zc)).await;
+        let refused = s.entity.clients[&id].outbox.iter().any(|(op, d)| {
+            *op == ops::OP_ZoneChange
+                && pod::read::<crate::structs::emu::ZoneChange_Struct>(d)
+                    .is_some_and(|r| { r.success } != 1)
+        });
+        assert_eq!(refused, !respawned, "respawned: {respawned}");
+    }
 }
 
 fn rezz_answer_packet(corpse: &[u8], spell: u32, zone: u16, at: [f32; 3]) -> Vec<u8> {

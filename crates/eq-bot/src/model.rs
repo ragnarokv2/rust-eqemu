@@ -83,7 +83,7 @@ pub struct Model {
     pub zone_short: String,
     pub zone_long: String,
     pub zone_points: Vec<ZonePoint>,
-    /// every OP_Adventure* reply and update, in order, for the scenarios to read
+    /// every OP_Adventure* reply and update and every OP_Charm, in order, for the scenarios to read
     pub adventure: Vec<(EmuOp, Vec<u8>)>,
     /// doors by door id, and objects / ground spawns by drop id
     pub doors: BTreeMap<u8, DoorInfo>,
@@ -237,6 +237,7 @@ impl Model {
                 | ops::OP_AdventureStatsReply
                 | ops::OP_AdventureMerchantResponse
                 | ops::OP_AdventureLeaderboardReply
+                | ops::OP_Charm
         ) {
             self.adventure.push((op, d.to_vec()));
         }

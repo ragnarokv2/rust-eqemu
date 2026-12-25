@@ -1074,13 +1074,16 @@ impl Server {
         if let Some(old) = self.pet_of(id)
             && let Some(p) = self.entity.npcs.get_mut(&old)
         {
-            match p.pet.as_ref().map(|s| s.pet_type) {
+            // as the C++ does for a replaced pet: a charm fades, any other kind of pet despawns
+            if p.pet.as_ref().map(|s| s.pet_type) == Some(crate::pets::pet_type::CHARMED) {
                 // the fade itself lets the NPC go (`charm_faded`)
-                Some(crate::pets::pet_type::CHARMED) => {
-                    self.buff_fade_by_effect(old, crate::pet_kinds::SE_CHARM, None)
+                self.buff_fade_by_effect(old, crate::pet_kinds::SE_CHARM, None);
+                // a fade script may keep the buff: the NPC still leaves the player
+                if let Some(p) = self.entity.npcs.get_mut(&old) {
+                    p.pet = None;
                 }
-                Some(crate::pets::pet_type::FOLLOW) => p.pet = None,
-                _ => p.p_depop = true,
+            } else {
+                p.p_depop = true;
             }
         }
         if let Some(n) = self.entity.npcs.get_mut(&npc) {
@@ -1724,31 +1727,64 @@ mod tests {
         charm.formula.effect_id = [254; 12];
         charm.formula.effect_id[0] = crate::pet_kinds::SE_CHARM;
         s.spells.insert_for_test(charm);
-        let b = s.buffs_mut(old).unwrap();
-        b.slots.resize_with(1, || None);
-        b.slots[0] = Some(crate::buffs::Buff {
-            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
-                spell_id: 900,
-                ticsremaining: 50,
-                ..Default::default()
-            },
-            caster: a,
-        });
-        s.entity.npcs.get_mut(&old).unwrap().pet = Some(crate::pets::PetState::new(
-            a,
-            b"Alpha".to_vec(),
-            crate::pets::pet_type::CHARMED,
-            0,
-            0,
-        ));
+        let pet = |s: &mut Server, id: u16, kind: u8| {
+            s.entity.npcs.get_mut(&id).unwrap().pet =
+                Some(crate::pets::PetState::new(a, b"Alpha".to_vec(), kind, 0, 0));
+        };
+        let charmed = |s: &mut Server, id: u16| {
+            let b = s.buffs_mut(id).unwrap();
+            b.slots.resize_with(1, || None);
+            b.slots[0] = Some(crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 900,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: a,
+            });
+            pet(s, id, crate::pets::pet_type::CHARMED);
+        };
+        charmed(&mut s, old);
         s.check_ldon_hail(a, captive);
         assert_eq!(s.pet_of(a), Some(captive));
-        let old = &s.entity.npcs[&old];
-        assert!(old.pet.is_none() && !old.p_depop);
-        assert!(
-            old.mob.buffs.slots.iter().all(Option::is_none),
-            "charm faded"
-        );
+        let n = &s.entity.npcs[&old];
+        assert!(n.pet.is_none() && !n.p_depop);
+        assert!(n.mob.buffs.slots.iter().all(Option::is_none), "charm faded");
+
+        // any other kind of replaced pet despawns, a follower too
+        s.entity.npcs.get_mut(&captive).unwrap().pet = None;
+        let follower = spawn(&mut s, 6, [900.0, 0.0, 0.0, 0.0]);
+        pet(&mut s, follower, crate::pets::pet_type::FOLLOW);
+        s.check_ldon_hail(a, captive);
+        assert!(s.entity.npcs[&follower].p_depop);
+
+        // a fade script that keeps the charm buff does not keep the pet: the player never has two
+        let dir = std::env::temp_dir().join(format!("zz_ldon_fade_{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("global/spells")).unwrap();
+        std::fs::write(
+            dir.join("global/spells/900.lua"),
+            "function event_spell_fade(e) return 1 end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.entity.npcs.get_mut(&captive).unwrap().pet = None;
+        s.entity.npcs.get_mut(&follower).unwrap().p_depop = false;
+        charmed(&mut s, old);
+        s.check_ldon_hail(a, captive);
+        let n = &s.entity.npcs[&old];
+        assert!(n.mob.buffs.slots[0].is_some(), "the script kept the buff");
+        assert!(n.pet.is_none() && !n.p_depop);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure

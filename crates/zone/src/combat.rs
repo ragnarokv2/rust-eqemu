@@ -511,12 +511,10 @@ impl Hated {
 }
 
 /// `HateList::GetMobWithMostHateOnList(center)` (hate_list.cpp:348-545) over the lookups of one pass: the clients, the
-/// NPCs on hate lists that are still there, and the rules. A client's health is the same for every NPC that hates it, so
-/// its `Mob` is made once a pass.
+/// NPCs on hate lists that are still there, and the rules.
 pub(crate) struct HatePick<'a> {
     clients: &'a std::collections::BTreeMap<u16, Client>,
     alive: &'a HashMap<u16, Hated>,
-    data: &'a CombatData,
     rules: &'a Rules,
     smart: bool,
     melee_range_mod: i32,
@@ -524,26 +522,22 @@ pub(crate) struct HatePick<'a> {
     /// a linkdead client counts: the pick a script reads, as upstream, whose pick does not ask
     /// shortcut: the AI's picks leave one out (its attacks skip a linkdead client); upstream NPCs keep on it
     linkdead: bool,
-    hp_ratios: std::cell::RefCell<HashMap<u16, f32>>,
 }
 
 impl<'a> HatePick<'a> {
     pub(crate) fn new(
         clients: &'a std::collections::BTreeMap<u16, Client>,
         alive: &'a HashMap<u16, Hated>,
-        data: &'a CombatData,
         rules: &'a Rules,
     ) -> Self {
         Self {
             clients,
             alive,
-            data,
             rules,
             smart: rules.b("Aggro:SmartAggroList"),
             melee_range_mod: rules.i("Aggro:MeleeRangeAggroMod"),
             hitbox: rules.r("Combat:HitBoxMod"),
             linkdead: false,
-            hp_ratios: Default::default(),
         }
     }
 
@@ -587,18 +581,12 @@ impl<'a> HatePick<'a> {
                     c.combat.sitting(),
                     b.stats.more.sanctuary,
                     b.divine_aura || b.mezzed || b.feared,
-                    None,
+                    // hate_list.cpp:464: the stored maximum, as for an NPC
+                    c.max_hp != 0 && c.combat_hp() * 100 / c.max_hp < 20,
                     true,
                 )
             } else if let Some(o) = npc {
-                (
-                    o.body,
-                    false,
-                    o.sanctuary,
-                    o.passive,
-                    Some(o.wounded),
-                    o.is_bot,
-                )
+                (o.body, false, o.sanctuary, o.passive, o.wounded, o.is_bot)
             } else {
                 continue;
             };
@@ -627,15 +615,6 @@ impl<'a> HatePick<'a> {
                     reach = Some((id, stored));
                 }
             }
-            let wounded = wounded.unwrap_or_else(|| {
-                let c = client.expect("a client");
-                *self
-                    .hp_ratios
-                    .borrow_mut()
-                    .entry(id)
-                    .or_insert_with(|| client_mob(c, self.data, r).hp_ratio)
-                    < 20.0
-            });
             if wounded {
                 bonus += r.i("Aggro:CriticallyWoundedAggroMod");
             }
@@ -3604,7 +3583,7 @@ impl Server {
             .ids()
             .filter_map(|id| Some((id, Hated::of(self.entity.npcs.get(&id)?)?)))
             .collect();
-        let mut pick = HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules);
+        let mut pick = HatePick::new(&self.entity.clients, &alive, &self.rules);
         pick.linkdead = linkdead;
         pick.most_hate_of(n, filter)
     }
@@ -3800,8 +3779,7 @@ impl Server {
             Default::default()
         };
         let mut taunt_fades: Vec<(u16, i32)> = vec![];
-        // a client's health is the same for every NPC that hates it: its `Mob` is made once a scan
-        let pick = HatePick::new(&self.entity.clients, &alive, &self.combat_data, r);
+        let pick = HatePick::new(&self.entity.clients, &alive, r);
         // the rules do not change during a scan: read once, not once per NPC (a rule read hashes its name)
         let hitbox = r.r("Combat:HitBoxMod");
         // With many clients due for a scan, the NPCs look the clients up in a grid: the pair test below
@@ -4113,4 +4091,4 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

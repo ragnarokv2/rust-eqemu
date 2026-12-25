@@ -14,7 +14,7 @@ fn an_npc_with_a_secondary_weapon_dual_wields() {
 }
 
 /// A level 65 human warrior wearing an item that gives `agi` agility and `atk` attack in the ear slot.
-fn warrior_with(agi: u32, atk: i32) -> (Client, Rules) {
+pub(crate) fn warrior_with(agi: u32, atk: i32) -> (Client, Rules) {
     let rules = Rules::default();
     let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
     (c.level, c.class_, c.pp.race) = (65, 1, 1);

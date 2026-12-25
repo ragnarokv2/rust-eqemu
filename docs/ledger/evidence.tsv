@@ -4223,7 +4223,6 @@ functions	zone/tribute.cpp Client::GetTributeList	present	crates/zone/src/tribut
 functions	zone/parcels.cpp Client::SendParcelRetrieveAck	present	crates/zone/src/parcels.rs	fn send_parcel_retrieve_ack(&mut self, id: u16) {
 functions	zone/parcels.cpp Client::FindNextFreeParcelSlotUsingMemory	present	crates/zone/src/parcels.rs	pub(crate) async fn find_next_free_parcel_slot(&self, char_id: u32) -> i32 {
 functions	zone/zone_loot.cpp Zone::GetLootTableEntries	present	crates/zone/src/loot.rs	/// Zone::m_loottables, m_loottable_entries, m_lootdrops and m_lootdrop_entries.
-functions	zone/zone_loot.cpp Zone::GetLootdropEntries	present	crates/zone/src/loot.rs	/// Zone::m_loottables, m_loottable_entries, m_lootdrops and m_lootdrop_entries.
 functions	zone/zone_base_data.cpp Zone::LoadBaseData	present	crates/zone/src/combat_data.rs	pub base: Vec<BaseData>,
 functions	zone/zone_base_data.cpp Zone::ReloadBaseData	present	crates/zone/src/gmcmd_rest32.rs	// base data, skill caps and the faction tables are one `CombatData`
 functions	zone/trap.cpp EntityList::IsTrapGroupSpawned	present	crates/zone/src/traps.rs	.any(|t| t.group == e.group_ as u8 && t.trap_id != e.id as u32)

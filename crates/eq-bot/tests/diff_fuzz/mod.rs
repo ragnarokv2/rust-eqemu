@@ -2199,6 +2199,7 @@ fn fuzz(session: u64, minutes: u64, batch: u64) {
             .expect("a replay file");
         run.batches += usize::from(run_batch(eps));
         current(&run);
+        assert_compared();
         return;
     }
     let (mut next, mut slowest) = (base, Duration::ZERO);
@@ -2228,6 +2229,13 @@ fn fuzz(session: u64, minutes: u64, batch: u64) {
     shrink(&mut run, started, budget, slowest, batch);
     current(&run);
     assert!(run.batches > 0, "diff_fuzz: no batch ran");
+    assert_compared();
+}
+
+/// A run that compared nothing (every episode failed at its first act) found nothing, which is not a pass.
+fn assert_compared() {
+    let n: usize = lock(&PAIRS).iter().map(analyze::compared_windows).sum();
+    assert!(n > 0, "diff_fuzz: no window was compared");
 }
 
 /// Drop actions from the episodes of the best deterministic clusters while the difference stays; three rounds at most.

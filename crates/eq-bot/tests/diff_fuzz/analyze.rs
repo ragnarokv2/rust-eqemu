@@ -953,9 +953,9 @@ fn social_diffs(a: &WinRec, b: &WinRec, out: &mut Vec<Det>) {
 
 /// The longest time each spell was announced with in an OP_BuffCreate: the buff as it landed. The slack of `settle`
 /// forgives a tick of the time left, and so would forgive a duration that is a tick wrong.
-fn full_durations(r: &EpRes) -> BTreeMap<u32, i32> {
+fn full_durations(wins: &[WinRec]) -> BTreeMap<u32, i32> {
     let mut out = BTreeMap::new();
-    for e in r.wins.iter().flat_map(|w| &w.entries) {
+    for e in wins.iter().flat_map(|w| &w.entries) {
         if e.op != "OP_BuffCreate" {
             continue;
         }
@@ -970,12 +970,21 @@ fn full_durations(r: &EpRes) -> BTreeMap<u32, i32> {
 
 /// The differences of one pair that hold whatever the dice said.
 pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
+    compare_pair(p, masks, unordered).0
+}
+
+/// The windows both stacks finished: all of them, or those before the action that failed on one.
+pub fn compared_windows(p: &Pair) -> usize {
+    p.cpp.wins.len().min(p.rust.wins.len())
+}
+
+/// `det_diffs`, and how many windows were left out because one stack's character had a new life and the other's had not.
+pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, usize) {
     let mut out = vec![];
-    if !p.ok() {
-        return out;
-    }
-    let rust = full_durations(&p.rust);
-    for (spell, ticks) in full_durations(&p.cpp) {
+    let mut skipped = 0;
+    let n = compared_windows(p);
+    let rust = full_durations(&p.rust.wins[..n]);
+    for (spell, ticks) in full_durations(&p.cpp.wins[..n]) {
         if let Some(theirs) = rust.get(&spell).filter(|t| **t != ticks) {
             out.push(Det {
                 sig: format!("buff duration of spell {spell}"),
@@ -1021,6 +1030,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         }
         other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
         if other_life {
+            skipped += 1;
             continue;
         }
         // a zone-in (the profile again) that one stack sent and the other did not, with nothing dead, is no roll
@@ -1106,8 +1116,9 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     // corpses are not compared (`stats` has the rolls as rates); coin only after a death, experience after a death or a kill,
     // and what is carried also when a spell of the episode eats or makes items
     // (a side whose character was dead at the end has no rows collected: there is nothing to hold the others against)
-    if p.cpp.died || p.rust.died {
-        return out;
+    // (nor are there rows after an action that failed)
+    if !p.ok() || p.cpp.died || p.rust.died {
+        return (out, skipped);
     }
     let rolled = !same_dice(p);
     let procs = !same_hits(p);
@@ -1179,7 +1190,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             },
         });
     }
-    out
+    (out, skipped)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1491,10 +1502,15 @@ mod tests {
                 .iter()
                 .all(|d| !d.sig.starts_with("buff OP_Buff"))
         );
-        // an episode that failed on a stack is not compared at all
+        // an episode that failed on a stack has no rows and no rates, only its finished windows
         let mut p3 = p;
         p3.rust.err = Some("timeout".into());
-        assert!(det_diffs(&p3, &[], &[]).is_empty() && stats(&[p3]).is_empty());
+        assert!(
+            det_diffs(&p3, &[], &[])
+                .iter()
+                .all(|d| !d.sig.starts_with("rows "))
+                && stats(&[p3]).is_empty()
+        );
     }
 
     #[test]
@@ -2314,6 +2330,27 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn the_windows_before_a_failed_action_are_compared() {
+        let a = Action::Cast(1);
+        let side = |spell, err: Option<&str>| {
+            let mut w = win(&a, &[], &[]);
+            w.entries = vec![action(9, 7, spell)];
+            EpRes {
+                wins: vec![w],
+                err: err.map(String::from),
+                ..EpRes::default()
+            }
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone(), a.clone()]),
+            cpp: side(5, None),
+            rust: side(6, Some("action 1 (cast): no answer")),
+        };
+        assert!(!p.ok() && compared_windows(&p) == 1);
+        assert_eq!(det_diffs(&p, &[], &[]).len(), 1);
     }
 
     #[test]

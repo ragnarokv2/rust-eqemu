@@ -992,6 +992,13 @@ pub fn compared_windows(p: &Pair) -> usize {
     p.cpp.wins.len().min(p.rust.wins.len())
 }
 
+/// Of the windows both stacks finished: how many there are, and how many of them were compared.
+pub fn share(pairs: &[Pair]) -> (usize, usize) {
+    let n: usize = pairs.iter().map(compared_windows).sum();
+    let left: usize = pairs.iter().map(|p| compare_pair(p, &[], &[]).1).sum();
+    (n, n - left)
+}
+
 /// `det_diffs`, and how many windows were left out because one stack's character had a new life and the other's had not.
 pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, usize) {
     let mut out = vec![];
@@ -2365,6 +2372,22 @@ mod tests {
         };
         assert!(!p.ok() && compared_windows(&p) == 1);
         assert_eq!(det_diffs(&p, &[], &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_window_left_out_is_not_compared() {
+        let a = Action::Cast(1);
+        let side = |toks: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[]), win(&a, &[], &[]), win(&a, &[], &[])],
+            ..EpRes::default()
+        };
+        let pair = |rust: &[&str]| Pair {
+            ep: ep(1, vec![a.clone(), a.clone(), a.clone()]),
+            cpp: side(&["respawn"]),
+            rust: side(rust),
+        };
+        assert_eq!(share(&[pair(&[])]), (3, 0));
+        assert_eq!(share(&[pair(&["respawn"]), pair(&[])]), (6, 0));
     }
 
     #[test]

@@ -70,8 +70,8 @@ the experience must match when both sides killed as often, and a buff's duration
 Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session, seeded with the run number
 (`EQBOT_FUZZ_SEED`, printed in the first line of the log), without the reducer (`EQBOT_FUZZ_SHRINK=0`: a cut-down
 session may take longer than the whole batch). One session takes at most the run's minutes on each stack. It fails when
-the batch cannot run or no window was compared; the differences are in its `report.md`, as are the sessions that did not
-finish.
+the batch cannot run, no window was compared or fewer than half were; the differences are in its `report.md`, as are the
+sessions that did not finish.
 
 ```
 EQBOT_FUZZ=1 EQBOT_FUZZ_SESSION=150 EQBOT_FUZZ_MINUTES=120 EQBOT_FUZZ_BATCH=8 EQBOT_FUZZ_SEED=1 \

@@ -2245,10 +2245,15 @@ fn fuzz(session: u64, minutes: u64, batch: u64) {
     assert_compared();
 }
 
-/// A run that compared nothing (every episode failed at its first act) found nothing, which is not a pass.
+/// A run that compared nothing (every episode failed at its first act) or little (one stack's character died early, and the
+/// windows after it are left out) found nothing, which is not a pass.
 fn assert_compared() {
-    let n: usize = lock(&PAIRS).iter().map(analyze::compared_windows).sum();
+    let (n, compared) = analyze::share(&lock(&PAIRS));
     assert!(n > 0, "diff_fuzz: no window was compared");
+    assert!(
+        compared * 2 >= n,
+        "diff_fuzz: {compared} of {n} windows compared, under half"
+    );
 }
 
 /// Drop actions from the episodes of the best deterministic clusters while the difference stays; three rounds at most.

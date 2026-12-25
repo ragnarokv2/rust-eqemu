@@ -36,6 +36,9 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
 Run the `fmt`, `clippy`, `test` and `eq-ledger -- check` commands from [Build and test](README.md#build-and-test) before opening a
 pull request; CI runs the same (see [AGENTS.md](AGENTS.md) for ledger rules).
 
+The compiler is pinned in `rust-toolchain.toml`. Raise it after each Rust release (every six weeks) in its own
+pull request: change `channel`, fix what the new clippy finds, and CI must pass.
+
 Building the zone needs the MSVC build tools (its Lua engine compiles a vendored LuaJIT); see "Build and
 test" in the README.
 

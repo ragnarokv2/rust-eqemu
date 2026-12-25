@@ -202,7 +202,7 @@ where
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let script = format!(
-        "function event_say(e)\n  if e.message == \"stone\" then e.self:SummonItem({STONE}); e.self:SetSkill(28, 100); e.self:SetSkill(33, 100); e.self:SetSkill(35, 100) end\n  if e.message == \"pet\" then e.self:SpellFinished(338, e.self) end\n  if e.message == \"appraise\" then e.self:SpellFinished(4252, e.self:GetTarget()) end\n  if e.message == \"discombobulate\" then e.self:SpellFinished(4264, e.self:GetTarget()) end\nend\n"
+        "function event_say(e)\n  if e.message == \"stone\" then e.self:SummonItem({STONE}); e.self:SetSkill(28, 100); e.self:SetSkill(33, 100); e.self:SetSkill(35, 100) end\n  if e.message == \"pet\" then e.self:SpellFinished(338, e.self) end\n  if e.message == \"charm\" then e.self:SpellFinished(1707, e.self:GetTarget()) end\n  if e.message == \"appraise\" then e.self:SpellFinished(4252, e.self:GetTarget()) end\n  if e.message == \"discombobulate\" then e.self:SpellFinished(4264, e.self:GetTarget()) end\nend\n"
     );
     run_with_quests(tweaks, &[("global/global_player.lua", script)], f)
 }
@@ -818,6 +818,63 @@ fn ldon_a_rescue_is_won_by_leading_the_captive_to_the_way_in() {
             panic!("the captive is not brought out: {e}; it is at {at:?}")
         });
         won(&st, RESCUE, [lead, mate], names).await;
+    });
+}
+
+/// Hailing a captive breaks the charm of the old pet and leaves the NPC where it is.
+#[test]
+fn ldon_the_captive_breaks_a_charm() {
+    let d = RESCUE;
+    let cell = [d.dest[0] - 150.0, d.dest[1], d.dest[2]];
+    let mut tweaks = tables(&[d]);
+    tweaks.extend(spawn(1_900_200, CRAKUSH, d.short, 1, cell));
+    // the one to charm: a pet is no guard, so it need not die for the hail
+    tweaks.extend(spawn(
+        1_900_201,
+        d.trash,
+        d.short,
+        1,
+        [cell[0], cell[1] + 40.0, cell[2]],
+    ));
+    // Dictate
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 1707".to_string(),
+    );
+    run_ldon(tweaks, move |st| async move {
+        let [lead, _mate] = started(&st, RESCUE, ["Charmlead", "Charmmate"]).await;
+        let captive = seen(&lead, "Crakush").await;
+        let thrall = seen(&lead, "Witness").await;
+        lead.move_to_and_wait(cell[0] + 4.0, cell[1], cell[2], Duration::from_secs(10))
+            .await
+            .expect("at the cell");
+        let target = async |id: u16| {
+            lead.target_id(id);
+            lead.wait_until(|m| m.target == Some(id), Duration::from_secs(5))
+                .await
+                .expect("targeted");
+        };
+        // Charm_Struct: owner, pet, 1 = charmed, 0 = broken
+        let charm = |command: u32| {
+            move |m: &eq_bot::Model| {
+                m.adventure.iter().any(|(o, d)| {
+                    *o == ops::OP_Charm
+                        && d[4..]
+                            == [u32::from(thrall).to_le_bytes(), command.to_le_bytes()].concat()
+                })
+            }
+        };
+        target(thrall).await;
+        lead.say("charm");
+        lead.wait_until(charm(1), Duration::from_secs(20))
+            .await
+            .expect("charmed");
+        assert!(!lead.with_model(charm(0)));
+        target(captive).await;
+        lead.say("Hail, Crakush");
+        lead.wait_until(charm(0), Duration::from_secs(10))
+            .await
+            .expect("the charm is broken");
+        assert_eq!(npc(&lead, "Witness"), Some(thrall), "it is not despawned");
     });
 }
 

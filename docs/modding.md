@@ -139,8 +139,9 @@ cheap merchant and selling at a dear one, or coming back when your hook has chan
 steady if that matters. The factors need the rule `Merchant:UsePriceMod`, which is on by default.
 
 In `GetMaxHP`, `GetMaxMana`, `GetHPRegen` and `GetManaRegen`, `e.self` only knows its hit points, maximum hit
-points, level, race, class and gender. While a quest script is running, the server uses its own number for these
-four. The character window and the quest functions that report regeneration or a
+points, level, race, class and gender. A new maximum never heals and never kills: current hit points and mana are
+only cut down to it. While a quest script is running your hook cannot be asked: the maximum stays at the hook's last
+answer for that player, and regeneration uses the server's own number. The character window and the quest functions that report regeneration or a
 price factor also show the server's own number.
 
 ### What a hook costs

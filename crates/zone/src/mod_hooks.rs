@@ -298,4 +298,27 @@ mod tests {
         let lua = always("GetDeathExpLoss", "1234");
         assert_eq!(lost(Some(&lua)).await, 1234);
     }
+
+    #[test]
+    fn a_mod_maximum_only_cuts_hit_points_also_during_a_script() {
+        let (mut s, id, _npc) = zone_fixture();
+        let lua = always("GetMaxHP", "e.self:GetLevel() == 10 and 4321 or 100");
+        let _dir = load(&mut s, "cut", &lua);
+        let calc = |s: &mut Server, level: u8, hp: i64| {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            (c.level, c.pp.level, c.current_hp) = (level, level.into(), hp);
+            c.calc_bonuses(&s.combat_data, &s.rules);
+            (c.max_hp, c.current_hp)
+        };
+        // a higher maximum heals nothing
+        assert_eq!(calc(&mut s, 10, 50), (4321, 50));
+        // while a script runs the mod cannot be asked: its last answer stands, not the smaller stock number
+        let bridge = s.quests.as_ref().unwrap().mod_bridge();
+        bridge.set_busy(true);
+        assert_eq!(calc(&mut s, 10, 4321), (4321, 4321));
+        bridge.set_busy(false);
+        // a lower maximum cuts to itself and does not kill
+        assert_eq!(calc(&mut s, 11, 4321), (100, 100));
+        assert!(!s.entity.clients[&id].combat.dead);
+    }
 }

@@ -382,12 +382,22 @@ pub struct Quests {
 /// The Lua mods' hooks for the formulas (`eq_formulas::mods::ModHooks`): the formulas run without the
 /// server at hand, so the event's mobs are what the formula `Mob` holds (shortcut: level, class, race, gender,
 /// hit points, mana; a script's reads beyond that find nothing) and the script's actions wait for the next
-/// `quest_flush`. Skipped while an event of the script thread is running (it is waiting on the zone).
+/// `quest_flush`. Skipped while an event of the script thread is running (it is waiting on the zone); the
+/// maximum hit points and mana then are the mod's last answer for that entity.
 pub(crate) struct ModBridge {
     tx: Mutex<Sender<Req>>,
     hooks: Arc<Mutex<std::collections::HashSet<String>>>,
     busy: Arc<AtomicBool>,
     pending: Mutex<Vec<Action>>,
+    last_max: Mutex<HashMap<(&'static str, u16), eq_formulas::mods::ModCall>>,
+}
+
+#[cfg(test)]
+impl ModBridge {
+    /// As while an event of the script thread is running.
+    pub(crate) fn set_busy(&self, busy: bool) {
+        self.busy.store(busy, Ordering::Relaxed);
+    }
 }
 
 fn formula_ent(m: &eq_formulas::Mob) -> EntInfo {
@@ -421,8 +431,15 @@ impl eq_formulas::mods::ModHooks for ModBridge {
         hit: Option<&mut eq_formulas::combat::DamageHitInfo>,
     ) -> Option<eq_formulas::mods::ModCall> {
         use eq_quest_lua::ModVal;
-        if self.busy.load(Ordering::Relaxed) || !self.hooks.lock().ok()?.contains(hook) {
+        if !self.hooks.lock().ok()?.contains(hook) {
             return None;
+        }
+        // the stock maximum would cut what a mod gives above it, so the last answer stands
+        let kept = matches!(hook, "GetMaxHP" | "GetMaxMana")
+            .then(|| Some((hook, mobs.first()?.1.entity_id)))
+            .flatten();
+        if self.busy.load(Ordering::Relaxed) {
+            return self.last_max.lock().ok()?.get(&kept?).cloned();
         }
         let mut snap = Snapshot::new();
         let mut e: Vec<(&'static str, ModVal)> = vec![];
@@ -486,11 +503,15 @@ impl eq_formulas::mods::ModHooks for ModBridge {
             h.hand = f("hand").map_or(h.hand, |v| v as i32);
             h.skill = f("skill").map_or(h.skill, |v| v as usize);
         }
-        Some(eq_formulas::mods::ModCall {
+        let call = eq_formulas::mods::ModCall {
             ignore_default: o.ignore_default,
             ret: o.num(),
             flag: o.flag(),
-        })
+        };
+        if let Some(k) = kept {
+            self.last_max.lock().ok()?.insert(k, call.clone());
+        }
+        Some(call)
     }
 }
 
@@ -1168,6 +1189,7 @@ impl Quests {
             hooks: mod_hooks.clone(),
             busy: Arc::default(),
             pending: Mutex::default(),
+            last_max: Mutex::default(),
         });
         let start = Instant::now();
         let zone = zone.to_string();

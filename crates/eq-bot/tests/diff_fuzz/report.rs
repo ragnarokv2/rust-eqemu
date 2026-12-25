@@ -83,11 +83,12 @@ pub fn write(
     std::fs::create_dir_all(dir)?;
     let (new, old) = analyze::split_known(analyze::clusters(pairs, masks, unordered), known);
     let ok = pairs.iter().filter(|p| p.ok()).count();
-    let windows: usize = pairs
+    let windows: usize = pairs.iter().map(analyze::compared_windows).sum();
+    let other_life: usize = pairs
         .iter()
-        .filter(|p| p.ok())
-        .map(|p| p.ep.actions.len())
+        .map(|p| analyze::compare_pair(p, masks, unordered).1)
         .sum();
+    let share = (windows - other_life) * 100 / windows.max(1);
     let mut errors: BTreeMap<String, usize> = BTreeMap::new();
     for p in pairs {
         for (side, r) in [("C++", &p.cpp), ("Rust", &p.rust)] {
@@ -108,7 +109,9 @@ pub fn write(
     let _ = writeln!(md, "# Differential fuzz report\n");
     let _ = writeln!(
         md,
-        "base seed {}{}, {} batches ({} did not run), {} episodes, {} compared on both stacks, {} windows.\n",
+        "base seed {}{}, {} batches ({} did not run), {} episodes, {} finished on both stacks, {} windows (those before a \
+         failed action too), {} compared ({share}%) and {other_life} not: one stack's character had a new life and the other's \
+         had not.\n",
         run.base_seed,
         if run.live {
             ", live (EQBOT_FUZZ_LIVE=1: the NPCs aggro, move and cast, on the zone's map; a replay needs EQBOT_FUZZ_MAPS too)"
@@ -119,7 +122,8 @@ pub fn write(
         run.harness_errors,
         pairs.len(),
         ok,
-        windows
+        windows,
+        windows - other_life
     );
     let _ = writeln!(
         md,
@@ -202,7 +206,7 @@ pub fn write(
     };
     let json = serde_json::json!({
         "base_seed": run.base_seed, "live": run.live, "batches": run.batches, "harness_errors": run.harness_errors,
-        "episodes": pairs.len(), "compared": ok, "windows": windows, "rows_skipped_for_dice": analyze::rows_skipped(pairs),
+        "episodes": pairs.len(), "compared": ok, "windows": windows, "windows_after_one_side_died": other_life, "rows_skipped_for_dice": analyze::rows_skipped(pairs),
         "clusters": new.iter().map(cl).collect::<Vec<_>>(),
         "known": old.iter().map(|(c, why)| serde_json::json!({"signature": c.sig, "count": c.count, "reason": why})).collect::<Vec<_>>(),
         "errors": errors,

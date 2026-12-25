@@ -213,13 +213,19 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
         ..WinRec::default()
     };
     for e in &entries {
+        // which damage-over-time spells tick hangs on the resist and interrupt rolls: a token of its own, no part of the branch
+        if let Some(spell) = tick_spell(e) {
+            w.tokens.insert(format!("dot:{spell}"));
+            continue;
+        }
         w.tokens.insert(format!("op:{}", e.op));
         match e.op.as_str() {
             "OP_SimpleMessage" => {
                 w.tokens.insert(format!("msg:{}", u32_at(&e.body, 0)));
             }
             "OP_FormattedMessage" => {
-                w.tokens.insert(format!("fmsg:{}", u32_at(&e.body, 4)));
+                let id = u32_at(&e.body, 4);
+                w.tokens.insert(format!("fmsg:{id}"));
             }
             "OP_SpecialMesg" => {
                 w.tokens.insert(format!(
@@ -285,6 +291,16 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
     w
 }
 
+/// The spell of a damage-over-time line (YOUR_HIT_DOT, string 9072, which names it last).
+fn tick_spell(e: &Entry) -> Option<String> {
+    if e.op != "OP_FormattedMessage" || e.body.len() < 12 || u32_at(&e.body, 4) != 9072 {
+        return None;
+    }
+    let mut args = e.body[12..].split(|&b| b == 0);
+    args.rfind(|a| !a.is_empty())
+        .map(|a| String::from_utf8_lossy(a).into_owned())
+}
+
 fn outcome(dmg: i32) -> &'static str {
     match dmg {
         d if d > 0 => "hit",
@@ -323,7 +339,7 @@ pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
 
 /// A `cut` whose end is the character's own death (`Action::Cut`: the last digit is how).
 fn asked_to_die(w: &WinRec) -> bool {
-    w.kind == "cut" && w.cell.ends_with('1')
+    w.kind == "die" || w.kind == "rez" || (w.kind == "cut" && w.cell.ends_with('1'))
 }
 
 /// The dice of one window (see `dice`).
@@ -686,11 +702,45 @@ pub fn fold_numbers(e: &mut Entry) {
     e.body = out;
 }
 
+/// An area spell hits its targets in the order each server walks its lists: the OP_Actions of one caster and spell that land
+/// on several targets go, among their own places, in the order of the actor they are on. Everything else stays as sent.
+/// shortcut: a spell repeated on two targets with no OP_BeginCast between (a proc) is read as an area one; the spell table
+/// would tell them apart.
+fn by_target(entries: &mut [Entry], ids: &[(u8, u16)]) {
+    let mut casts: Vec<((u16, u32), Vec<usize>)> = vec![];
+    let mut open: BTreeMap<(u16, u32), usize> = BTreeMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        if e.op == "OP_BeginCast" && e.body.len() >= 6 {
+            open.retain(|k, _| k.0 != u16_at(&e.body, 4));
+        } else if e.op == "OP_Action" && e.body.len() >= 37 {
+            // Action_Struct on the wire: target u16, source u16, the spell u32 at 33
+            let key = (u16_at(&e.body, 2), u32_at(&e.body, 33));
+            let at = *open.entry(key).or_insert_with(|| {
+                casts.push((key, vec![]));
+                casts.len() - 1
+            });
+            casts[at].1.push(i);
+        }
+    }
+    for (_, at) in casts {
+        let mut hits: Vec<Entry> = at.iter().map(|&i| entries[i].clone()).collect();
+        hits.sort_by_cached_key(|e| {
+            let target = u16_at(&e.body, 0);
+            ids.iter().find(|i| i.1 == target).map_or(u8::MAX, |i| i.0)
+        });
+        for (i, e) in at.into_iter().zip(hits) {
+            entries[i] = e;
+        }
+    }
+}
+
 /// The two stacks give the same actor another spawn id (it depends on who zoned in first): where the n-th packet of an op
 /// holds one actor's id on both sides at the same place, both become the same marker. Only a pair that is that actor on
 /// both sides is forgiven; a field that happens to hold an id on one side only still differs.
 pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    // the ids of bystanders, C++ to Rust and back, as the window first pairs them
+    let (mut to, mut from) = (BTreeMap::new(), BTreeMap::new());
     for ea in a.iter_mut() {
         // (an item list is text and serial numbers: a pair of bytes in it that looks like an id is none)
         if ea.op == "OP_CharInventory" {
@@ -720,6 +770,24 @@ pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)
                 }
             }
         }
+        // an area spell's other target or caster: a bystander no actor list names, with another id on each stack. A packet on
+        // or from the wrong one breaks the pairing and stays a difference
+        if matches!(ea.op.as_str(), "OP_Action" | "OP_Damage") {
+            for o in [0, 2] {
+                let (x, y) = (u16_at(&ea.body, o), u16_at(&eb.body, o));
+                let actor =
+                    |ids: &[(u8, u16)], v: u16| v >> 8 == 0xFE || ids.iter().any(|i| i.1 == v);
+                if x != 0
+                    && y != 0
+                    && !actor(ia, x)
+                    && !actor(ib, y)
+                    && *to.entry(x).or_insert(y) == y
+                    && *from.entry(y).or_insert(x) == x
+                {
+                    eb.body[o..o + 2].copy_from_slice(&x.to_le_bytes());
+                }
+            }
+        }
     }
 }
 
@@ -730,14 +798,23 @@ const TICK_SLACK: i32 = 1;
 const PROFILE_BUFF_TICKS: usize = 9909 + 14;
 const PROFILE_BUFFS: usize = 42;
 
-/// `b` takes `a`'s ticks at `at` when they are no more than `TICK_SLACK` apart.
-fn slack(a: &[u8], b: &mut [u8], at: usize) {
+/// The seconds a task has run, in OP_TaskDescription, follow the wall clock (rof2.cpp `ENCODE(OP_TaskDescription)` sends
+/// `time(nullptr) - StartTime`): how far a session's two runs can be apart there.
+const ELAPSED_SLACK: i32 = 60;
+
+/// Where that time is: after the header (17 bytes), the title's NUL, Duration and dur_code.
+fn task_elapsed(b: &[u8]) -> Option<usize> {
+    Some(17 + b.get(17..)?.iter().position(|&c| c == 0)? + 1 + 8)
+}
+
+/// `b` takes `a`'s seconds or ticks at `at` when they are no more than `most` apart.
+fn slack(a: &[u8], b: &mut [u8], at: usize, most: i32) {
     if a.len() < at + 4 || b.len() < at + 4 {
         return;
     }
     let (ta, tb) = (u32_at(a, at) as i32, u32_at(b, at) as i32);
     // (-1 is a permanent buff, not a time)
-    if ta >= 0 && tb >= 0 && (ta - tb).abs() <= TICK_SLACK {
+    if ta >= 0 && tb >= 0 && (ta - tb).abs() <= most {
         b[at..at + 4].copy_from_slice(&a[at..at + 4]);
     }
 }
@@ -795,9 +872,14 @@ fn settle(a: &[Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
                 eb.body[o..o + 4].copy_from_slice(&ea.body[o..o + 4]);
             }
         }
+        if ea.op == "OP_TaskDescription"
+            && let Some(x) = task_elapsed(&ea.body)
+        {
+            slack(&ea.body, &mut eb.body, x, ELAPSED_SLACK);
+        }
         if ea.op == "OP_PlayerProfile" {
             for x in (0..PROFILE_BUFFS).map(|i| PROFILE_BUFF_TICKS + 80 * i) {
-                slack(&ea.body, &mut eb.body, x);
+                slack(&ea.body, &mut eb.body, x, TICK_SLACK);
             }
         }
         if matches!(ea.op.as_str(), "OP_BuffCreate" | "OP_TargetBuffs") {
@@ -805,7 +887,7 @@ fn settle(a: &[Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
                 if x != y {
                     break;
                 }
-                slack(&ea.body, &mut eb.body, x);
+                slack(&ea.body, &mut eb.body, x, TICK_SLACK);
             }
         }
     }
@@ -883,11 +965,54 @@ fn social_diffs(a: &WinRec, b: &WinRec, out: &mut Vec<Det>) {
     }
 }
 
+/// The longest time each spell was announced with in an OP_BuffCreate: the buff as it landed. The slack of `settle`
+/// forgives a tick of the time left, and so would forgive a duration that is a tick wrong.
+fn full_durations(wins: &[WinRec]) -> BTreeMap<u32, i32> {
+    let mut out = BTreeMap::new();
+    for e in wins.iter().flat_map(|w| &w.entries) {
+        if e.op != "OP_BuffCreate" {
+            continue;
+        }
+        for at in buff_ticks(&e.body) {
+            let (spell, ticks) = (u32_at(&e.body, at - 4), u32_at(&e.body, at) as i32);
+            let most = out.entry(spell).or_insert(ticks);
+            *most = ticks.max(*most);
+        }
+    }
+    out
+}
+
 /// The differences of one pair that hold whatever the dice said.
 pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
+    compare_pair(p, masks, unordered).0
+}
+
+/// The windows both stacks finished: all of them, or those before the action that failed on one.
+pub fn compared_windows(p: &Pair) -> usize {
+    p.cpp.wins.len().min(p.rust.wins.len())
+}
+
+/// Of the windows both stacks finished: how many there are, and how many of them were compared.
+pub fn share(pairs: &[Pair]) -> (usize, usize) {
+    let n: usize = pairs.iter().map(compared_windows).sum();
+    let left: usize = pairs.iter().map(|p| compare_pair(p, &[], &[]).1).sum();
+    (n, n - left)
+}
+
+/// `det_diffs`, and how many windows were left out because one stack's character had a new life and the other's had not.
+pub fn compare_pair(p: &Pair, masks: &[Mask], unordered: &[&str]) -> (Vec<Det>, usize) {
     let mut out = vec![];
-    if !p.ok() {
-        return out;
+    let mut skipped = 0;
+    let n = compared_windows(p);
+    let rust = full_durations(&p.rust.wins[..n]);
+    for (spell, ticks) in full_durations(&p.cpp.wins[..n]) {
+        if let Some(theirs) = rust.get(&spell).filter(|t| **t != ticks) {
+            out.push(Det {
+                sig: format!("buff duration of spell {spell}"),
+                cpp: format!("{ticks} ticks"),
+                rust: format!("{theirs} ticks"),
+            });
+        }
     }
     // an OP_Death and no OP_ZonePlayerToBind (the runner waited for one), whatever the other stack did
     fn stranded(r: &EpRes) -> Option<&WinRec> {
@@ -906,6 +1031,12 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     // what follows is another life, the rates of `died` judge the death
     let mut other_life = false;
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
+        // a reset seeds both characters alike: what follows compares again (the reset itself, only if nothing had parted them)
+        if other_life && a.kind == "reset" {
+            other_life = false;
+            skipped += 1;
+            continue;
+        }
         let dead = |w: &WinRec| w.tokens.contains("respawn");
         if !other_life && asked_to_die(a) && !(dead(a) && dead(b)) {
             let show = |w: &WinRec| (if dead(w) { "died" } else { "alive" }).to_string();
@@ -919,8 +1050,19 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         if !other_life && a.kind == "cut" {
             social_diffs(a, b, &mut out);
         }
-        other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
+        // a death that was asked for and that both got brings them into the same new life: what follows compares again
+        if a.kind == "die" && dead(a) && dead(b) {
+            other_life = false;
+            continue;
+        }
+        // (a resurrection both got: the same, and its window compares, the offer and the corpse looted)
+        if a.kind == "rez" && dead(a) && dead(b) {
+            other_life = false;
+        } else {
+            other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
+        }
         if other_life {
+            skipped += 1;
             continue;
         }
         // a zone-in (the profile again) that one stack sent and the other did not, with nothing dead, is no roll
@@ -941,14 +1083,25 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         ) {
             social_diffs(a, b, &mut out);
         }
-        if a.tokens != b.tokens {
+        let branch = |t: &&String| !t.starts_with("dot:");
+        if a.tokens
+            .iter()
+            .filter(branch)
+            .ne(b.tokens.iter().filter(branch))
+        {
             // another branch of the dice: the rates of (b) judge that
             continue;
         }
-        // the dice (who hit, for how much, how many swings) are the rates' to judge, not a packet's
-        let keep = |e: &Entry| e.op != "OP_Damage";
+        // the dice (who hit, for how much, how many swings, which spell ticked) are the rates' to judge, not a packet's
+        let both = |spell: String| {
+            let t = format!("dot:{spell}");
+            a.tokens.contains(&t) && b.tokens.contains(&t)
+        };
+        let keep = |e: &Entry| e.op != "OP_Damage" && tick_spell(e).is_none_or(both);
         let mut ea: Vec<Entry> = a.entries.iter().filter(|e| keep(e)).cloned().collect();
         let mut eb: Vec<Entry> = b.entries.iter().filter(|e| keep(e)).cloned().collect();
+        by_target(&mut ea, &a.ids);
+        by_target(&mut eb, &b.ids);
         unify(&mut ea, &mut eb, &a.ids, &b.ids);
         settle(&ea, &mut eb, &a.ids, &b.ids);
         ea.iter_mut().chain(eb.iter_mut()).for_each(fold_numbers);
@@ -995,8 +1148,9 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     // corpses are not compared (`stats` has the rolls as rates); coin only after a death, experience after a death or a kill,
     // and what is carried also when a spell of the episode eats or makes items
     // (a side whose character was dead at the end has no rows collected: there is nothing to hold the others against)
-    if p.cpp.died || p.rust.died {
-        return out;
+    // (nor are there rows after an action that failed)
+    if !p.ok() || p.cpp.died || p.rust.died {
+        return (out, skipped);
     }
     let rolled = !same_dice(p);
     let procs = !same_hits(p);
@@ -1004,8 +1158,27 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     let died = rolled && any_side("died");
     let killed = died || (rolled && any_side("a kill"));
     let items_rolled = killed || (rolled && (p.cpp.items_roll || p.rust.items_roll));
-    let (ca, cb): (BTreeSet<&String>, BTreeSet<&String>) =
-        (p.cpp.rows.iter().collect(), p.rust.rows.iter().collect());
+    let kills = |r: &EpRes| r.wins.iter().filter(|w| w.tokens.contains("kill")).count();
+    // A roll that does not kill the character takes nothing it started with, so where those items are is still compared:
+    // not how many are left (a longer fight shoots more arrows), and not what it looted (at random).
+    let own: BTreeSet<u32> = (p.ep.gear.iter().map(|g| g.1))
+        .chain(p.ep.store.iter().map(|s| s.1))
+        .collect();
+    let rows = |r: &EpRes| -> BTreeSet<String> {
+        r.rows
+            .iter()
+            .filter_map(|row| match row.split_once("inventory:") {
+                Some((mate, cols)) if items_rolled && !died => {
+                    let mut cols = cols.split(',');
+                    let (slot, item) = (cols.next()?, cols.next()?);
+                    (own.contains(&item.parse().ok()?))
+                        .then(|| format!("{mate}inventory:{slot},{item}"))
+                }
+                _ => Some(row.clone()),
+            })
+            .collect()
+    };
+    let (ca, cb) = (rows(&p.cpp), rows(&p.rust));
     for r in ca.symmetric_difference(&cb) {
         let table = r.split(':').next().unwrap_or("?");
         // (a mate's rows are "mate0 inventory:...": the same table, and nothing to compare once a mate died)
@@ -1021,9 +1194,15 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             | "character_corpse_items"
             | "character_pet_info"
             | "character_pet_inventory" => rolled,
-            "inventory" => items_rolled,
+            "inventory" => died,
             "character_currency" => died,
-            "character_data" => killed,
+            // (the same number of kills pays the same experience, whatever else rolled)
+            "character_data" => died || (rolled && kills(&p.cpp) != kills(&p.rust)),
+            // the task's kills and combines (activity 0 and 1) likewise; loot, fish and forage are rolls
+            "character_activities" => match r.split(',').nth(1) {
+                Some("0" | "1") => died || (rolled && kills(&p.cpp) != kills(&p.rust)),
+                _ => rolled,
+            },
             _ => false,
         };
         if skip || mate_died {
@@ -1032,18 +1211,18 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         out.push(Det {
             sig: format!("rows {table}"),
             cpp: if ca.contains(r) {
-                (*r).clone()
+                r.clone()
             } else {
                 "(none)".into()
             },
             rust: if cb.contains(r) {
-                (*r).clone()
+                r.clone()
             } else {
                 "(none)".into()
             },
         });
     }
-    out
+    (out, skipped)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1355,10 +1534,15 @@ mod tests {
                 .iter()
                 .all(|d| !d.sig.starts_with("buff OP_Buff"))
         );
-        // an episode that failed on a stack is not compared at all
+        // an episode that failed on a stack has no rows and no rates, only its finished windows
         let mut p3 = p;
         p3.rust.err = Some("timeout".into());
-        assert!(det_diffs(&p3, &[], &[]).is_empty() && stats(&[p3]).is_empty());
+        assert!(
+            det_diffs(&p3, &[], &[])
+                .iter()
+                .all(|d| !d.sig.starts_with("rows "))
+                && stats(&[p3]).is_empty()
+        );
     }
 
     #[test]
@@ -1857,11 +2041,22 @@ mod tests {
             b[27] = b'x';
             b
         };
+        // the buff as it landed (100 ticks), then its time left
+        let later = |op: &str, c: u32, r: u32| {
+            let side = |left: u32| vec![entry(op, &buffs(100, 0)), entry(op, &buffs(left, 0))];
+            found(&a, side(c), side(r))
+        };
+        assert_eq!(later("OP_BuffCreate", 60, 61), none);
+        // the duration it landed with is no time left: a tick there is a difference
+        assert_eq!(
+            one("OP_BuffCreate", &buffs(60, 0), &buffs(61, 0)),
+            ["det buff duration of spell 278"]
+        );
         for op in ["OP_BuffCreate", "OP_TargetBuffs"] {
-            assert_eq!(one(op, &buffs(60, 0), &buffs(61, 0)), none);
-            assert_eq!(one(op, &buffs(60, 0), &buffs(62, 0)).len(), 1);
-            assert_eq!(one(op, &buffs(60, 0), &buffs(600, 0)).len(), 1);
-            assert_eq!(one(op, &buffs(60, 0), &buffs(61, 5)).len(), 1);
+            assert_eq!(later(op, 60, 61), none);
+            assert_eq!(later(op, 60, 62).len(), 1);
+            assert_eq!(later(op, 6, 60).len(), 1);
+            assert_eq!(one(op, &buffs(60, 0), &buffs(60, 5)).len(), 1);
         }
 
         let act = |heading: u32, spell: u32| with(56, &[(18, heading), (33, spell)]);
@@ -1870,6 +2065,10 @@ mod tests {
             one("OP_Action", &act(35, 93), &act(36, 94)),
             ["det cast OP_Action @33"]
         );
+        // a bystander's id differs between the stacks (the ids of `one`'s windows do not name it); no id at all does not
+        let on = |target: u32| with(56, &[(0, target)]);
+        assert_eq!(one("OP_Action", &on(21), &on(5)), none);
+        assert_eq!(one("OP_Action", &on(21), &on(0)).len(), 1);
 
         // mana, thirst, minutes played and the character id may differ; the platinum between them may not
         let profile = |noise: u32, platinum: u32| {
@@ -1938,7 +2137,10 @@ mod tests {
                 "character_corpses",
             ]
             .map(|t| format!("{t}:{n}"))
-            .to_vec()
+            .into_iter()
+            // the task's kill count and its forage count
+            .chain([0, 4].map(|a| format!("character_activities:{n},{a},{n}")))
+            .collect::<Vec<_>>()
         };
         let tables = |toks: &[&str], items_roll: bool| -> BTreeSet<String> {
             let side = |toks: &[&str], n: u32| EpRes {
@@ -1963,19 +2165,60 @@ mod tests {
             "character_currency",
             "character_data",
             "character_spells",
+            "character_activities",
         ]);
         assert_eq!(tables(&["fmsg:425"], false), kept);
         // coin goes only with a death
         assert_eq!(
             tables(&["fmsg:425"], true),
-            set(&["character_currency", "character_data", "character_spells"])
+            set(&[
+                "character_currency",
+                "character_data",
+                "character_spells",
+                "character_activities"
+            ])
         );
         assert_eq!(
             tables(&["kill"], false),
             set(&["character_currency", "character_spells"])
         );
         assert_eq!(tables(&["died"], false), set(&["character_spells"]));
-        assert_eq!(tables(&[], false).len(), 10, "the same dice: everything");
+        // both killed, one also had a resist: the experience is still the same
+        let side = |toks: &[&str], n: u32| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            rows: rows(n),
+            ..EpRes::default()
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(&["kill", "fmsg:425"], 120),
+            rust: side(&["kill"], 999),
+        };
+        let sigs: Vec<String> = det_diffs(&p, &[], &[]).into_iter().map(|d| d.sig).collect();
+        assert!(
+            sigs.contains(&"rows character_data".to_string()),
+            "{sigs:?}"
+        );
+        // what the character started with is followed through a roll: an item left on the cursor, not the arrows shot
+        let moved = |cpp: &str, rust: &str| {
+            let side = |toks: &[&str], row: &str| EpRes {
+                wins: vec![win(&a, toks, &[])],
+                rows: vec![row.to_string()],
+                ..EpRes::default()
+            };
+            let mut ep = ep(1, vec![a.clone()]);
+            ep.store = vec![(23, 1001)];
+            let p = Pair {
+                ep,
+                cpp: side(&["kill"], cpp),
+                rust: side(&[], rust),
+            };
+            det_diffs(&p, &[], &[]).len()
+        };
+        assert_eq!(moved("inventory:23,1001,20", "inventory:33,1001,20"), 2);
+        assert_eq!(moved("inventory:23,1001,20", "inventory:23,1001,18"), 0);
+        assert_eq!(moved("inventory:33,5,1", "inventory:33,6,1"), 0);
+        assert_eq!(tables(&[], false).len(), 11, "the same dice: everything");
     }
 
     #[test]
@@ -2028,6 +2271,171 @@ mod tests {
             one(&greet("1145", "a Bread"), &["Merchant", "1196"]).len(),
             1
         );
+    }
+
+    #[test]
+    fn the_order_an_area_spell_walks_its_targets_is_not_a_difference() {
+        let on = |target: u32| entry("OP_Action", &with(56, &[(0, target)]));
+        let hits = |c: [u32; 2], r: [u32; 2]| {
+            found(&Action::Cast(1), c.map(on).to_vec(), r.map(on).to_vec())
+        };
+        // 9 is the npc; 30 and 31 are whoever else stands in the area
+        assert_eq!(hits([30, 9], [9, 31]), Vec::<String>::new());
+        assert_eq!(hits([30, 31], [9, 31]).len(), 1);
+    }
+
+    /// OP_Action as it is on the wire: target, source, and the spell at 33.
+    fn action(target: u16, source: u16, spell: u32) -> Entry {
+        let mut b = with(39, &[(33, spell)]);
+        b[..2].copy_from_slice(&target.to_le_bytes());
+        b[2..4].copy_from_slice(&source.to_le_bytes());
+        entry("OP_Action", &b)
+    }
+
+    // the planted faults the comparer once hid: each stays a difference
+
+    #[test]
+    fn a_hit_on_or_from_the_wrong_bystander_is_a_difference() {
+        let cast = |c: Vec<Entry>, r: Vec<Entry>| found(&Action::Cast(1), c, r).len();
+        // 30 and 31 are two bystanders on the C++ side, 40 and 41 on the Rust one
+        let two = |a, b| vec![action(a, 7, 5), action(b, 7, 6)];
+        assert_eq!(cast(two(30, 30), two(40, 40)), 0);
+        assert_eq!(cast(two(30, 31), two(40, 41)), 0);
+        assert_eq!(cast(two(30, 30), two(40, 41)), 1);
+        assert_eq!(cast(two(30, 31), two(40, 40)), 1);
+        let from = |a, b| vec![action(7, a, 5), action(7, b, 6)];
+        assert_eq!(cast(from(30, 30), from(40, 41)), 1);
+    }
+
+    #[test]
+    fn two_hits_swapped_in_order_are_a_difference_unless_one_cast_made_them() {
+        let cast = |c: Vec<Entry>, r: Vec<Entry>| found(&Action::Cast(1), c, r).len();
+        // two spells on two targets, then in the other order
+        let (me, npc) = (action(7, 9, 5), action(9, 7, 6));
+        assert_eq!(cast(vec![me.clone(), npc.clone()], vec![npc, me]), 1);
+        // one spell cast on the one, then on the other
+        let begin = entry("OP_BeginCast", &with(8, &[(0, 5), (4, 7)]));
+        let casts = |a, b| {
+            vec![
+                begin.clone(),
+                action(a, 7, 5),
+                begin.clone(),
+                action(b, 7, 5),
+            ]
+        };
+        assert_eq!(cast(casts(7, 9), casts(9, 7)), 1);
+    }
+
+    #[test]
+    fn a_tick_of_another_spell_leaves_out_its_line_and_nothing_else() {
+        let tick = |spell: &str| {
+            let mut b = with(12, &[(4, 9072)]);
+            b.extend(format!("a rat\x0012\0{spell}\0\0").bytes());
+            entry("OP_FormattedMessage", &b)
+        };
+        let diffs = |c: Vec<Entry>, r: Vec<Entry>| {
+            let a = Action::Cast(1);
+            let side = |e: Vec<Entry>| EpRes {
+                wins: vec![record(&a, 7, e)],
+                ..EpRes::default()
+            };
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: side(c),
+                rust: side(r),
+            };
+            det_diffs(&p, &[], &[]).len()
+        };
+        let hit = |spell| action(9, 7, spell);
+        assert_eq!(
+            diffs(
+                vec![tick("Leech"), hit(5)],
+                vec![tick("Poison Bolt"), hit(5)]
+            ),
+            0
+        );
+        assert_eq!(diffs(vec![tick("Leech"), hit(5)], vec![hit(5)]), 0);
+        assert_eq!(
+            diffs(
+                vec![tick("Leech"), hit(5)],
+                vec![tick("Poison Bolt"), hit(6)]
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn the_windows_before_a_failed_action_are_compared() {
+        let a = Action::Cast(1);
+        let side = |spell, err: Option<&str>| {
+            let mut w = win(&a, &[], &[]);
+            w.entries = vec![action(9, 7, spell)];
+            EpRes {
+                wins: vec![w],
+                err: err.map(String::from),
+                ..EpRes::default()
+            }
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone(), a.clone()]),
+            cpp: side(5, None),
+            rust: side(6, Some("action 1 (cast): no answer")),
+        };
+        assert!(!p.ok() && compared_windows(&p) == 1);
+        assert_eq!(det_diffs(&p, &[], &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_reset_compares_again_after_one_stack_died() {
+        let a = Action::Cast(1);
+        let side = |toks: &[&str], reset: &Action| EpRes {
+            wins: vec![
+                win(&a, toks, &[]),
+                win(&a, &[], &[]),
+                win(reset, &[], &[]),
+                win(&a, &[], &[]),
+            ],
+            ..EpRes::default()
+        };
+        let pair = |reset: Action| Pair {
+            ep: ep(1, vec![a.clone(), a.clone(), reset.clone(), a.clone()]),
+            cpp: side(&["respawn"], &reset),
+            rust: side(&[], &reset),
+        };
+        assert_eq!(share(&[pair(Action::Reset)]), (4, 1));
+        assert_eq!(share(&[pair(a.clone())]), (4, 0));
+    }
+
+    #[test]
+    fn a_resurrection_both_got_is_compared() {
+        let a = Action::Rez;
+        let side = |toks: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            ..EpRes::default()
+        };
+        let pair = |rust: &[&str]| Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(&["respawn"]),
+            rust: side(rust),
+        };
+        assert_eq!(share(&[pair(&["respawn"])]), (1, 1));
+        assert_eq!(share(&[pair(&[])]), (1, 0));
+    }
+
+    #[test]
+    fn a_window_left_out_is_not_compared() {
+        let a = Action::Cast(1);
+        let side = |toks: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[]), win(&a, &[], &[]), win(&a, &[], &[])],
+            ..EpRes::default()
+        };
+        let pair = |rust: &[&str]| Pair {
+            ep: ep(1, vec![a.clone(), a.clone(), a.clone()]),
+            cpp: side(&["respawn"]),
+            rust: side(rust),
+        };
+        assert_eq!(share(&[pair(&[])]), (3, 0));
+        assert_eq!(share(&[pair(&["respawn"]), pair(&[])]), (6, 0));
     }
 
     #[test]
@@ -2290,5 +2698,24 @@ mod tests {
         let (new, old) = split_known(vec![cl("det sit OP_A @1"), cl("det cast OP_A @1")], &known);
         assert_eq!((new.len(), old.len()), (1, 1));
         assert_eq!(old[0].1, "why");
+    }
+
+    #[test]
+    fn a_task_time_is_excused_by_seconds_only() {
+        let task = |secs: u32| {
+            let mut b = vec![0; 17];
+            b.extend_from_slice(b"Title\0");
+            b.extend_from_slice(&[0; 8]);
+            b.extend_from_slice(&secs.to_le_bytes());
+            entry("OP_TaskDescription", &b)
+        };
+        let differs = |rust: u32| {
+            let (a, mut b) = ([task(91)], [task(rust)]);
+            settle(&a, &mut b, &[], &[]);
+            a[0].body != b[0].body
+        };
+        // a second later is the wall clock; a start time sent instead of the time run is a fault
+        assert!(!differs(92));
+        assert!(differs(1_700_000_000));
     }
 }

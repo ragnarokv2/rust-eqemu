@@ -45,7 +45,12 @@ dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 13
 dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 14
 dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 15
 dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 16
+dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 17
+dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 18
+dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 19
 dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 2
+dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 20
+dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 21
 dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 3
 dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 4
 dynamic	crates/eq-bot/tests/diff_fuzz/mod.rs	call 5
@@ -379,12 +384,18 @@ error	crates/eq-bot/tests/diff_economy/mod.rs	1146 Table 't_sp' doesn't exist: U
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_m' doesn't exist: INSERT INTO npc_types SELECT * FROM t_m
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_m' doesn't exist: UPDATE t_m SET id = 1, name = 'fzshop1', lastname = '', npc_faction_id = 0, npc_spells_id = 0, npc_s
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_n' doesn't exist: INSERT INTO npc_types SELECT * FROM t_n
+error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_q' doesn't exist: INSERT INTO npc_types SELECT * FROM t_q
+error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_q' doesn't exist: UPDATE t_q SET id = 1, npc_spells_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed
+error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sg' doesn't exist: INSERT INTO spawngroup SELECT * FROM t_sg
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sg' doesn't exist: INSERT INTO spawngroup SELECT * FROM t_sg
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sg' doesn't exist: INSERT INTO spawngroup SELECT * FROM t_sg
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sg' doesn't exist: UPDATE t_sg SET id = 1, name = 'fz1'
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sg' doesn't exist: UPDATE t_sg SET id = 1, name = 'fz1'
+error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sg' doesn't exist: UPDATE t_sg SET id = 1, name = 'fz1'
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sp' doesn't exist: INSERT INTO spawn2 SELECT * FROM t_sp
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sp' doesn't exist: INSERT INTO spawn2 SELECT * FROM t_sp
+error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sp' doesn't exist: INSERT INTO spawn2 SELECT * FROM t_sp
+error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sp' doesn't exist: UPDATE t_sp SET id = 1, spawngroupID = 1, x = 1, y = 1, z = 1, heading = 0, respawntime = 1, varianc
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sp' doesn't exist: UPDATE t_sp SET id = 1, spawngroupID = 1, x = 1, y = 1, z = 1, heading = 0, respawntime = 640000, va
 error	crates/eq-bot/tests/diff_fuzz/mod.rs	1146 Table 't_sp' doesn't exist: UPDATE t_sp SET id = 1, spawngroupID = 1, x = 1, y = 1, z = 1, heading = 0, respawntime = 640000, va
 error	crates/eq-bot/tests/diff_items/doors.rs	1146 Table 't_door' doesn't exist: INSERT INTO doors SELECT * FROM t_door
@@ -595,6 +606,7 @@ part	crates/eq-bot/tests/diff_fuzz/mod.rs	names from {i} {d} not checked: REPLAC
 part	crates/eq-bot/tests/diff_fuzz/mod.rs	names from {m} {mask} not checked: SELECT id, reqlevel, slots FROM items WHERE itemclass = 0 AND (classes & 1) = 1 AND (slots & 1) <> 0
 part	crates/eq-bot/tests/diff_fuzz/mod.rs	names from {m} {mask} not checked: SELECT id, reqlevel, slots, (proceffect > 0) + 2 * (clickeffect > 0) + 4 * (focuseffect > 0) + 8 * (
 part	crates/eq-bot/tests/diff_fuzz/mod.rs	names from {seed} {seed} not checked: REPLACE INTO character_currency (id, platinum, gold, silver, copper) SELECT id, 1, 1, 3, 7 FROM char
+part	crates/eq-bot/tests/diff_fuzz/mod.rs	names from {slot} {at} {at} {at} {at} not checked: REPLACE INTO character_bind (id, slot, zone_id, instance_id, x, y, z, heading) SELECT id, 1, 1, 0, 1
 part	crates/eq-bot/tests/diff_fuzz/mod.rs	names from {slot} {item} not checked: REPLACE INTO inventory (character_id, slot_id, item_id, charges) SELECT id, 1, 1, 1 FROM character_d
 part	crates/eq-bot/tests/diff_gm/chat.rs	names from {f} {v} not checked: REPLACE INTO faction_values (char_id, faction_id, current_value, temp) SELECT id, 1, 1, 0 FROM chara
 part	crates/eq-bot/tests/diff_items/items.rs	names from {slot} {charges} not checked: REPLACE INTO inventory (character_id, slot_id, item_id, charges, ornament_icon, ornament_idfile, orn
@@ -785,11 +797,16 @@ unread	crates/eq-bot/tests/diff_cpp.rs	table name {src} is built at run time: IN
 unread	crates/eq-bot/tests/diff_cpp.rs	table name {t} is built at run time: INSERT INTO zz_rustzone_eqbot1_1 SELECT * FROM {t} WHERE 1
 unread	crates/eq-bot/tests/diff_death/death.rs	cannot be prepared as written: SELECT name, level, exp, aa_exp FROM {p}character_data WHERE name = '1'
 unread	crates/eq-bot/tests/diff_death/xp.rs	cannot be prepared as written: UPDATE {p}character_data SET level = 20, exp = 1, cur_hp = 99999 WHERE name = '{name}'
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: INSERT INTO task_activities (taskid, activityid, step, activitytype, goalcount, npc_match_list, item
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: INSERT INTO zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM items WHERE id % 101 = 1 AND Name <> '' AND itemclass <> 1 ORDER BY id: 1
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM items WHERE nodrop = 0: 1
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM items WHERE nodrop = 0: 1
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM items WHERE nodrop = 0: 1
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM items WHERE nodrop = 0: 1
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM items WHERE nodrop = 0: 1
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM items WHERE nodrop = 0: 1
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id FROM spells_new WHERE GREATEST(components1, components2, components3, components4) > 0 OR 
-unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id, bagslots FROM items WHERE itemclass = 1 AND bagslots BETWEEN 2 AND 10 AND Name <> '' AND 
-unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id, bagslots FROM items WHERE itemclass = 1 AND bagslots BETWEEN 2 AND 10 AND Name <> '' AND 
-unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id, bagslots FROM items WHERE itemclass = 1 AND bagslots BETWEEN 2 AND 10 AND Name <> '' AND 
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id, bagslots FROM items WHERE itemclass = 1 AND bagslots BETWEEN 2 AND 10 AND Name <> '' AND 
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id, classes1, targettype, goodEffect, cast_time, recovery_time, (1) FROM spells_new WHERE cla
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id, classes1, targettype, goodEffect, cast_time, recovery_time, (1), mana, EndurCost, EndurUp
@@ -799,6 +816,7 @@ unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELEC
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT id, targettype, cast_time, recovery_time, NOT (1) FROM spells_new WHERE id IN (1): 1
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: SELECT skill_id, MIN(level) FROM skill_caps WHERE class_id = 1 AND cap > 0 AND skill_id IN (1) GROUP
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	cannot be prepared as written: UPDATE t_n SET id = 1, name = '1', lastname = '', maxlevel = level, loottable_id = 0, merchant_id = 
+unread	crates/eq-bot/tests/diff_fuzz/mod.rs	table name {p} is built at run time: DELETE FROM {p}1 WHERE 1 = (SELECT id FROM character_data WHERE name = '1')
 unread	crates/eq-bot/tests/diff_fuzz/mod.rs	table name {p} is built at run time: REPLACE INTO {p}1 (id, slot_id, spell_id) SELECT id, 1, 1 FROM character_data WHERE name = '1'
 unread	crates/eq-bot/tests/diff_items/doors.rs	cannot be prepared as written: UPDATE t_door SET id = 1, doorid = 1, zone = '1', version = 0, dest_zone = 'NONE', guild = 0, invert
 unread	crates/eq-bot/tests/diff_melee/mod.rs	cannot be prepared as written: UPDATE npc_types SET special_abilities = '', level = 40, mindmg = 1, maxdmg = 2, attack_delay = 10 W

@@ -18,7 +18,11 @@ Finds behaviour differences between the upstream C++ servers (1d9cb5c) and the R
    - *deterministic*: a window whose outcome tokens (opcodes, message ids, kinds of swing) are the same on both stacks is
      compared packet by packet with `diff::compare` and the masks of `diff_cpp` (`masks()`) and `diff_melee` (damage folded);
      the rows the character leaves (book, gems, buffs, inventory, coin, level and experience, pet, pet buffs and pet
-     items) and its mates' inventory and coin are compared too;
+     items) and its mates' inventory and coin are compared too. Little is folded: a bystander's id (one no actor list names)
+     is paired one C++ id to one Rust id per window; the hits of one caster's spell on several targets are put in the order
+     of the targets (each server walks its lists its own way), everything else stays in the order sent; a tick of a
+     damage-over-time spell that ticks on one stack only is left out, that packet and no other. An episode that failed at
+     an action is compared up to it, without rows and rates;
    - *random outcomes*: per cell (the action and its spell or skill, and the action kind as a whole) the rate of each token,
      the swing outcomes and the mean of the damage are tested between the stacks over the whole run: two-proportion z or
      Welch z, `|z| > 4`, at least 8 samples (30 for a mean) per side, a gap of 10 % (5 % for a mean).
@@ -41,7 +45,61 @@ EQBOT_FUZZ=1 EQBOT_FUZZ_MINUTES=90 EQBOT_FUZZ_SEED=1 EQBOT_FUZZ_OUT=target/fuzz 
 
 `EQBOT_FUZZ_BATCH` (24 episodes per batch), `EQBOT_FUZZ_PAR` (8 bots at a time per stack), `EQBOT_FUZZ_SHRINK` (5
 clusters shrunk), `EQBOT_FUZZ_DEBUG=1` (every window's tokens in the log). Replay: `EQBOT_FUZZ_REPLAY=<episodes.txt or
-a file with one episode>`. The test fails only when no batch could run; differences are the report's, not a failure.
+a file with one episode>`. The test fails only when no batch could run or too few windows were compared ("Play sessions");
+differences are the report's, not a failure.
+
+## Play sessions
+
+`EQBOT_FUZZ_SESSION=<n>` plays one character for `n` or more acts in place of a short episode (150 is about a quarter
+of an hour). The setup is the episode of the seed. Every session begins with a walk, a consider, a fight, its loot, a
+hand-in and a camp; then come the acts of that episode and of further ones of its class and level
+(melee, casts, skills, pet, group, raid, trade, merchant, camp), with a walk, a consider, a loot, a death and the way
+back, foraging, fishing, doors, a combine in a tradeskill kit and a walk through a zone line into the second zone and
+back through another between them (`act cross`; the two lines of each character are added to `zone_points`, both zones
+stay loaded and the second one has no spawns). The NPC comes back after 30 s. A death does not end it: the character
+is bound where it starts, and the doors it clicks are those that do not teleport.
+
+The NPC of a session is 5 to 8 levels under the character (an episode's is within 3), so that random deaths are rare.
+When only one stack's character died, the other stack has already run and cannot be told, so the windows that follow are
+not compared until both are alike again: a `die` act both took, or `act reset`, which every session has after at most 10
+acts. A reset is a camp, the character's rows seeded again as at the start (level, experience, hit points, mana,
+position, inventory, coin, skills, spells; buffs and pet deleted), a zone-in and the walk to the NPC, on both stacks.
+The report gives the share of the windows compared. A run under half, which one session in about 16 is by chance, plays
+one more batch with the next seeds and fails only when that one is under half too; the log has both counts and seeds.
+
+`act rez` is a death, the Resurrection of a level 70 cleric who stands by, the offer accepted and the corpse looted;
+when both stacks ran it, what follows is compared although both characters died. `act talk n` says a few lines to a
+stock quest NPC beside the character (0 `Baxok_Curhunter`, 1 `Kimble_Nogflop`, the scripts of `diff_death/quests/`)
+and destroys what it summons.
+
+Every character of every fuzz run carries one task (`global_player.lua` assigns it at a zone-in) whose five activities
+count a kill, a combine, loot, fishing and forage; the task rows are compared after the camp. Loot, fishing and forage
+are rolls, so their counts are compared only when no roll differed, and kills only when both stacks killed as often.
+
+A rolled window does not hide everything: the items a character started with must be in the same places unless it died,
+the experience must match when both sides killed as often, and a buff's duration must match at the moment it lands.
+`EQBOT_FUZZ_PROGRESS=1` prints each act as it begins.
+
+Acceptance runs `diff_fuzz_sessions_run` (`EQBOT_FUZZ=1`): one short session, seeded with the run number
+(`EQBOT_FUZZ_SEED`, printed in the first line of the log), without the reducer (`EQBOT_FUZZ_SHRINK=0`: a cut-down
+session may take longer than the whole batch). One session takes at most the run's minutes on each stack, and 90 s for each of its resets (one
+that runs out of time has no database rows to compare). It fails when
+the batch cannot run or two batches were under half compared (above); the differences are in its `report.md`, as are
+the sessions that did not finish.
+
+Open: short runs miss some planted faults. A damage-over-time spell that never ticks goes unnoticed in a run with 1, 5
+or 8 samples of it (it is seen with 20 and 60), and the item compare is coarse in a window with a kill.
+
+```
+EQBOT_FUZZ=1 EQBOT_FUZZ_SESSION=150 EQBOT_FUZZ_MINUTES=120 EQBOT_FUZZ_BATCH=8 EQBOT_FUZZ_SEED=1 \
+  EQBOT_FUZZ_OUT=target/sessions cargo test -p eq-bot --test diff_cpp diff_fuzz_run -- --nocapture --test-threads 1
+```
+
+The reducer drops halves, quarters and down to sixteenths of a session before single acts, and replays each candidate
+on both stacks until no smaller one shows the difference or the time is up.
+
+The acts of one session share its history, so after a roll went differently (a kill on one side only) the later
+windows can differ for that reason alone: a difference counts when a cut-down session shows it again.
 
 ## Limits (phase 1)
 
@@ -67,7 +125,7 @@ a file with one episode>`. The test fails only when no batch could run; differen
   clicks a worn item that has a click effect (OP_ItemVerifyRequest at the NPC, or at the character when the spell can only
   target the caster); the catalog keeps only click effects the character can use (`clicklevel2 <= reqlevel`) and none that
   moves it. Augments are not done yet.
-- Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
+- `zone` is a camp and a zone-in at the saved spot; only `cross` (sessions) goes through zone lines.
 - A tenth of the episodes (all with `EQBOT_FUZZ_CUT=1`) end with `cut:<what><how>`: a cast (1), a trade window with a
   carried item in it (2) or a merchant window after a buy (3), cut short by the character's own death (1: the client reports
   a fall, OP_EnvDamage), a camp (2) or Feign Death (3, the classes that have it); then what a client still sends for the

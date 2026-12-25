@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use eq_bot::net::Capture;
@@ -18,10 +19,31 @@ mod episode;
 mod report;
 
 use analyze::{EpRes, Pair};
-use episode::{Action, Catalog, ClassCat, Episode, ItemRow, SpellRow};
+use episode::{
+    Action, Catalog, ClassCat, Episode, ItemRow, KIT, KIT_PARTS, KIT_RESULT, SpellRow, TALK,
+};
 
 pub fn owns(kind: &str) -> bool {
     kind == "fuzz"
+}
+
+/// The task every character is given. Its activities count what a session does anyway; by activity id: a kill, a combine
+/// (both sure), then loot, fishing and forage (rolls).
+const FUZZ_TASK: u32 = 999_999;
+
+/// Gives [`FUZZ_TASK`] to whoever enters a zone without it.
+pub fn write_quests(kind: &str, dir: &std::path::Path, short: &str) {
+    if !owns(kind) {
+        return;
+    }
+    super::diff_death::handin::write_quests(dir, short);
+    let g = dir.join("quests").join("global");
+    std::fs::create_dir_all(&g).unwrap();
+    std::fs::write(
+        g.join("global_player.lua"),
+        format!("function event_enter_zone(e)\n  if not e.self:IsTaskActive({FUZZ_TASK}) and not e.self:IsTaskCompleted({FUZZ_TASK}) then\n    e.self:AssignTask({FUZZ_TASK})\n  end\nend\n"),
+    )
+    .unwrap();
 }
 
 /// `EQBOT_FUZZ_LIVE=1` (with `EQBOT_FUZZ_MAPS=<a folder with base/<zone>.map, the EQEmu/maps layout>`): the NPCs of the episodes
@@ -104,6 +126,8 @@ static ITEM_SPELLS: Mutex<std::collections::BTreeSet<u32>> =
     Mutex::new(std::collections::BTreeSet::new());
 /// every pair of the run
 static PAIRS: Mutex<Vec<Pair>> = Mutex::new(Vec::new());
+/// the longest one episode may take on one stack (seconds): the run's budget
+static ONE_MAX: AtomicU64 = AtomicU64::new(u64::MAX);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -312,6 +336,9 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
     cat.misc = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
     let q = "SELECT id, bagslots FROM items WHERE itemclass = 1 AND bagslots BETWEEN 2 AND 10 AND Name <> '' AND id % 5 = 0 ORDER BY id";
     cat.bags = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
+    let q = "SELECT id FROM items WHERE nodrop = 0";
+    let nodrop: Vec<u32> = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
+    cat.nodrop = nodrop.into_iter().collect();
     Ok(cat)
 }
 
@@ -335,10 +362,12 @@ pub async fn prepare(
         return Err("no episodes in the batch".into());
     }
     let mut specs = BTreeMap::new();
-    for class in eps
-        .iter()
-        .flat_map(|e| std::iter::once(e.class).chain(e.mates.iter().copied()))
-    {
+    for class in eps.iter().flat_map(|e| {
+        let cleric = e.actions.contains(&Action::Rez).then_some(CLERIC);
+        std::iter::once(e.class)
+            .chain(e.mates.iter().copied())
+            .chain(cleric)
+    }) {
         if let std::collections::btree_map::Entry::Vacant(v) = specs.entry(class) {
             v.insert(super::pick_spec(c, class).await.0);
         }
@@ -360,6 +389,10 @@ pub async fn prepare(
             .ok_or("the start point")?,
     };
     *lock(&START) = Some((spec.start_zone, x, y, z));
+    let (dest_id, dest) = super::DEST_ZONE
+        .get()
+        .cloned()
+        .ok_or("no destination zone")?;
     if live() {
         // C++ loads maps/base/<map_file_name, else the short name>.map
         let name: Option<Option<String>> = c
@@ -385,9 +418,44 @@ pub async fn prepare(
         format!(
             "CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"
         ),
-        format!("DELETE FROM spawn2 WHERE zone = '{short}'"),
+        // (the second zone is empty: the C++ one has no map, where a fleeing NPC takes it down)
+        format!("DELETE FROM spawn2 WHERE zone IN ('{short}', '{dest}')"),
+        // zones stay loaded while nobody is in them
+        "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:AutoShutdownDelay', '3600000')".to_string(),
+        "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:KillProcessOnDynamicShutdown', 'false')".to_string(),
+        format!("REPLACE INTO tasks (id, type, title, description, repeatable) VALUES ({FUZZ_TASK}, 2, 'Session task', '', 1)"),
+        format!("DELETE FROM task_activities WHERE taskid = {FUZZ_TASK}"),
+        // one step: all five count at once (TaskActivityType, common/tasks.h: Kill, TradeSkill, Loot, Fish, Forage)
+        format!(
+            "INSERT INTO task_activities (taskid, activityid, step, activitytype, goalcount, npc_match_list, item_id_list) VALUES {}",
+            [2, 6, 3, 7, 8]
+                .iter()
+                .enumerate()
+                .map(|(i, t)| format!("({FUZZ_TASK}, {i}, 1, {t}, 100, '', '')"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     ] {
         c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+    }
+    let talk = eps
+        .iter()
+        .any(|e| e.actions.iter().any(|a| matches!(a, Action::Talk(_))));
+    // the stock rows under their own names (a script is found by it), still and calm
+    for (k, (who, _)) in TALK.iter().enumerate().filter(|_| talk) {
+        let id = NPC_BASE + 3000 + k as u32;
+        for q in [
+            "DROP TEMPORARY TABLE IF EXISTS t_q".to_string(),
+            format!(
+                "CREATE TEMPORARY TABLE t_q SELECT * FROM npc_types WHERE name = '{who}' ORDER BY id LIMIT 1"
+            ),
+            format!(
+                "UPDATE t_q SET id = {id}, npc_spells_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed = 0, walkspeed = 0, loottable_id = 0, version = 0"
+            ),
+            "INSERT INTO npc_types SELECT * FROM t_q".to_string(),
+        ] {
+            c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        }
     }
     let merchant: u32 = c
         .query_first(
@@ -403,7 +471,14 @@ pub async fn prepare(
         let row = if live() { 40.0 } else { 25.0 };
         // (50 apart in a live run, which has a map to keep them on; a still run puts them 150 apart so that an area spell or song
         // of one episode reaches nobody of its neighbours: concurrent episodes bled into each other through bard songs)
-        let gap = if live() { 50.0 } else { 150.0 };
+        // shortcut: quest NPCs say to 200 (Mob::QuestJournalledSay); a live batch with talk (50 apart) hears its neighbours
+        let gap = if live() {
+            50.0
+        } else if talk {
+            220.0
+        } else {
+            150.0
+        };
         let (nx, ny) = (x + gap * (i % 6) as f32, y + row + gap * (i / 6) as f32);
         // it stands where it is put and hits back when hit, or (live) keeps its own spells, speed and abilities and aggros
         let (calm, ability) = if live() {
@@ -438,8 +513,10 @@ pub async fn prepare(
             format!(
                 "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"
             ),
+            // (a session's NPC comes back: it is fought again)
             format!(
-                "UPDATE t_sp SET id = {id}, spawngroupID = {id}, x = {nx}, y = {ny}, z = {z}, heading = 0, respawntime = 640000, variance = 0, pathgrid = 0"
+                "UPDATE t_sp SET id = {id}, spawngroupID = {id}, x = {nx}, y = {ny}, z = {z}, heading = 0, respawntime = {}, variance = 0, pathgrid = 0",
+                if e.is_session() { 30 } else { 640_000 }
             ),
             "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
         ];
@@ -472,6 +549,49 @@ pub async fn prepare(
             "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
         ];
         for q in qs {
+            c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        }
+        // the quest NPCs on its other sides
+        for (k, (qx, qy)) in [(nx - 8.0, ny), (nx, ny + 8.0)]
+            .into_iter()
+            .enumerate()
+            .filter(|_| talk)
+        {
+            let (sid, npc) = (
+                NPC_BASE + 3010 + (i * 2 + k) as u32,
+                NPC_BASE + 3000 + k as u32,
+            );
+            for q in [
+                format!("UPDATE t_sg SET id = {sid}, name = 'fz{sid}'"),
+                "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
+                format!(
+                    "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({sid}, {npc}, 100)"
+                ),
+                format!(
+                    "UPDATE t_sp SET id = {sid}, spawngroupID = {sid}, x = {qx}, y = {qy}, z = {z}, heading = 0, respawntime = 640000, variance = 0, pathgrid = 0"
+                ),
+                "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
+            ] {
+                c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+            }
+        }
+        // a zone line on its spot into the second zone, and one there that leads back to beside it
+        let tx = 10.0 + 60.0 * i as f32;
+        for (zone, number, from, to, target) in [
+            (short, 100 + i, (nx, ny, z), (tx, 10.0, 3.0), dest_id),
+            (
+                dest.as_str(),
+                200 + i,
+                (tx, 10.0, 3.0),
+                (nx - 10.0, ny, z),
+                spec.start_zone,
+            ),
+        ] {
+            let q = format!(
+                "INSERT INTO zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) \
+                 VALUES ('{zone}', {number}, {}, {}, {}, 0, {target}, {}, {}, {}, 0, 4294967295)",
+                from.1, from.0, from.2, to.0, to.1, to.2
+            );
             c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
         }
     }
@@ -517,6 +637,29 @@ fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<Stri
         at.2,
         at.3
     )];
+    // (a session dies and goes on: its bind point is in the one zone that is booted)
+    if ep.is_session() {
+        // the recipe of the session's kit: the kit is its container, nothing is learned and nothing fails
+        let id = 99_991_001;
+        v.push(format!("REPLACE INTO {p}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, must_learn, learned_by_item_id, quest, enabled) VALUES ({id}, 'Session recipe', 60, 0, 0, 1, 0, '', 0, 0, 0, 1)"));
+        v.push(format!(
+            "DELETE FROM {p}tradeskill_recipe_entries WHERE recipe_id = {id}"
+        ));
+        for (item, success, count, container) in [
+            (KIT.1, 0, 0, 1),
+            (KIT_PARTS[0], 0, 1, 0),
+            (KIT_PARTS[1], 0, 1, 0),
+            (KIT_RESULT, 1, 0, 0),
+        ] {
+            v.push(format!("INSERT INTO {p}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, iscontainer, salvagecount) VALUES ({id}, {item}, {success}, 0, {count}, {container}, 0)"));
+        }
+    }
+    if ep.is_session() {
+        v.extend((0..5).map(|slot| format!(
+            "REPLACE INTO {p}character_bind (id, slot, zone_id, instance_id, x, y, z, heading) SELECT id, {slot}, {}, 0, {}, {}, {}, 0 FROM {p}character_data WHERE name = '{name}'",
+            at.0, at.1, at.2, at.3
+        )));
+    }
     // the skills the class has at the level (skill_caps), at 5 a level + 5 or the cap if that is less: a skill the class cannot
     // have stays 0, as upstream's Client::HasSkill wants a cap (the specializations and the skills the zone does not know are left)
     let skill = (ep.level * 5 + 5).min(250);
@@ -555,6 +698,27 @@ fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<Stri
     {
         v.push(format!("REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT id, {slot}, {item}, 1 FROM {p}character_data WHERE name = '{name}'"));
     }
+    v
+}
+
+/// `seed` again for one character in the middle of a run, and nothing of what it gathered since: the queries that name it
+/// (the recipe of the kits is every episode's) and its buffs and pet.
+fn restore(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<String> {
+    let me = format!("SELECT id FROM {p}character_data WHERE name = '{name}'");
+    let mut v: Vec<String> = [
+        ("character_buffs", "character_id"),
+        ("character_pet_info", "char_id"),
+        ("character_pet_buffs", "char_id"),
+        ("character_pet_inventory", "char_id"),
+    ]
+    .iter()
+    .map(|(t, col)| format!("DELETE FROM {p}{t} WHERE {col} = ({me})"))
+    .collect();
+    v.extend(
+        seed(ep, p, name, at)
+            .into_iter()
+            .filter(|q| q.contains(&format!("'{name}'"))),
+    );
     v
 }
 
@@ -611,6 +775,16 @@ async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> 
         (
             "character_data",
             format!("SELECT level, exp FROM {p}character_data WHERE name = '{name}'"),
+        ),
+        (
+            "character_tasks",
+            format!("SELECT taskid, slot, type FROM {p}character_tasks WHERE charid = {id}"),
+        ),
+        (
+            "character_activities",
+            format!(
+                "SELECT taskid, activityid, donecount FROM {p}character_activities WHERE charid = {id}"
+            ),
         ),
         // (not the pet's name, hit points, mana or ticks: a draw, a fight and the clock; the C++ also writes an empty row for no
         // suspended minion)
@@ -692,9 +866,11 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
             res.rows = char_rows(db, &char_name(i)).await;
             // a corpse row is a death the bot did not see (the NPC fights on while the character camps), unless the episode
             // ended in a death of its own: then the corpse is what is compared
-            let asked = eps.get(i).is_some_and(
-                |e| matches!(e.actions.last(), Some(Action::Cut(c)) if c % 10 == episode::CUT_DIE),
-            );
+            // (a session dies and goes on: its corpses are rows to compare)
+            let asked = eps.get(i).is_some_and(|e| {
+                e.is_session()
+                    || matches!(e.actions.last(), Some(Action::Cut(c)) if c % 10 == episode::CUT_DIE)
+            });
             if !asked && res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
                 res.died = true;
                 res.rows.clear();
@@ -737,6 +913,18 @@ fn rolls_items(ep: &Episode) -> bool {
     })
 }
 
+/// How long one episode may take. The run's budget bounds it too (its windows until then are compared), but each `Reset` of a
+/// session, a camp and a zone-in, comes on top: an episode that runs out of time has no rows to compare.
+fn episode_secs(ep: &Episode, budget: u64) -> u64 {
+    let resets = ep.actions.iter().filter(|a| **a == Action::Reset).count() as u64;
+    (240 + ep
+        .actions
+        .iter()
+        .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
+        .sum::<u64>())
+    .min(budget.saturating_add(90 * resets))
+}
+
 async fn run_episode(
     rust: bool,
     cfg: Config,
@@ -746,11 +934,7 @@ async fn run_episode(
     db: (mysql_async::Pool, String),
     at: (u32, f32, f32, f32),
 ) -> EpRes {
-    let secs: u64 = 240
-        + ep.actions
-            .iter()
-            .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
-            .sum::<u64>();
+    let secs = episode_secs(&ep, ONE_MAX.load(Ordering::Relaxed));
     let mut res = EpRes {
         items_roll: rolls_items(&ep),
         ..EpRes::default()
@@ -808,6 +992,8 @@ async fn make_mate(
     i: usize,
     k: usize,
     class: u32,
+    level: u32,
+    spell: u32,
     db: &(mysql_async::Pool, String),
     at: (u32, f32, f32, f32),
     mob: &str,
@@ -821,11 +1007,11 @@ async fn make_mate(
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
     let mut bot = sign_in(&cfg, &format!("fzmate{i}x{k}"), Some(&spec)).await?;
-    let sp = ep.mate_spells.get(k).copied().filter(|s| *s != 0);
+    let sp = Some(spell).filter(|s| *s != 0);
     let like = Episode {
         seed: 0,
         class,
-        level: ep.level,
+        level,
         gear: vec![],
         store: vec![],
         npc: ep.npc,
@@ -851,7 +1037,7 @@ async fn make_mate(
         name: spec.name,
         cap,
         mark,
-        spell: sp.unwrap_or(0),
+        spell,
     })
 }
 
@@ -922,7 +1108,8 @@ async fn episode(
     tokio::time::sleep(Duration::from_secs(3)).await;
     let enter = since(&cap, 0);
     let me_enter = bot.with_model(|m| m.me.id);
-    let npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
+    let mut npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
+    let session = ep.is_session();
     {
         let ids = vec![(0u8, me_enter), (1, npc)];
         let (mine, names): (Vec<u16>, Vec<String>) = (
@@ -937,7 +1124,16 @@ async fn episode(
     }
     let mut mates: Vec<Mate> = vec![];
     for (k, &class) in ep.mates.iter().enumerate() {
-        mates.push(make_mate(&cfg, ep, i, k, class, db, at, &mob).await?);
+        let spell = ep.mate_spells.get(k).copied().unwrap_or(0);
+        mates.push(make_mate(&cfg, ep, i, k, class, ep.level, spell, db, at, &mob).await?);
+    }
+    // the cleric of `Action::Rez`: level 70 with Resurrection, waiting out of the fight
+    let mut cleric = None;
+    if ep.actions.contains(&Action::Rez) {
+        // (k = 1000: a name and an account no mate has)
+        let mut c = make_mate(&cfg, ep, i, 1000, CLERIC, 70, REZ, db, at, &mob).await?;
+        walk_away(&mut c.bot, npc).await;
+        cleric = Some(c);
     }
     let gems = ep.spells();
     let t0 = Instant::now();
@@ -945,26 +1141,59 @@ async fn episode(
     let before: Vec<u16> = bot.with_model(|m| m.spawns.keys().copied().collect());
     for (n, a) in ep.actions.iter().enumerate() {
         starts.push((a.cell(), t0.elapsed().as_secs_f32()));
+        // EQBOT_FUZZ_PROGRESS: each act as it begins (a long session prints nothing else until it is over)
+        if std::env::var_os("EQBOT_FUZZ_PROGRESS").is_some() {
+            eprintln!(
+                "diff_fuzz: at {} {} {n} {} t={:.0}",
+                if rust { "Rust" } else { "C++" },
+                ep.seed,
+                a.cell(),
+                t0.elapsed().as_secs_f32()
+            );
+        }
+        // a session's NPC has another id once it respawned (and once the character zoned in again)
+        if session && let Some(id) = bot.with_model(|m| find_mob(m, &mob, false)) {
+            npc = id;
+        }
         let from = mark(&cap);
         for m in mates.iter_mut() {
             m.mark = mark(&m.cap);
         }
         let me_before = u32::from(bot.with_model(|m| m.me.id));
-        let r = do_action(
-            &mut bot,
-            a,
-            me_before,
-            u32::from(npc),
-            &gems,
-            &mob,
-            &cap,
-            &cfg,
-            &spec.name,
-            &acct,
-            &mates,
-            &ep.gear,
-        )
-        .await;
+        let mut bound = None;
+        let r = if *a == Action::Rez {
+            match cleric.as_mut() {
+                Some(c) => resurrect(&mut bot, c, &mob)
+                    .await
+                    .map(|id| bound = Some(id)),
+                None => Err("no cleric".into()),
+            }
+        } else if *a == Action::Reset {
+            bot.auto_attack(false);
+            walk_away(&mut bot, npc).await;
+            let rows = restore(ep, &db.1, &spec.name, at);
+            let back = Some((&db.0, rows.as_slice()));
+            match rezone(&mut bot, &cap, &cfg, &acct, &spec.name, back).await {
+                Ok(()) => super::walk_to_npc(&mut bot, &mob, 10.0).await.map(|_| ()),
+                e => e,
+            }
+        } else {
+            do_action(
+                &mut bot,
+                a,
+                me_before,
+                u32::from(npc),
+                &gems,
+                &mob,
+                &cap,
+                &cfg,
+                &spec.name,
+                &acct,
+                &mates,
+                &ep.gear,
+            )
+            .await
+        };
         // a death: give the server the time to send the character home
         let dead = || bot.with_model(|m| m.dead.contains_key(&m.me.id));
         let sent_home = || {
@@ -994,6 +1223,9 @@ async fn episode(
         let mut ids = analyze::own_ids(me_before as u16, me);
         ids.push((1, npc));
         ids.extend(pet.map(|p| (2, p)));
+        // (the life between a death and its resurrection, and the one who raises)
+        ids.extend(bound.map(|b| (0, b)));
+        ids.extend(cleric.iter().map(|c| (7, c.bot.with_model(|m| m.me.id))));
         // the merchant that stands by the NPC (its id is in the shop's packets)
         let shop = bot.with_model(|m| {
             m.spawns
@@ -1040,27 +1272,34 @@ async fn episode(
         if bot.with_model(|m| m.dead.contains_key(&m.me.id)) {
             w.tokens.insert("died".into());
             res.wins.push(w);
+            // a session goes on from the bind point
+            if session
+                && bot
+                    .wait_until(
+                        |m| m.zoned_in() && !m.dead.contains_key(&m.me.id),
+                        Duration::from_secs(30),
+                    )
+                    .await
+                    .is_ok()
+            {
+                // back beside the NPC, where the other stack's character stands
+                act(&mut bot, Act::Wait(2000)).await;
+                if let Some(id) = bot.with_model(|m| find_mob(m, &mob, false)) {
+                    approach(&mut bot, id, 10.0).await;
+                }
+                continue;
+            }
             res.died = true;
             return Ok(());
         }
         res.wins.push(w);
     }
-    for mt in &mates {
+    for mt in mates.iter().chain(&cleric) {
         mt.bot.logout();
     }
     // the NPC fights on while the character camps, and a character killed in those 30 s after its last window is a death nobody
     // saw: it walks 200 units straight away from the NPC first (a still NPC does not follow; a live one may)
     bot.auto_attack(false);
-    let (me_at, npc_at) = bot.with_model(|m| {
-        (
-            (m.me.x, m.me.y, m.me.z),
-            m.spawns
-                .get(&npc)
-                .map_or((m.me.x, m.me.y), |s| (s.info.x, s.info.y)),
-        )
-    });
-    let away = ((me_at.0 - npc_at.0), (me_at.1 - npc_at.1));
-    let len = away.0.hypot(away.1).max(1.0);
     // (EQBOT_FUZZ_NOWALK=1 stays where it is, EQBOT_FUZZ_WAIT=<s> waits before the camp: to watch what a cast leaves behind)
     let walk = std::env::var_os("EQBOT_FUZZ_NOWALK").is_none();
     if let Some(w) = std::env::var("EQBOT_FUZZ_WAIT")
@@ -1070,14 +1309,7 @@ async fn episode(
         tokio::time::sleep(Duration::from_secs(w)).await;
     }
     if walk {
-        let _ = bot
-            .move_to_and_wait(
-                me_at.0 + away.0 / len * 200.0,
-                me_at.1 + away.1 / len * 200.0,
-                me_at.2,
-                Duration::from_secs(15),
-            )
-            .await;
+        walk_away(&mut bot, npc).await;
     }
     let t_camp = t0.elapsed().as_secs_f32();
     // (the NPC fights on while the character camps: it can die in these 30 s, after the last window)
@@ -1150,6 +1382,25 @@ async fn episode(
     Ok(())
 }
 
+/// 200 units straight away from the NPC, before a camp next to it: a character killed during the 29 s camp is
+/// sent to its bind, and the logout the bot sends at the end of the timer is lost there, on both servers.
+async fn walk_away(bot: &mut Bot, npc: u16) {
+    let (me, at) = bot.with_model(|m| {
+        (
+            (m.me.x, m.me.y, m.me.z),
+            m.spawns
+                .get(&npc)
+                .map_or((m.me.x, m.me.y), |s| (s.info.x, s.info.y)),
+        )
+    });
+    let away = (me.0 - at.0, me.1 - at.1);
+    let len = away.0.hypot(away.1).max(1.0);
+    let (x, y) = (me.0 + away.0 / len * 200.0, me.1 + away.1 / len * 200.0);
+    let _ = bot
+        .move_to_and_wait(x, y, me.2, Duration::from_secs(15))
+        .await;
+}
+
 /// The world side of a zone change: the server's camp timer ends the session, the same character enters again.
 async fn rezone(
     bot: &mut Bot,
@@ -1157,11 +1408,21 @@ async fn rezone(
     cfg: &Config,
     acct: &str,
     name: &str,
+    restore: Option<(&mysql_async::Pool, &[String])>,
 ) -> Result<(), String> {
     bot.camp(Duration::from_secs(45))
         .await
         .map_err(|e| format!("camp: {e}"))?;
     tokio::time::sleep(Duration::from_secs(8)).await;
+    // (the camp has saved: the rows can be written over)
+    if let Some((db, queries)) = restore {
+        let mut c = db.get_conn().await.map_err(|e| format!("db: {e}"))?;
+        for q in queries {
+            c.query_drop(q)
+                .await
+                .map_err(|e| format!("restore {q}: {e}"))?;
+        }
+    }
     let mut cfg = cfg.clone();
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
@@ -1220,6 +1481,11 @@ async fn offer<'a>(
         }
     }
     act(bot, Act::Wait(600)).await;
+    // with something already on the cursor (a summoned item) a client picks up nothing: what it holds would go into
+    // the window, and a no-drop item there is a kick
+    if bot.with_model(|m| m.inv.contains_key(&33)) {
+        return Ok((other, mate));
+    }
     bot.move_item_slot(slot, 33, 0);
     act(bot, Act::Wait(600)).await;
     bot.move_item_slot(33, 3000, 0);
@@ -1244,6 +1510,122 @@ fn nearest_merchant(bot: &Bot) -> Option<u32> {
     })
 }
 
+/// The NPC named `mob` in the zone: the live one, or its corpse.
+fn find_mob(m: &eq_bot::model::Model, mob: &str, corpse: bool) -> Option<u16> {
+    let want = mob.to_lowercase();
+    m.spawns
+        .iter()
+        .find(|(id, s)| {
+            let name = s.info.name.to_lowercase();
+            name.contains(&want) && (m.dead.contains_key(id) || name.contains("corpse")) == corpse
+        })
+        .map(|s| *s.0)
+}
+
+/// Walks there; a walk that does not arrive is not an error (both stacks' windows tell).
+async fn go(bot: &mut Bot, (x, y, z): (f32, f32, f32)) {
+    let far = bot.with_model(|m| (x - m.me.x).hypot(y - m.me.y));
+    let limit = Duration::from_secs_f32(far / 28.0 + 15.0);
+    if let Err(e) = bot.move_to_and_wait(x, y, z, limit).await {
+        eprintln!("diff_fuzz: walk: {e}");
+    }
+}
+
+/// Walks to `gap` short of the spawn and faces it.
+async fn approach(bot: &mut Bot, id: u16, gap: f32) {
+    let at = bot.with_model(|m| {
+        m.spawns.get(&id).map(|s| {
+            let (x, y) = super::stand_before((m.me.x, m.me.y), (s.info.x, s.info.y), gap);
+            ((x, y, s.info.z), (s.info.x, s.info.y))
+        })
+    });
+    if let Some((stand, npc)) = at {
+        go(bot, stand).await;
+        bot.face(npc.0, npc.1);
+    }
+}
+
+/// The client reports a fall that kills (EnvDamage2_Struct: id, damage at 6, type at 26, 0xFFFF at 33).
+async fn fall(bot: &mut Bot, me: u32) {
+    let mut fall = [0u8; 39];
+    fall[..4].copy_from_slice(&me.to_le_bytes());
+    fall[6..10].copy_from_slice(&1_000_000u32.to_le_bytes());
+    fall[26] = 0xFC;
+    fall[33..35].fill(0xFF);
+    bot.send_raw(eq_rof2::ops::OP_EnvDamage, fall.to_vec());
+    act(bot, Act::Wait(8000)).await;
+}
+
+const CLERIC: u32 = 2;
+/// Resurrection.
+const REZ: u32 = 392;
+
+/// A death by a fall, the cleric's Resurrection on the corpse, the offer accepted and the corpse looted. The id the
+/// character had in between, at its bind point. An offer that never comes is a result, not an error: the windows tell.
+async fn resurrect(bot: &mut Bot, cleric: &mut Mate, mob: &str) -> Result<u16, String> {
+    // (the dying entity keeps its id as the corpse)
+    let corpse = bot.with_model(|m| m.me.id);
+    fall(bot, u32::from(corpse)).await;
+    bot.wait_until(
+        |m| m.zoned_in() && !m.dead.contains_key(&m.me.id),
+        Duration::from_secs(30),
+    )
+    .await
+    .map_err(|e| format!("not back from death: {e}"))?;
+    act(bot, Act::Wait(2000)).await;
+    let bound = bot.with_model(|m| m.me.id);
+    let c = &mut cleric.bot;
+    c.wait_until(|m| m.spawns.contains_key(&corpse), Duration::from_secs(10))
+        .await
+        .map_err(|e| format!("the cleric does not see the corpse: {e}"))?;
+    approach(c, corpse, 10.0).await;
+    let offers = bot.op_count(eq_rof2::ops::OP_RezzRequest);
+    let mut offered = false;
+    // a cast can fizzle or be hit off: a few tries
+    for _ in 0..4 {
+        c.target_id(corpse);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        c.cast_spell(REZ, u32::from(corpse), 0);
+        offered = bot
+            .wait_op(
+                eq_rof2::ops::OP_RezzRequest,
+                offers,
+                Duration::from_secs(16),
+            )
+            .await;
+        if offered {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    if let Some(npc) = c.with_model(|m| find_mob(m, mob, false)) {
+        walk_away(c, npc).await;
+    }
+    let mut answer = bot.with_model(|m| m.last_rezz_request.clone());
+    if offered && answer.len() >= 228 {
+        // RoF2 Resurrect_Struct: action at 224
+        answer[224..228].copy_from_slice(&1u32.to_le_bytes());
+        bot.send_raw(eq_rof2::ops::OP_RezzAnswer, answer);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        bot.wait_until(|m| m.zoned_in(), Duration::from_secs(30))
+            .await
+            .map_err(|e| format!("not back at the corpse: {e}"))?;
+        act(bot, Act::Wait(2000)).await;
+        bot.loot_request(u32::from(corpse));
+        act(bot, Act::Wait(800)).await;
+        for slot in 23..31 {
+            bot.loot_item(u32::from(corpse), slot);
+            act(bot, Act::Wait(300)).await;
+        }
+        bot.end_loot(u32::from(corpse));
+        act(bot, Act::Wait(600)).await;
+    }
+    if let Some(id) = bot.with_model(|m| find_mob(m, mob, false)) {
+        approach(bot, id, 10.0).await;
+    }
+    Ok(bound)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn do_action(
     bot: &mut Bot,
@@ -1266,6 +1648,8 @@ async fn do_action(
         u64::from(cast + rec + 1500)
     };
     match a {
+        // episode() does these: they need the database, the cleric or the chat server
+        Action::Reset | Action::Rez => {}
         Action::Melee(secs) => {
             let end = Instant::now() + Duration::from_secs(u64::from(*secs));
             bot.target_id(npc as u16);
@@ -1425,16 +1809,9 @@ async fn do_action(
             // the cut
             match how {
                 episode::CUT_DIE => {
-                    // the client reports its own fall (EnvDamage2_Struct: id, damage at 6, type at 26, 0xFFFF at 33)
-                    let mut fall = [0u8; 39];
-                    fall[..4].copy_from_slice(&me.to_le_bytes());
-                    fall[6..10].copy_from_slice(&1_000_000u32.to_le_bytes());
-                    fall[26] = 0xFC;
-                    fall[33..35].fill(0xFF);
-                    bot.send_raw(eq_rof2::ops::OP_EnvDamage, fall.to_vec());
-                    act(bot, Act::Wait(8000)).await;
+                    fall(bot, me).await;
                 }
-                episode::CUT_CAMP => rezone(bot, cap, cfg, acct, name).await?,
+                episode::CUT_CAMP => rezone(bot, cap, cfg, acct, name, None).await?,
                 _ => {
                     bot.send_raw(eq_rof2::ops::OP_FeignDeath, vec![]);
                     act(bot, Act::Wait(1500)).await;
@@ -1482,6 +1859,125 @@ async fn do_action(
         }
         // (the harness's own window, never an act of an episode)
         Action::Enter => {}
+        Action::Walk(n) => {
+            let angle = *n as f32 * std::f32::consts::FRAC_PI_4;
+            let (x, y, z) = bot.with_model(|m| {
+                m.spawns
+                    .get(&(npc as u16))
+                    .map_or((m.me.x, m.me.y, m.me.z), |s| (s.info.x, s.info.y, s.info.z))
+            });
+            go(bot, (x + 40.0 * angle.cos(), y + 40.0 * angle.sin(), z)).await;
+        }
+        Action::Consider => {
+            // RoF2 Consider_Struct: who asks, about whom
+            let mut b = vec![0u8; 20];
+            b[..4].copy_from_slice(&me.to_le_bytes());
+            b[4..8].copy_from_slice(&npc.to_le_bytes());
+            bot.send_raw(eq_rof2::ops::OP_Consider, b);
+            act(bot, Act::Wait(1000)).await;
+        }
+        Action::Loot => {
+            if let Some(c) = bot.with_model(|m| find_mob(m, mob, true)) {
+                approach(bot, c, 5.0).await;
+                act(bot, Act::Target(c)).await;
+                bot.loot_request(u32::from(c));
+                act(bot, Act::Wait(1200)).await;
+                for slot in 23..27 {
+                    bot.loot_item(u32::from(c), slot);
+                    act(bot, Act::Wait(300)).await;
+                }
+                bot.end_loot(u32::from(c));
+                act(bot, Act::Wait(600)).await;
+            }
+        }
+        Action::Die => {
+            fall(bot, me).await;
+            let back = bot.wait_until(
+                |m| m.zoned_in() && !m.dead.contains_key(&m.me.id),
+                Duration::from_secs(30),
+            );
+            if let Err(e) = back.await {
+                eprintln!("diff_fuzz: not back from death: {e}");
+            }
+            act(bot, Act::Wait(2000)).await;
+            if let Some(id) = bot.with_model(|m| find_mob(m, mob, false)) {
+                approach(bot, id, 10.0).await;
+            }
+        }
+        Action::Talk(n) => {
+            let (who, lines) = TALK[*n as usize % TALK.len()];
+            // the nearest of that name: every episode of a batch has its own
+            let near = bot.with_model(|m| {
+                let d = |s: &eq_bot::model::Spawn| (s.info.x - m.me.x).hypot(s.info.y - m.me.y);
+                m.spawns
+                    .values()
+                    .filter(|s| s.info.name.starts_with(who))
+                    .min_by(|a, b| d(a).total_cmp(&d(b)))
+                    .map(|s| s.info.id as u16)
+            });
+            let id = near.ok_or_else(|| format!("no {who} in sight"))?;
+            approach(bot, id, 5.0).await;
+            act(bot, Act::Target(id)).await;
+            act(bot, Act::Wait(300)).await;
+            for line in lines {
+                bot.say(line);
+                act(bot, Act::Wait(1500)).await;
+            }
+            // (Baxok's book)
+            if bot.with_model(|m| m.inv.contains_key(&33)) {
+                bot.destroy_cursor();
+                act(bot, Act::Wait(600)).await;
+            }
+        }
+        Action::Forage => {
+            bot.send_raw(eq_rof2::ops::OP_Forage, vec![]);
+            act(bot, Act::Wait(1500)).await;
+        }
+        Action::Fish => {
+            // general slot 31 (the session's pole) and the primary hand
+            bot.move_item((0, 31), (0, 13), 0);
+            act(bot, Act::Wait(500)).await;
+            bot.send_raw(eq_rof2::ops::OP_Fishing, vec![]);
+            act(bot, Act::Wait(1500)).await;
+            bot.move_item((0, 13), (0, 31), 0);
+            act(bot, Act::Wait(500)).await;
+        }
+        Action::Craft => {
+            bot.send_raw(
+                eq_rof2::ops::OP_TradeSkillCombine,
+                eq_bot::wire::combine(i16::from(KIT.0)),
+            );
+            act(bot, Act::Wait(1000)).await;
+            // the result off the cursor, into the slot the kit's neighbour leaves free
+            if bot.with_model(|m| m.inv.contains_key(&33) && !m.inv.contains_key(&29)) {
+                bot.move_item_slot(33, 29, 1);
+                act(bot, Act::Wait(500)).await;
+            }
+        }
+        Action::Door(n) => {
+            let back = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+            // one of the four nearest doors that does not teleport (only the episode's zone is booted)
+            let door = bot.with_model(|m| {
+                let d = |x: f32, y: f32| (x - m.me.x).hypot(y - m.me.y);
+                let mut all: Vec<_> = m
+                    .doors
+                    .values()
+                    .filter(|o| !matches!(o.open_type, 57 | 58))
+                    .map(|o| (d(o.x, o.y), o.id, (o.x, o.y, o.z)))
+                    .collect();
+                all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                all.truncate(4);
+                all.get(*n as usize % all.len().max(1)).copied()
+            });
+            if let Some((far, id, at)) = door
+                && far < 600.0
+            {
+                go(bot, at).await;
+                bot.click_door(id);
+                act(bot, Act::Wait(1500)).await;
+                go(bot, back).await;
+            }
+        }
         Action::Shop(n) => {
             // the merchant that stands next to the NPC (class 41, the nearest)
             let shop = nearest_merchant(bot).ok_or("no merchant")?;
@@ -1549,8 +2045,24 @@ async fn do_action(
             .await;
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
+        Action::Cross => {
+            // next to the NPC: the line on its spot is then the closest one
+            if let Some(id) = bot.with_model(|m| find_mob(m, mob, false)) {
+                approach(bot, id, 10.0).await;
+            }
+            let (home, dest) = super::diff_zoning::zone_ids(bot)?;
+            for zone in [dest, home] {
+                bot.zone_to(zone, 0);
+                super::diff_zoning::in_zone(bot, zone, 0, 60).await?;
+            }
+        }
         Action::Zone => {
-            rezone(bot, cap, cfg, acct, name).await?;
+            let at = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+            bot.auto_attack(false);
+            walk_away(bot, npc as u16).await;
+            rezone(bot, cap, cfg, acct, name, None).await?;
+            // the later actions need the same range again
+            go(bot, at).await;
             let _ = mob;
         }
     }
@@ -1717,6 +2229,10 @@ fn masks() -> Vec<eq_bot::diff::Mask> {
             "the character id: each stack counts its own",
         ),
         eq_bot::diff::Mask {
+            custom: Some(corpse_number),
+            ..range("OP_RezzRequest", 0, 0, "the corpse's entity id in its name")
+        },
+        eq_bot::diff::Mask {
             custom: Some(reuse_seconds),
             ..range(
                 "OP_LinkedReuse",
@@ -1730,6 +2246,16 @@ fn masks() -> Vec<eq_bot::diff::Mask> {
 }
 
 /// `LinkedSpellReuseTimer_Struct` (timer id, end time, start time): the times become the seconds between them.
+/// Resurrect_Struct.corpse_name ("<name>'s corpse<entity id>", zone/corpse.cpp CalcCorpseName): each stack numbers
+/// its own entities.
+fn corpse_number(b: &mut [u8]) {
+    for c in b.iter_mut().skip(160).take(64) {
+        if c.is_ascii_digit() {
+            *c = b'0';
+        }
+    }
+}
+
 fn reuse_seconds(b: &mut [u8]) {
     if b.len() == 12 {
         let at = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
@@ -1866,6 +2392,18 @@ fn merge(dir: &std::path::Path, shards: &[u64]) -> Result<(), String> {
 
 #[test]
 fn diff_fuzz_run() {
+    fuzz(0, 90, 24);
+}
+
+/// The five-minute run of Acceptance: one short play session (FUZZ.md, "Play sessions").
+#[test]
+fn diff_fuzz_sessions_run() {
+    fuzz(4, 5, 1);
+}
+
+/// The fuzzer: batches of episodes (of play sessions of `session` or more acts, if not 0) for `minutes`; each is a
+/// default that its `EQBOT_FUZZ_*` variable replaces.
+fn fuzz(session: u64, minutes: u64, batch: u64) {
     if std::env::var("EQBOT_FUZZ").is_err() {
         eprintln!("EQBOT_FUZZ not set: skipping the fuzzer");
         return;
@@ -1884,10 +2422,11 @@ fn diff_fuzz_run() {
     let out = std::env::var("EQBOT_FUZZ_OUT").unwrap_or_else(|_| "target/fuzz".into());
     std::fs::create_dir_all(&out).expect("the report folder");
     let started = Instant::now();
-    let budget = Duration::from_secs(60 * env_u64("EQBOT_FUZZ_MINUTES", 90));
+    let budget = Duration::from_secs(60 * env_u64("EQBOT_FUZZ_MINUTES", minutes));
+    ONE_MAX.store(budget.as_secs(), Ordering::Relaxed);
     let (base, size) = (
         env_u64("EQBOT_FUZZ_SEED", 1),
-        env_u64("EQBOT_FUZZ_BATCH", 24),
+        env_u64("EQBOT_FUZZ_BATCH", batch),
     );
     let creds = super::creds(&dir);
     let cat = rust_world::run_big_stack(async move {
@@ -1914,14 +2453,23 @@ fn diff_fuzz_run() {
             .expect("a replay file");
         run.batches += usize::from(run_batch(eps));
         current(&run);
+        let share = analyze::share(&lock(&PAIRS));
+        assert_compared(("the replay".into(), share), || None);
         return;
     }
     let (mut next, mut slowest) = (base, Duration::ZERO);
+    let episodes = |from: u64| -> Vec<Episode> {
+        (0..size)
+            // (EQBOT_FUZZ_SESSION=<n>: play sessions of n acts instead of short episodes)
+            .filter_map(|k| match env_u64("EQBOT_FUZZ_SESSION", session) {
+                0 => episode::generate(from + k, &cat),
+                n => episode::session(from + k, &cat, n as usize),
+            })
+            .collect()
+    };
     // the last fifth of the time is for shrinking
     while started.elapsed() + slowest < budget.mul_f64(0.8) {
-        let eps: Vec<Episode> = (0..size)
-            .filter_map(|k| episode::generate(next + k, &cat))
-            .collect();
+        let eps = episodes(next);
         next += size;
         let t = Instant::now();
         if run_batch(eps) {
@@ -1936,13 +2484,62 @@ fn diff_fuzz_run() {
             panic!("diff_fuzz: two batches in a row failed to run");
         }
     }
-    shrink(&mut run, started, budget, slowest);
+    shrink(&mut run, started, budget, slowest, batch);
     current(&run);
     assert!(run.batches > 0, "diff_fuzz: no batch ran");
+    let seeds = |from: u64, to: u64| format!("seeds {from} to {}", to - 1);
+    let first = (seeds(base, next), analyze::share(&lock(&PAIRS)));
+    assert_compared(first, || {
+        let before = lock(&PAIRS).len();
+        if run_batch(episodes(next)) {
+            run.batches += 1;
+        } else {
+            run.harness_errors += 1;
+        }
+        current(&run);
+        let share = analyze::share(&lock(&PAIRS)[before..]);
+        Some((seeds(next, next + size), share))
+    });
+}
+
+/// The least share of the windows both stacks finished that has to have been compared. A death only one stack had costs the
+/// windows to the next reset (`episode::RESET_EVERY`, 10 at most), so half of a run lost takes one in every second stretch
+/// of every session: that is a harness that no longer brings the two back together, or a difference that kills.
+const FLOOR: usize = 50;
+
+/// Fails a run that compared nothing (every episode failed at its first act) or under `FLOOR`: it found nothing, which is
+/// not a pass. A death only one stack had, early, does that by chance (about one session in 16), so `again` plays one more
+/// batch and the run fails only when that one is under it too. Each share comes with the seeds it is of.
+fn assert_compared(
+    first: (String, (usize, usize)),
+    again: impl FnOnce() -> Option<(String, (usize, usize))>,
+) {
+    let line =
+        |(of, (n, c)): &(String, (usize, usize))| format!("{c} of {n} windows compared ({of})");
+    let enough = |&(_, (n, c)): &(String, (usize, usize))| n > 0 && c * 100 >= n * FLOOR;
+    eprintln!("diff_fuzz: {}", line(&first));
+    if enough(&first) {
+        return;
+    }
+    let second = again();
+    let then = second.as_ref().map(|s| format!(", then {}", line(s)));
+    let then = then.unwrap_or_default();
+    eprintln!("diff_fuzz: under {FLOOR}%: {}{then}", line(&first));
+    assert!(
+        second.as_ref().is_some_and(enough),
+        "diff_fuzz: under {FLOOR}% of the windows compared: {}{then}",
+        line(&first)
+    );
 }
 
 /// Drop actions from the episodes of the best deterministic clusters while the difference stays; three rounds at most.
-fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Duration) {
+fn shrink(
+    run: &mut report::Run,
+    started: Instant,
+    budget: Duration,
+    slowest: Duration,
+    batch: u64,
+) {
     let known = known();
     let top = |pairs: &[Pair]| {
         let cl = analyze::clusters(pairs, &masks(), super::UNORDERED);
@@ -1960,11 +2557,12 @@ fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Du
         }
     }
     // a wave of candidates costs about what a wave of a batch did (the batch's boot included: rather long than short)
-    let waves = env_u64("EQBOT_FUZZ_BATCH", 24)
+    let waves = env_u64("EQBOT_FUZZ_BATCH", batch)
         .div_ceil(parallel() as u64)
         .max(1);
     let wave_time = slowest.div_f64(waves as f64);
-    for round in 0..3 {
+    // (a long session halves many times: the budget and a round without progress end it)
+    for round in 0..40 {
         let left = budget.saturating_sub(started.elapsed());
         let fit = (left.as_secs_f64() / wave_time.as_secs_f64().max(1.0)) as usize;
         if fit < 2 || best.is_empty() {
@@ -2010,6 +2608,35 @@ fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Du
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_reset_does_not_eat_the_minutes_of_its_session() {
+        use super::episode::{Action, Episode};
+        let ep = |actions| Episode {
+            actions,
+            ..Episode::parse("class 1\nnpc 1").expect("an episode")
+        };
+        let long = vec![Action::Melee(1000)];
+        assert_eq!(super::episode_secs(&ep(long.clone()), 300), 300);
+        let reset = [long, vec![Action::Reset]].concat();
+        assert_eq!(super::episode_secs(&ep(reset.clone()), 300), 390);
+        assert_eq!(super::episode_secs(&ep(reset), u64::MAX), 1280);
+    }
+
+    #[test]
+    fn a_run_under_the_floor_gets_one_more_batch() {
+        let run = |of: &str, n, c| (of.to_string(), (n, c));
+        super::assert_compared(run("a", 10, 5), || panic!("not needed"));
+        super::assert_compared(run("a", 10, 4), || Some(run("b", 10, 5)));
+        let twice = std::panic::catch_unwind(|| {
+            super::assert_compared(run("a", 10, 4), || Some(run("b", 0, 0)));
+        });
+        assert_eq!(
+            twice.unwrap_err().downcast_ref::<String>().unwrap(),
+            "diff_fuzz: under 50% of the windows compared: \
+             4 of 10 windows compared (a), then 0 of 0 windows compared (b)"
+        );
+    }
+
     #[test]
     fn experience_of_a_level() {
         assert_eq!(super::exp_for_level(1), 0);

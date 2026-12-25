@@ -2,6 +2,7 @@
 //! catalog (what the content tables offer) is plain data, so the generator is a function of `(seed, catalog)` and
 //! an episode prints as text a person can read and `parse` reads back (a replay).
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 /// splitmix64: the same sequence on every platform, no dependency
@@ -80,6 +81,26 @@ pub struct Catalog {
     pub misc: Vec<u32>,
     /// bags (item id, the slots it has) for a general slot: with things inside
     pub bags: Vec<(u32, u32)>,
+    /// the no-drop items (`items.nodrop` 0)
+    pub nodrop: BTreeSet<u32>,
+}
+
+/// The first server slot inside the bag in general slot `general` (invbag::GENERAL_BAGS_BEGIN 4010, 200 a bag:
+/// rof2_limits.h:225).
+fn bag_slot(general: u8) -> u16 {
+    4010 + 200 * u16::from(general - 23)
+}
+
+/// Whether a client lets what general slot `slot` holds into a trade window: neither it nor anything in it is no-drop (the
+/// server kicks a client that tries).
+fn tradeable(slot: u8, gear: &[(u8, u32)], store: &[(u16, u32)], nodrop: &BTreeSet<u32>) -> bool {
+    let bag = bag_slot(slot);
+    let held = gear.iter().filter(|g| g.0 == slot).map(|g| g.1);
+    let inside = store
+        .iter()
+        .filter(|s| (bag..bag + 200).contains(&s.0))
+        .map(|s| s.1);
+    held.chain(inside).all(|id| !nodrop.contains(&id))
 }
 
 /// `IsDiscipline` (spdat.cpp:1160): no mana and an endurance cost or upkeep. No spell book holds one, so it goes in no gem; a
@@ -131,7 +152,45 @@ pub enum Action {
     /// open a window and cut it short, `what * 10 + how`: a cast (1), a trade (2) or a merchant (3) cut by a death (1), a
     /// camp (2) or a feign (3). The last action of an episode: what was in the window must end up in one place
     Cut(u32),
+    /// walk out from the NPC, in one of 8 directions, and stay there
+    Walk(u32),
+    /// OP_Consider on the NPC
+    Consider,
+    /// walk to the NPC's corpse, open it, take from the first slots, close
+    Loot,
+    /// die of a fall, follow to the bind point, walk back to the NPC
+    Die,
+    /// a death, a helper cleric's Resurrection, the offer accepted and the corpse looted
+    Rez,
+    /// speak with a stock quest NPC (`TALK`), and throw away what it summons
+    Talk(u32),
+    /// OP_Forage
+    Forage,
+    /// the carried fishing pole into the primary slot, OP_Fishing, the two swapped back
+    Fish,
+    /// walk to the n-th door of the zone, click it, walk back
+    Door(u32),
+    /// combine what is in the session's kit (general slot 30, `KIT`)
+    Craft,
+    /// through a zone line into the second zone and back through another
+    Cross,
+    /// camp, the character's rows seeded again, enter: both stacks are alike again (a session's, `session`)
+    Reset,
 }
+
+/// (the stock quest NPC, what is said to it): `diff_death/quests/<name>.lua`
+pub const TALK: [(&str, &[&str]); 2] = [
+    (
+        "Baxok_Curhunter",
+        &[
+            "Hail, Baxok_Curhunter",
+            "new recruit",
+            "serve the crown",
+            "trades",
+        ],
+    ),
+    ("Kimble_Nogflop", &["Hail, Kimble_Nogflop", "regurgitonic"]),
+];
 
 pub const CUT_CAST: u32 = 1;
 pub const CUT_TRADE: u32 = 2;
@@ -183,6 +242,18 @@ impl Action {
             Action::Disc(_) => "disc",
             Action::Lead(_) => "lead",
             Action::Cut(_) => "cut",
+            Action::Walk(_) => "walk",
+            Action::Consider => "consider",
+            Action::Loot => "loot",
+            Action::Die => "die",
+            Action::Rez => "rez",
+            Action::Talk(_) => "talk",
+            Action::Forage => "forage",
+            Action::Fish => "fish",
+            Action::Door(_) => "door",
+            Action::Craft => "craft",
+            Action::Cross => "cross",
+            Action::Reset => "reset",
         }
     }
     /// the spell, skill or command it is about
@@ -195,6 +266,9 @@ impl Action {
             | Action::Trade(n)
             | Action::MateCast(n)
             | Action::Disc(n)
+            | Action::Walk(n)
+            | Action::Door(n)
+            | Action::Talk(n)
             | Action::Cut(n) => Some(*n),
             Action::Click(s) => Some(u32::from(*s)),
             Action::Cast(n)
@@ -224,6 +298,9 @@ impl Action {
             | Action::Trade(a)
             | Action::MateCast(a)
             | Action::Disc(a)
+            | Action::Walk(a)
+            | Action::Door(a)
+            | Action::Talk(a)
             | Action::Cut(a) => {
                 format!("{}:{a}", self.kind())
             }
@@ -407,6 +484,18 @@ impl Episode {
                         "disc" => Action::Disc(n()?),
                         "lead" => Action::Lead(n()?),
                         "cut" => Action::Cut(n()?),
+                        "walk" => Action::Walk(n()?),
+                        "consider" => Action::Consider,
+                        "loot" => Action::Loot,
+                        "die" => Action::Die,
+                        "rez" => Action::Rez,
+                        "talk" => Action::Talk(n()?),
+                        "forage" => Action::Forage,
+                        "fish" => Action::Fish,
+                        "door" => Action::Door(n()?),
+                        "craft" => Action::Craft,
+                        "cross" => Action::Cross,
+                        "reset" => Action::Reset,
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -423,7 +512,8 @@ impl Episode {
     pub fn parse_all(text: &str) -> Result<Vec<Episode>, String> {
         let mut out = vec![];
         let mut cur = String::new();
-        for l in text.lines() {
+        // (the report's file says in a comment whether its run was still or live)
+        for l in text.lines().filter(|l| !l.starts_with('#')) {
             if l.trim() == "episode" && !cur.trim().is_empty() {
                 out.push(Episode::parse(&cur)?);
                 cur.clear();
@@ -437,7 +527,26 @@ impl Episode {
         Ok(out)
     }
 
-    /// Every episode that drops one action, or a half of them: what the shrinker tries.
+    /// does it have an act only a session has
+    pub fn is_session(&self) -> bool {
+        self.actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::Walk(_)
+                    | Action::Consider
+                    | Action::Loot
+                    | Action::Die
+                    | Action::Rez
+                    | Action::Forage
+                    | Action::Fish
+                    | Action::Door(_)
+                    | Action::Craft
+                    | Action::Cross
+            )
+        })
+    }
+    /// Every episode that drops one action, or a half of them (a long one: a quarter down to a sixteenth too): what the
+    /// shrinker tries, the biggest drops first.
     pub fn smaller(&self) -> Vec<Episode> {
         let n = self.actions.len();
         let mut out = vec![];
@@ -468,6 +577,16 @@ impl Episode {
             with(self.actions[..n / 2].to_vec());
             with(self.actions[n / 2..].to_vec());
         }
+        if n > 16 {
+            for parts in [4, 8, 16] {
+                let size = n.div_ceil(parts);
+                for start in (0..n).step_by(size) {
+                    let mut a = self.actions.clone();
+                    a.drain(start..n.min(start + size));
+                    with(a);
+                }
+            }
+        }
         for i in 0..n {
             let mut a = self.actions.clone();
             a.remove(i);
@@ -492,10 +611,20 @@ fn on_self(s: &SpellRow) -> bool {
 
 /// The episode of `seed`: a pure function of the catalog. None when the catalog has nothing to build one from.
 pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
+    generate_for(seed, cat, None)
+}
+
+/// `generate` for a given class and level (a session's further acts).
+fn generate_for(seed: u64, cat: &Catalog, who: Option<(u32, u32)>) -> Option<Episode> {
     let mut r = Rng(seed ^ 0xE0E0_1234_5678_9ABC);
     r.next();
-    let cc = r.pick(&cat.classes)?;
-    let level = 1 + r.below(60) as u32;
+    let drawn = r.pick(&cat.classes)?;
+    let cc = match who {
+        Some((c, _)) => cat.classes.iter().find(|x| x.class == c)?,
+        None => drawn,
+    };
+    let drawn = 1 + r.below(60) as u32;
+    let level = who.map_or(drawn, |w| w.1);
     // the NPC: the closest level to the character's, within a band of 3 when there is one
     let band: Vec<&(u32, u32)> = cat
         .npcs
@@ -687,7 +816,7 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
             actions.insert(r.below(actions.len() + 1), Action::MateCast(sp));
         }
     }
-    // a bag with things in it, and a few things in the bank (a bag's contents sit at 4010 + 10 * (slot - 23) + k)
+    // a bag with things in it, and a few things in the bank (a bag's contents sit at `bag_slot(slot) + k`)
     let mut store: Vec<(u16, u32)> = vec![];
     if !cat.bags.is_empty() && !cat.misc.is_empty() && r.chance(35) {
         let used = gear.iter().filter(|g| g.0 >= 23).count() as u8;
@@ -695,10 +824,7 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
         let (bag, size) = *r.pick(&cat.bags)?;
         gear.push((slot, bag));
         for k in 0..r.below(size as usize + 1) {
-            store.push((
-                4010 + 10 * u16::from(slot - 23) + k as u16,
-                *r.pick(&cat.misc)?,
-            ));
+            store.push((bag_slot(slot) + k as u16, *r.pick(&cat.misc)?));
         }
     }
     if !cat.misc.is_empty() && r.chance(35) {
@@ -707,7 +833,11 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
         }
     }
     // a trade of something it carries (drawn after the carried items it needs, before the visit)
-    let carried: Vec<u8> = gear.iter().map(|g| g.0).filter(|s| *s >= 23).collect();
+    let carried: Vec<u8> = gear
+        .iter()
+        .map(|g| g.0)
+        .filter(|s| *s >= 23 && tradeable(*s, &gear, &store, &cat.nodrop))
+        .collect();
     if !carried.is_empty() && r.chance(50) {
         let s = carried[r.below(carried.len())];
         actions.insert(r.below(actions.len() + 1), Action::Trade(u32::from(s)));
@@ -786,7 +916,130 @@ pub fn test_catalog() -> Catalog {
         cut_all: false,
         misc: (1..=40).map(|i| 9000 + i).collect(),
         bags: vec![(9500, 4), (9501, 8)],
+        nodrop: BTreeSet::new(),
     }
+}
+
+/// the fishing pole and the bait a session carries, in general slots `generate` leaves free
+const FISHING: [(u8, u32); 2] = [(31, 13100), (32, 13101)];
+
+/// The session's tradeskill: a kit in general slot 30 with the two things of a recipe that cannot fail
+/// (`diff_fuzz::seed` adds it).
+pub const KIT: (u8, u32) = (30, 17128);
+pub const KIT_PARTS: [u32; 2] = [1726, 5598];
+pub const KIT_RESULT: u32 = 9124;
+
+/// The most actions of a session between two `Reset`s: what a death that only one stack had can cost the compare.
+pub const RESET_EVERY: usize = 10;
+
+/// A play session of `seed`: one character does `len` or more things. Its setup is the episode of `seed`. It begins with
+/// what every session does (walk, consider, fight, loot, hand something in, camp), so even a short one has all of it; then
+/// the acts of that episode and of further ones of its class and level, with movement, consider, loot, death and return,
+/// foraging, fishing and doors between them. No cut: a session goes on.
+pub fn session(seed: u64, cat: &Catalog, len: usize) -> Option<Episode> {
+    let mut s = generate(seed, cat)?;
+    let who = Some((s.class, s.level));
+    s.actions.retain(|a| !matches!(a, Action::Cut(_)));
+    s.gear.extend(FISHING);
+    // (a setup that carries eight things has none left for the kit: its combines are refused)
+    if s.gear.iter().all(|g| g.0 != KIT.0) {
+        s.gear.push(KIT);
+        let at = bag_slot(KIT.0);
+        s.store.extend([(at, KIT_PARTS[0]), (at + 1, KIT_PARTS[1])]);
+    }
+    let mut distinct = s.spells();
+    let mut r = Rng(seed ^ 0x5E55_1011);
+    // an NPC well under the character (an episode's is within 3 levels): a death that only one stack had stops the compare
+    // until the next reset, and an even fight killed the character about once in 14 windows
+    let under: Vec<&(u32, u32)> = cat
+        .npcs
+        .iter()
+        .filter(|n| n.1 <= s.level.saturating_sub(5).max(1) && n.1 + 8 >= s.level)
+        .collect();
+    if let Some(n) = r.pick(&under) {
+        s.npc = n.0;
+    }
+    let carried = (23..30u8).find(|slot| {
+        s.gear.iter().any(|g| g.0 == *slot) && tradeable(*slot, &s.gear, &s.store, &cat.nodrop)
+    });
+    let hand_in = match carried {
+        Some(slot) => slot,
+        None => {
+            let free = (23..30u8).find(|slot| s.gear.iter().all(|g| g.0 != *slot))?;
+            let loose: Vec<u32> = cat
+                .misc
+                .iter()
+                .copied()
+                .filter(|i| !cat.nodrop.contains(i))
+                .collect();
+            s.gear.push((free, *r.pick(&loose)?));
+            free
+        }
+    };
+    let backbone = [
+        Action::Walk(r.below(8) as u32),
+        Action::Consider,
+        Action::Melee(*r.pick(MELEE_SECONDS)?),
+        Action::Loot,
+        Action::Trade(u32::from(hand_in)),
+        Action::Zone,
+    ];
+    s.actions.splice(0..0, backbone);
+    let mut k = 0u64;
+    while s.actions.len() < len && k < len as u64 {
+        k += 1;
+        for a in generate_for(seed.wrapping_add(k * 0x9E37_79B9), cat, who)?.actions {
+            let fits = match a {
+                // (its gear is the first episode's)
+                Action::Cut(_) | Action::Click(_) => false,
+                Action::Trade(n) => s
+                    .gear
+                    .iter()
+                    .any(|g| u32::from(g.0) == n && tradeable(g.0, &s.gear, &s.store, &cat.nodrop)),
+                Action::MateCast(n) => s.mate_spells.contains(&n),
+                ref a => !a.needs_mates() || !s.mates.is_empty(),
+            };
+            if !fits {
+                continue;
+            }
+            if let Some(sp) = a.spell()
+                && !distinct.contains(&sp)
+            {
+                if distinct.len() == 8 {
+                    continue;
+                }
+                distinct.push(sp);
+            }
+            s.actions.push(a);
+        }
+        for _ in 0..=r.below(4) {
+            let a = match r.below(20) {
+                0..=2 => Action::Walk(r.below(8) as u32),
+                3 | 4 => Action::Consider,
+                5 | 6 => Action::Loot,
+                7 => Action::Die,
+                8 => Action::Forage,
+                9 => Action::Fish,
+                10 => Action::Door(r.below(4) as u32),
+                11 => Action::Craft,
+                12 => Action::Cross,
+                13 => Action::Rez,
+                14 => Action::Talk(r.below(TALK.len()) as u32),
+                _ => {
+                    // a fight is followed by its loot
+                    s.actions.push(Action::Melee(*r.pick(MELEE_SECONDS)?));
+                    Action::Loot
+                }
+            };
+            s.actions.push(a);
+        }
+    }
+    let mut at = RESET_EVERY;
+    while at < s.actions.len() {
+        s.actions.insert(at, Action::Reset);
+        at += RESET_EVERY + 1;
+    }
+    Some(s)
 }
 
 #[cfg(test)]
@@ -857,12 +1110,61 @@ mod tests {
         );
     }
 
+    /// Before, a session traded a bag with a no-drop item in it and both servers kicked the character; and what was
+    /// meant for the bag in slot 24 went into the one in slot 23, so no episode held a second bag's contents.
+    #[test]
+    fn a_bag_with_a_no_drop_item_is_not_traded() {
+        let gear = [(23, 9500), (24, 9001)];
+        let store = [(4010, 9002), (4210, 9003)];
+        let nodrop = BTreeSet::from([9003]);
+        assert!(tradeable(23, &gear, &store, &nodrop));
+        assert!(!tradeable(24, &gear, &store, &nodrop));
+    }
+
+    #[test]
+    fn a_session_is_long_keeps_its_setup_and_reads_back() {
+        let cat = test_catalog();
+        let s = session(3, &cat, 60).unwrap();
+        assert!(s.actions.len() >= 60 && s.is_session());
+        assert_eq!(session(3, &cat, 60).unwrap(), s);
+        assert_eq!(Episode::parse(&s.to_text()).unwrap(), s);
+        let base = generate(3, &cat).unwrap();
+        assert_eq!((s.class, s.level), (base.class, base.level));
+        // a weaker NPC than an episode's, and never long without a reset
+        let npc = cat.npcs.iter().find(|n| n.0 == s.npc).unwrap();
+        assert!(npc.1 + 5 <= s.level);
+        assert!(
+            s.actions
+                .split(|a| *a == Action::Reset)
+                .all(|c| c.len() <= RESET_EVERY)
+        );
+        assert!(!s.actions.iter().any(|a| matches!(a, Action::Cut(_))));
+        // however short, a session walks, considers, fights, loots, hands in and camps
+        for seed in 1..40 {
+            let short = session(seed, &cat, 1).unwrap();
+            let did: Vec<&str> = short.actions.iter().take(6).map(Action::kind).collect();
+            assert_eq!(did[..2], ["walk", "consider"]);
+            assert_eq!(did[3..], ["loot", "trade", "zone"]);
+            assert!(matches!(short.actions[2], Action::Melee(_)));
+        }
+        assert!(!s.mates.is_empty() || !s.actions.iter().any(Action::needs_mates));
+        // (a long one is cut in big pieces first)
+        assert_eq!(
+            s.smaller()[2].actions.len(),
+            s.actions.len() - s.actions.len().div_ceil(4)
+        );
+    }
+
     #[test]
     fn several_episodes_and_the_shrink_candidates() {
         let cat = test_catalog();
         let eps: Vec<Episode> = (1..4).filter_map(|s| generate(s, &cat)).collect();
         let text: String = eps.iter().map(Episode::to_text).collect();
         assert_eq!(Episode::parse_all(&text).unwrap(), eps);
+        assert_eq!(
+            Episode::parse_all(&format!("# still\n{text}")).unwrap(),
+            eps
+        );
         let e = Episode {
             actions: vec![
                 Action::Sit,

@@ -405,9 +405,12 @@ impl Server {
 
     pub(crate) async fn save_client_currency(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
-        let (cid, loaded) = (c.character_id, c.currency_loaded);
+        let (cid, loaded, items) = (c.character_id, c.currency_loaded, c.items.loaded);
         let pp = c.pp.clone();
-        if loaded {
+        // inside `hold_pay` the coin row goes out with the items it pays for
+        if items && self.items.holds_for(cid) {
+            self.hold_coin(id);
+        } else if loaded {
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
     }
@@ -526,6 +529,11 @@ impl Server {
             .map_or(1, |i| i.StackSize as u32)
             .clamp(1, 1000);
         amount = amount.min(max);
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        // the item and the crystals it costs: one transaction
+        self.hold_pay(cid);
         if !self
             .summon_item(
                 id,
@@ -538,9 +546,10 @@ impl Server {
             )
             .await
         {
-            return;
+            return self.commit_pay(cid).await;
         }
         self.remove_crystals(id, amount, ebon, true).await;
+        self.commit_pay(cid).await;
     }
 
     /// `Handle_OP_CrystalReclaim`: every crystal item on the character goes back to the counts
@@ -552,16 +561,22 @@ impl Server {
         let wh = crate::inventory_profile::INV_WHERE_WORN
             | crate::inventory_profile::INV_WHERE_PERSONAL
             | crate::inventory_profile::INV_WHERE_CURSOR;
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        // the items and the counts they turn into: one transaction
+        self.hold_pay(cid);
         let ebon = self.nuke_item(id, ebon_item, wh).await;
         let radiant = self.nuke_item(id, rad_item, wh).await;
         if ebon + radiant > 0 {
             self.add_crystals(id, ebon, radiant, true).await;
         }
+        self.commit_pay(cid).await;
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::client::{Client, ClientState};
     use crate::item_data::{DbItems, ItemData};
@@ -597,7 +612,7 @@ mod tests {
         d
     }
 
-    fn world() -> (Server, u16) {
+    pub(crate) fn world() -> (Server, u16) {
         crate::timer::set_for_test(10_000);
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
         s.rules.set("Zone:EbonCrystalItemID", "7100");
@@ -828,7 +843,7 @@ mod tests {
         );
     }
 
-    fn le(v: &[u32]) -> Vec<u8> {
+    pub(crate) fn le(v: &[u32]) -> Vec<u8> {
         v.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
 

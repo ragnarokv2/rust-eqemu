@@ -72,6 +72,13 @@ pub struct Items {
     tx_only: Option<u32>,
 }
 
+impl Items {
+    /// whether `hold_pay(cid)` is open
+    pub(crate) fn holds_for(&self, cid: u32) -> bool {
+        self.tx_open && self.tx_only == Some(cid)
+    }
+}
+
 /// One queued inventory write.
 pub(crate) enum InvOp {
     /// SaveInventory(character_id, inst or nullptr, slot)

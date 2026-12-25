@@ -377,3 +377,20 @@ async fn a_tribute_save_cut_after_its_delete_keeps_the_rows() {
     })
     .await;
 }
+
+/// Crystals to items and back: the slots and the coin row that holds the counts are one transaction.
+#[tokio::test]
+async fn crystals_and_their_items_are_one_transaction() {
+    use crate::augments::tests::{le, world};
+    let (mut s, id) = world();
+    s.cl(id).unwrap().currency_loaded = true;
+    s.cl(id).unwrap().pp.currentEbonCrystals = 50;
+    // ebon
+    s.handle_crystal_create(id, &le(&[5, 20])).await;
+    s.handle_crystal_reclaim(id).await;
+    assert_eq!(s.items.batches.len(), 2, "{:?}", s.items.batches);
+    for b in &s.items.batches {
+        assert!(b.iter().any(|o| o == "coin"), "{b:?}");
+        assert!(b.iter().any(|o| o == "cursor"), "{b:?}");
+    }
+}

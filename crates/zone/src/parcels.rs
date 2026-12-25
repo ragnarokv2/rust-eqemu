@@ -612,7 +612,9 @@ impl Server {
         // the send writes the sender's side itself, not through the queue: what is queued goes first.
         // shortcut: a queue that stays behind is not waited out; the removal below then writes after it
         if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
-            let _ = self.writer.wait_at(cid, "parcel send").await;
+            if self.writer.wait_at(cid, "parcel send").await.is_err() {
+                log!(Debug, "A parcel is sent with saves still queued");
+            }
         }
         // what may need a connection of its own comes first: none while the send's is held
         self.load_parcels_if_unknown(id).await;
@@ -1463,7 +1465,10 @@ impl Server {
         .await;
         let e = match r {
             Ok(()) => {
-                let _ = claim.disconnect().await;
+                // committed: a connection that will not close cleanly changes nothing
+                if let Err(e) = claim.disconnect().await {
+                    log!(Debug, "Closing the parcel connection: {e}");
+                }
                 return true;
             }
             Err(e) => e,
@@ -1487,7 +1492,9 @@ impl Server {
             .submit(cid, move |db| write_inventory(db, cid, ops.clone(), true))
             .await;
         // still waiting for the database: it is written, parcel and all, when that is back
-        let _ = self.writer.flush_at(cid, "parcel retrieve").await;
+        if self.writer.flush_at(cid, "parcel retrieve").await.is_err() {
+            log!(Debug, "The retrieved parcel is still queued");
+        }
         !mark.lost()
     }
 

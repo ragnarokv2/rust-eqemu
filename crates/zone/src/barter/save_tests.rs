@@ -49,7 +49,7 @@ async fn a_seller_keeps_the_item_until_the_coin_for_it_is_saved() {
         .await;
         s.writer = crate::writer::DbWriter::new(db.clone());
         assert!(s.barter_sale(seller, buyer, 3, ORE, 1).await.is_ok());
-        let _ = s.writer.hold_all().await;
+        s.writer.hold_all().await.expect("the queue ran out");
         let mut c = db.conn().await.unwrap();
         let rows: Vec<u32> = c
             .query(format!("SELECT character_id FROM {t} WHERE character_id = 2"))

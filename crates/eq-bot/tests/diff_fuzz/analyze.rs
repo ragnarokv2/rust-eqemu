@@ -219,7 +219,16 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
                 w.tokens.insert(format!("msg:{}", u32_at(&e.body, 0)));
             }
             "OP_FormattedMessage" => {
-                w.tokens.insert(format!("fmsg:{}", u32_at(&e.body, 4)));
+                let id = u32_at(&e.body, 4);
+                w.tokens.insert(format!("fmsg:{id}"));
+                // YOUR_HIT_DOT names the spell last: which ones tick hangs on the resist and interrupt rolls
+                if id == 9072 {
+                    let args = e.body.get(12..).unwrap_or_default().split(|&b| b == 0);
+                    if let Some(spell) = args.filter(|a| !a.is_empty()).last() {
+                        w.tokens
+                            .insert(format!("dot:{}", String::from_utf8_lossy(spell)));
+                    }
+                }
             }
             "OP_SpecialMesg" => {
                 w.tokens.insert(format!(
@@ -2050,6 +2059,20 @@ mod tests {
             one(&greet("1145", "a Bread"), &["Merchant", "1196"]).len(),
             1
         );
+    }
+
+    #[test]
+    fn another_damage_over_time_spell_ticking_is_another_branch_of_the_dice() {
+        let tick = |spell: &str| {
+            let mut b = with(12, &[(4, 9072)]);
+            b.extend(format!("a rat\x0012\0{spell}\0\0").bytes());
+            b
+        };
+        let seen = |spell: &str| {
+            let e = entry("OP_FormattedMessage", &tick(spell));
+            record(&Action::Cast(1), 7, vec![e]).tokens
+        };
+        assert_ne!(seen("Leech"), seen("Poison Bolt"));
     }
 
     #[test]

@@ -23,10 +23,16 @@ pub fn assert_kept_up() {
     );
 }
 
-/// What `cargo build` of a server the bots start takes, so that it reads `EQ_CLOCK` like the bots do.
-pub fn cargo_features() -> &'static [&'static str] {
+/// What `cargo build` of a server the bots start takes, so that it reads `EQ_CLOCK` like the bots do. The fast
+/// build has its own target folder: `target/debug` never holds a fast server.
+pub fn cargo_args() -> &'static [&'static str] {
     if eq_clock::speed() > 1 {
-        &["--features", "eq-clock/fast"]
+        &[
+            "--features",
+            "eq-clock/fast",
+            "--target-dir",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/fast"),
+        ]
     } else {
         &[]
     }

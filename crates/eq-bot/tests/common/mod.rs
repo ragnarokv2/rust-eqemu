@@ -349,7 +349,7 @@ pub async fn wait_for(
 fn login_binary() -> std::path::PathBuf {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["build", "-p", "rust-login", "--message-format=json"])
-        .args(eq_bot::time::cargo_features())
+        .args(eq_bot::time::cargo_args())
         .output()
         .expect("run cargo");
     assert!(out.status.success(), "cargo build -p rust-login");

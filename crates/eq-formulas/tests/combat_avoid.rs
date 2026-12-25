@@ -253,6 +253,14 @@ fn finishing_blow_needs_low_health_level_and_the_roll() {
     assert_eq!(blow(&a, &d, 1), (false, 1));
     a.spellbonuses.finishing_blow_lvl[1] = 200;
     assert_eq!(blow(&a, &d, 1), (true, 1230));
+    // Combat:FinishingBlowOnlyWhenFleeing: a target that holds its ground is the only one finished
+    let fleeing_rule = Rules {
+        combat_finishing_blow_only_when_fleeing: true,
+        ..Rules::default()
+    };
+    d.currently_fleeing = true;
+    let mut damage = 1;
+    assert!(!Vanilla.try_finishing_blow(&a, &fleeing_rule, &d, &mut damage, &mut Draw(1)));
 }
 
 #[test]

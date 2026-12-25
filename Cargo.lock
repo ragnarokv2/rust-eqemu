@@ -521,6 +521,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-sqlcheck"
+version = "0.1.0"
+dependencies = [
+ "mysql_async",
+ "proc-macro2",
+ "regex",
+ "syn 2.0.119",
+ "tokio",
+]
+
+[[package]]
 name = "eq-stream"
 version = "0.1.0"
 dependencies = [

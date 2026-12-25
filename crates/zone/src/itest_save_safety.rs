@@ -133,8 +133,7 @@ async fn guild_bank_cut(deposit: bool, cut: Cut) -> (i64, i64) {
         *out.lock().unwrap() = (count(&db, "guild_bank").await, count(&db, "inventory").await);
     })
     .await;
-    let r = *seen.lock().unwrap();
-    r
+    *seen.lock().unwrap()
 }
 
 /// (bank, cursor) after the cut; (-1, -1) is "no database", as the other database tests skip.
@@ -201,9 +200,11 @@ async fn claim_cut(amount: u32, arm: fn(&Faults)) -> Option<(i64, i64)> {
     *seen.lock().unwrap()
 }
 
+type Arm = fn(&Faults);
+
 #[tokio::test]
 async fn a_reward_claim_cut_anywhere_gives_one_item_for_one_claim() {
-    let cuts: [(u32, fn(&Faults)); 4] = [
+    let cuts: [(u32, Arm); 4] = [
         (1, |f| *f.cut_before.lock().unwrap() = Some("DELETE FROM")),
         (1, |f| arm(f, Cut::BeforeCommit)),
         (1, |f| arm(f, Cut::CommitReply)),

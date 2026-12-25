@@ -114,6 +114,10 @@ pub fn statements(dirs: &[String], fragments: &scan::Fragments) -> Result<Read, 
         }
         dynamic.extend(file.dynamic.iter().map(|&l| (path.clone(), l)));
     }
+    // nothing found is a broken scan or a wrong directory, and would pass every list
+    if out.is_empty() {
+        return Err(format!("no statement found under {}", dirs.join(" ")));
+    }
     Ok((out, dynamic))
 }
 
@@ -134,6 +138,47 @@ fn per_file(lines: &BTreeMap<String, usize>) -> BTreeMap<String, usize> {
         *out.entry(key.join("\t")).or_insert(0) += n;
     }
     out
+}
+
+/// What a line says apart from its file. The number of a `dynamic` call is only its place in that file.
+fn without_file(line: &str) -> String {
+    let mut f = line.splitn(3, '\t');
+    match (f.next(), f.nth(1)) {
+        (Some("dynamic"), _) => "dynamic".to_string(),
+        (kind, what) => format!("{kind:?}\t{what:?}"),
+    }
+}
+
+/// `old` with each line that left one file and turned up in another (a move or a split) under its new name.
+fn follow_moves(
+    mut old: BTreeMap<String, usize>,
+    now: &BTreeMap<String, usize>,
+) -> BTreeMap<String, usize> {
+    let mut left: HashMap<String, Vec<String>> = HashMap::new();
+    for (l, n) in &old {
+        for _ in now.get(l).copied().unwrap_or(0)..*n {
+            left.entry(without_file(l)).or_default().push(l.clone());
+        }
+    }
+    for (l, n) in now {
+        for _ in old.get(l).copied().unwrap_or(0)..*n {
+            let Some(from) = left.get_mut(&without_file(l)).and_then(Vec::pop) else {
+                break;
+            };
+            if let Some(c) = old.get_mut(&from) {
+                *c -= 1;
+            }
+            *old.entry(l.clone()).or_insert(0) += 1;
+        }
+    }
+    old
+}
+
+/// How many lines of the list nothing gives any more.
+fn gone(old: &BTreeMap<String, usize>, now: &BTreeMap<String, usize>) -> usize {
+    old.iter()
+        .map(|(l, n)| n.saturating_sub(now.get(l).copied().unwrap_or(0)))
+        .sum()
 }
 
 const HEADER: &str = "# What eq-sqlcheck could not check, or found and was accepted. This list may only shrink: fix the statement, or
@@ -187,7 +232,7 @@ async fn run() -> Result<bool, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && accept => String::new(),
         Err(e) => return Err(format!("{list}: {e}")),
     };
-    let old = counted(old_text.lines());
+    let old = follow_moves(counted(old_text.lines()), &now);
     let new: Vec<&check::Problem> = report
         .problems
         .iter()
@@ -213,15 +258,58 @@ async fn run() -> Result<bool, String> {
     for p in &new {
         println!("{}:{}: {}\n    {}", p.file, p.at, p.why, p.sql);
     }
-    let gone: usize = old
-        .iter()
-        .map(|(l, n)| n.saturating_sub(now.get(l).copied().unwrap_or(0)))
-        .sum();
-    if gone > 0 && new.is_empty() {
+    let gone = gone(&old, &now);
+    if gone > 0 {
         println!("{gone} lines of {list} no longer apply: rewrite it with --write");
     }
     if !new.is_empty() {
         println!("{} not in {list}", new.len());
+        println!(
+            "fix the statement, or run again with --accept and give the reason in the commit. \
+             The database to check against: the step \"SQL statements against the schema\" of .github/workflows/acceptance.yml"
+        );
     }
-    Ok(new.is_empty())
+    // 1054: unknown column; 1146: unknown table
+    if new
+        .iter()
+        .any(|p| p.why.starts_with("1054 ") || p.why.starts_with("1146 "))
+    {
+        println!(
+            "an unknown column or table can also come from the database: the PEQ dump is new every week, so this can fail without a commit"
+        );
+    }
+    Ok(new.is_empty() && gone == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scan_that_finds_nothing_fails() {
+        let dir = std::env::temp_dir().join(format!("eq-sqlcheck-none-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "fn a() {}").unwrap();
+        let found = statements(
+            &[dir.to_string_lossy().into_owned()],
+            &scan::Fragments::new(),
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(found.is_err());
+    }
+
+    #[test]
+    fn a_fixed_line_is_gone_and_a_moved_one_is_not() {
+        let old = counted(["error\ta.rs\tx", "dynamic\ta.rs\tcall 2"].into_iter());
+        let moved = counted(["error\tb.rs\tx", "dynamic\tb.rs\tcall 1"].into_iter());
+        assert_eq!(follow_moves(old.clone(), &moved), {
+            let mut m = moved.clone();
+            m.insert("error\ta.rs\tx".into(), 0);
+            m.insert("dynamic\ta.rs\tcall 2".into(), 0);
+            m
+        });
+        assert_eq!(gone(&follow_moves(old.clone(), &moved), &moved), 0);
+        let fixed = counted(["dynamic\ta.rs\tcall 2"].into_iter());
+        assert_eq!(gone(&follow_moves(old, &fixed), &fixed), 1);
+    }
 }

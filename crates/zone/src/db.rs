@@ -2,7 +2,10 @@
 //! eq-db-repos tables. Like DBcore::QueryDatabase, a failed query never stops the zone: it is
 //! logged and the caller sees what the C++ sees for an empty result (NewEntity, an empty list, 0).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::panic::Location;
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use eq_db_repos::repo::query_raw;
 use eq_db_repos::tables::variables::Variables;
@@ -109,6 +112,21 @@ async fn pool_conn(p: &Pool) -> R<Conn> {
         tokio::time::sleep(pause).await;
         pause = (pause * 2).min(std::time::Duration::from_millis(500));
     }
+}
+
+/// Per caller of [`Db::conn`]: when its last refusal line was written, and the refusals since.
+static REFUSALS: Mutex<BTreeMap<&Location, (Option<Instant>, u64)>> = Mutex::new(BTreeMap::new());
+
+/// Counts a refusal of `caller`'s connection: how many to write now, None within a minute of its last line.
+fn refusals_to_log(caller: &'static Location, now: Instant) -> Option<u64> {
+    let mut map = REFUSALS.lock().unwrap_or_else(PoisonError::into_inner);
+    let (logged, n) = map.entry(caller).or_default();
+    *n += 1;
+    if logged.is_some_and(|t| now.duration_since(t).as_secs() < 60) {
+        return None;
+    }
+    *logged = Some(now);
+    Some(std::mem::take(n))
 }
 
 /// How long [`Db::unreachable`] waits for an answer.
@@ -451,7 +469,27 @@ impl Db {
         }
     }
 
-    pub async fn conn(&self) -> R<Conn> {
+    /// A connection of the pool. Some callers take none as nothing to do, without a word: a refusal is
+    /// logged here with the caller's file and line, once a minute each.
+    #[track_caller]
+    pub fn conn(&self) -> impl Future<Output = R<Conn>> {
+        let caller = Location::caller();
+        async move {
+            let c = self.quiet_conn().await;
+            if let Err(e) = &c
+                && let Some(n) = refusals_to_log(caller, Instant::now())
+            {
+                log!(
+                    Error,
+                    "No database connection at {caller} ({n} refused): {e}"
+                );
+            }
+            c
+        }
+    }
+
+    /// [`Db::conn`] for a caller that logs the failure itself.
+    async fn quiet_conn(&self) -> R<Conn> {
         match &self.pool {
             Some(p) => {
                 let t0 = std::time::Instant::now();
@@ -478,7 +516,7 @@ impl Db {
     /// Database::LoadVariables (first load: every row; the C++ keys them lower case).
     pub async fn load_variables(&self) -> HashMap<String, String> {
         let r: R<Vec<Variables>> = async {
-            let mut c = self.conn().await?;
+            let mut c = self.quiet_conn().await?;
             self.repo::<Variables>()
                 .get_where(&mut c, "UNIX_TIMESTAMP(`ts`) >= 0")
                 .await
@@ -526,7 +564,7 @@ impl Db {
         let started = std::time::Instant::now();
         let mut attempt = 1;
         loop {
-            let (e, unmade) = match self.conn().await {
+            let (e, unmade) = match self.quiet_conn().await {
                 Err(e) => (e, true),
                 Ok(mut c) => match eq_db_repos::repo::query_affected(&mut c, sql).await {
                     Ok(_) => return,
@@ -560,7 +598,7 @@ impl Db {
     /// `raw`, with None when the query fails (`!results.Success()`).
     pub async fn raw_ok(&self, sql: &str) -> Option<Vec<Vec<Option<Vec<u8>>>>> {
         let r: R<Vec<mysql_async::Row>> = async {
-            let mut c = self.conn().await?;
+            let mut c = self.quiet_conn().await?;
             query_raw(&mut c, sql).await
         }
         .await;
@@ -667,6 +705,24 @@ mod pool_tests {
         })
         .await;
         assert!(gave_up);
+    }
+
+    #[tokio::test]
+    async fn a_refused_connection_is_logged_for_its_caller_once_a_minute() {
+        let db = Db::none();
+        let at = line!() + 1;
+        db.conn().await.err();
+        let lines = || REFUSALS.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(
+            lines()
+                .keys()
+                .any(|l| (l.file(), l.line()) == (file!(), at))
+        );
+        let (here, t) = (Location::caller(), Instant::now());
+        let after = |secs| t + std::time::Duration::from_secs(secs);
+        assert_eq!(refusals_to_log(here, t), Some(1));
+        assert_eq!(refusals_to_log(here, after(59)), None);
+        assert_eq!(refusals_to_log(here, after(60)), Some(2));
     }
 
     #[test]

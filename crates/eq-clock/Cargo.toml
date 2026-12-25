@@ -1,0 +1,17 @@
+[package]
+name = "eq-clock"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "The clock of the servers and the bots: the system clock, or in a test build one that runs faster"
+publish = false
+
+[features]
+# Test builds only: EQ_CLOCK=<speed>@<unix seconds> runs time that many times faster (docs/adr/0005-test-clock.md)
+fast = []
+
+[dependencies]
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "time"] }

@@ -393,6 +393,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-clock"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "eq-db-repos"
 version = "0.1.0"
 dependencies = [

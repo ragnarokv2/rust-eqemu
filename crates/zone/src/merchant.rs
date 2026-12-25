@@ -63,6 +63,7 @@ pub struct MerchantClick_Struct {
     pub tab_display: i32,
     pub unknown020: i32,
 }
+// SAFETY: repr(C), six 4-byte numbers in the 24 bytes asserted below: no padding, any byte pattern is a value.
 unsafe impl pod::Pod for MerchantClick_Struct {}
 
 const _: () = {
@@ -86,6 +87,7 @@ pub struct Merchant_Sell_Struct {
     pub quantity: u32,
     pub price: u32,
 }
+// SAFETY: repr(C), six u32 in the 24 bytes asserted below: no padding, any byte pattern is a value.
 unsafe impl pod::Pod for Merchant_Sell_Struct {}
 
 const _: () = {
@@ -107,6 +109,7 @@ pub struct Merchant_Purchase_Struct {
     pub quantity: u32,
     pub price: u32,
 }
+// SAFETY: repr(C), four u32 in the 16 bytes asserted below: no padding, any byte pattern is a value.
 unsafe impl pod::Pod for Merchant_Purchase_Struct {}
 
 const _: () = {
@@ -126,6 +129,7 @@ pub struct Merchant_DelItem_Struct {
     pub itemslot: u32,
     pub unknown012: u32,
 }
+// SAFETY: repr(C), four u32 in the 16 bytes asserted below: no padding, any byte pattern is a value.
 unsafe impl pod::Pod for Merchant_DelItem_Struct {}
 
 const _: () = {
@@ -145,6 +149,7 @@ pub struct MoneyUpdate_Struct {
     pub silver: i32,
     pub copper: i32,
 }
+// SAFETY: repr(C), four i32 in the 16 bytes asserted below: no padding, any byte pattern is a value.
 unsafe impl pod::Pod for MoneyUpdate_Struct {}
 
 const _: () = {

@@ -9,6 +9,7 @@
 use std::borrow::Cow;
 use std::future::Future;
 use std::ops::{Add, AddAssign, Sub, SubAssign};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 mod lag;
@@ -166,5 +167,34 @@ pub mod real {
     }
 }
 
+/// What a server says at boot, once a process: that its clock is fast, or that it ignores `EQ_CLOCK`.
+pub fn boot_notice() -> Option<String> {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let notice = notice(speed(), std::env::var_os("EQ_CLOCK").is_some())?;
+    (!SAID.swap(true, Ordering::Relaxed)).then_some(notice)
+}
+
+fn notice(speed: u32, set: bool) -> Option<String> {
+    if speed > 1 {
+        Some(format!(
+            "*** FAST CLOCK: game time runs {speed}x real time (EQ_CLOCK). A test build: never for a real server. ***"
+        ))
+    } else if set && !cfg!(feature = "fast") {
+        Some("EQ_CLOCK is set and ignored: this build runs in real time".into())
+    } else {
+        None
+    }
+}
+
 /// Text of an SQL expression, `Cow` so that a normal build allocates nothing.
 pub type Sql = Cow<'static, str>;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn notice_says_fast_or_ignored() {
+        assert!(super::notice(10, true).unwrap().contains("10x"));
+        assert_eq!(super::notice(1, false), None);
+        assert_eq!(super::notice(1, true).is_some(), !cfg!(feature = "fast"));
+    }
+}

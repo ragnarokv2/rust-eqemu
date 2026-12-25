@@ -63,6 +63,13 @@ pub async fn start(
         );
     }
     s.start_file_logs("");
+    if let Some(notice) = eq_clock::boot_notice() {
+        if eq_clock::speed() > 1 {
+            crate::error!("{notice}");
+        } else {
+            crate::warn!("{notice}");
+        }
+    }
     s
 }
 

@@ -1432,7 +1432,7 @@ zone/client_packet.cpp Client::Handle_OP_Assist	present	crates/zone/src/player_s
 zone/client_packet.cpp Client::Handle_OP_AssistGroup	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_AugmentInfo	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_AugmentItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_AutoAttack	present	crates/zone/src/combat.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_packet.cpp Client::Handle_OP_AutoAttack	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_AutoAttack2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_AutoFire	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Bandolier	present	crates/zone/src/client_packet.rs	-	evidence.tsv
@@ -14672,7 +14672,7 @@ common/timer.cpp Timer::GetCurrentTime	present	crates/ucs/src/ucs.rs	-
 common/timer.cpp Timer::GetRemainingTime	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::GetTimeSeconds	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::RollForward	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
-common/timer.cpp Timer::SetAtTrigger	present	crates/zone/src/combat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/timer.cpp Timer::SetAtTrigger	present	crates/zone/src/timer.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::SetCurrentTime	present	crates/world/src/timer.rs	-	
 common/timer.cpp Timer::SetTimer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::Start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)

@@ -1072,6 +1072,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     let died = rolled && any_side("died");
     let killed = died || (rolled && any_side("a kill"));
     let items_rolled = killed || (rolled && (p.cpp.items_roll || p.rust.items_roll));
+    let kills = |r: &EpRes| r.wins.iter().filter(|w| w.tokens.contains("kill")).count();
     // A roll that does not kill the character takes nothing it started with, so where those items are is still compared:
     // not how many are left (a longer fight shoots more arrows), and not what it looted (at random).
     let own: BTreeSet<u32> = (p.ep.gear.iter().map(|g| g.1))
@@ -1109,7 +1110,8 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             | "character_pet_inventory" => rolled,
             "inventory" => died,
             "character_currency" => died,
-            "character_data" => killed,
+            // (the same number of kills pays the same experience, whatever else rolled)
+            "character_data" => died || (rolled && kills(&p.cpp) != kills(&p.rust)),
             _ => false,
         };
         if skip || mate_died {
@@ -2076,6 +2078,22 @@ mod tests {
             set(&["character_currency", "character_spells"])
         );
         assert_eq!(tables(&["died"], false), set(&["character_spells"]));
+        // both killed, one also had a resist: the experience is still the same
+        let side = |toks: &[&str], n: u32| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            rows: rows(n),
+            ..EpRes::default()
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(&["kill", "fmsg:425"], 120),
+            rust: side(&["kill"], 999),
+        };
+        let sigs: Vec<String> = det_diffs(&p, &[], &[]).into_iter().map(|d| d.sig).collect();
+        assert!(
+            sigs.contains(&"rows character_data".to_string()),
+            "{sigs:?}"
+        );
         // what the character started with is followed through a roll: an item left on the cursor, not the arrows shot
         let moved = |cpp: &str, rust: &str| {
             let side = |toks: &[&str], row: &str| EpRes {

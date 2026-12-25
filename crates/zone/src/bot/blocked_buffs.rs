@@ -185,9 +185,11 @@ impl Server {
             return false;
         };
         let repo = self.db.repo::<Row>();
-        let _ = repo
-            .delete_where(&mut c, &format!("`bot_id` = {bot_id}"))
-            .await;
+        crate::db::ok(
+            repo.delete_where(&mut c, &format!("`bot_id` = {bot_id}"))
+                .await,
+            "bot blocked buffs delete",
+        );
         let rows: Vec<Row> = list
             .iter()
             .filter(|e| e.blocked || e.blocked_pet)
@@ -201,13 +203,21 @@ impl Server {
         if rows.is_empty() {
             return true;
         }
-        let _ = repo
-            .delete_where(&mut c, &format!("`bot_id` = {bot_id}"))
-            .await;
-        if repo.insert_many(&mut c, &rows).await.unwrap_or(0) == 0 {
-            let _ = repo
-                .delete_where(&mut c, &format!("`bot_id` = {bot_id}"))
-                .await;
+        crate::db::ok(
+            repo.delete_where(&mut c, &format!("`bot_id` = {bot_id}"))
+                .await,
+            "bot blocked buffs delete",
+        );
+        if crate::db::ok(
+            repo.insert_many(&mut c, &rows).await,
+            "bot blocked buffs insert",
+        ) == 0
+        {
+            crate::db::ok(
+                repo.delete_where(&mut c, &format!("`bot_id` = {bot_id}"))
+                    .await,
+                "bot blocked buffs delete",
+            );
             return false;
         }
         true

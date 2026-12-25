@@ -422,7 +422,7 @@ impl Db {
                     self.t("instance_list")
                 );
                 if let Ok(mut c) = self.conn().await {
-                    let _ = c.query_drop(sql).await;
+                    crate::db::ok(c.query_drop(sql).await, "instance never_expires");
                 }
             }
             dz.instance_id = u32::from(iid);

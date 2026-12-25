@@ -542,8 +542,8 @@ impl World {
         let r = t.graveyard_radius;
         let x = t.graveyard[0] + self.adv_random_real(-r, r);
         let y = t.graveyard[1] + self.adv_random_real(-r, r);
-        if let Some(mut c) = self.db.conn().await {
-            let _ = self
+        if let Some(mut c) = self.db.conn().await
+            && let Err(e) = self
                 .db
                 .repo::<CharacterCorpses>()
                 .send_adventure_corpses_to_graveyard(
@@ -555,7 +555,9 @@ impl World {
                     t.graveyard[2],
                     0.0,
                 )
-                .await;
+                .await
+        {
+            eq_log::error!("[db] adventure corpses to graveyard failed: {e}");
         }
         let corpses: Vec<CharacterCorpses> = self
             .db

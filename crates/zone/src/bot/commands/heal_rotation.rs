@@ -1197,21 +1197,27 @@ impl Server {
             return true;
         };
         let w = format!("`heal_rotation_index` = {index}");
-        let _ = self
-            .db
-            .repo::<BotHealRotationTargets>()
-            .delete_where(&mut conn, &w)
-            .await;
-        let _ = self
-            .db
-            .repo::<BotHealRotationMembers>()
-            .delete_where(&mut conn, &w)
-            .await;
-        let _ = self
-            .db
-            .repo::<BotHealRotations>()
-            .delete_where(&mut conn, &w)
-            .await;
+        crate::db::ok(
+            self.db
+                .repo::<BotHealRotationTargets>()
+                .delete_where(&mut conn, &w)
+                .await,
+            "heal rotation targets delete",
+        );
+        crate::db::ok(
+            self.db
+                .repo::<BotHealRotationMembers>()
+                .delete_where(&mut conn, &w)
+                .await,
+            "heal rotation members delete",
+        );
+        crate::db::ok(
+            self.db
+                .repo::<BotHealRotations>()
+                .delete_where(&mut conn, &w)
+                .await,
+            "heal rotation delete",
+        );
         true
     }
 

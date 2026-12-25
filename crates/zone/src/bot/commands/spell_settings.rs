@@ -112,14 +112,16 @@ impl Server {
         }
         let bot_id = self.bot_bot_id(bot);
         if let Ok(mut c) = self.db.conn().await {
-            let _ = self
-                .db
-                .repo::<BotSpellSettings>()
-                .delete_where(
-                    &mut c,
-                    &format!("bot_id = {bot_id} AND spell_id = {spell_id}"),
-                )
-                .await;
+            crate::db::ok(
+                self.db
+                    .repo::<BotSpellSettings>()
+                    .delete_where(
+                        &mut c,
+                        &format!("bot_id = {bot_id} AND spell_id = {spell_id}"),
+                    )
+                    .await,
+                "bot spell setting delete",
+            );
         }
         self.bot_load_spell_settings_only(bot).await;
         true

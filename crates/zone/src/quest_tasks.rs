@@ -122,11 +122,14 @@ impl Server {
                 let cid = self.entity.clients[&id].character_id;
                 let tbl = self.db.t("completed_tasks");
                 if let Ok(mut conn) = self.db.conn().await {
-                    let _ = eq_db_repos::repo::query_affected(
-                        &mut conn,
-                        &format!("DELETE FROM {tbl} WHERE charid = {cid} AND taskid = {task}"),
-                    )
-                    .await;
+                    crate::db::ok(
+                        eq_db_repos::repo::query_affected(
+                            &mut conn,
+                            &format!("DELETE FROM {tbl} WHERE charid = {cid} AND taskid = {task}"),
+                        )
+                        .await,
+                        "uncomplete task",
+                    );
                 }
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.tasks.completed_tasks.retain(|t| t.task_id != task);

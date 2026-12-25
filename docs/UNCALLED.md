@@ -80,8 +80,6 @@ may use it, so it was not removed.
 
 ## Open: seen on the way, not changed
 
-- Lua `SignalBotByBotID` and its siblings are declared no-ops (eq-quest-lua/src/bot_api.rs; C++ zone/entity.cpp:5186-5192,
-  lua_entity_list.cpp:490-492).
 - The zoning closest-zone-point warning has no water `in_zone_line` check and no `MQZoneUnknownDest` cheat report
   (zone/zone.cpp:2068).
 - `GetHateDamageTop` ignores its `other` argument (zone/hate_list.cpp:135-143).
@@ -92,6 +90,7 @@ may use it, so it was not removed.
 
 | What | C++ | Outcome |
 |---|---|---|
+| Lua `SignalBotByBotID` and its siblings signal the bots | zone/entity.cpp:5162-5200, lua_entity_list.cpp:480-497 | ported in eq-quest-lua |
 | Leaving from the respawn window saves the bind point | zone/client.cpp:771 (`~Client`) | connected in `client_destroy` |
 | `#set haste` on a bot target saves the bot's haste | zone/gm_commands/set/set_haste.cpp:30 | connected |
 | A bot's feigning owner goes to the feign memory | zone/attack.cpp:3204 | connected |

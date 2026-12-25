@@ -1180,16 +1180,6 @@ async fn episode(
     // the NPC fights on while the character camps, and a character killed in those 30 s after its last window is a death nobody
     // saw: it walks 200 units straight away from the NPC first (a still NPC does not follow; a live one may)
     bot.auto_attack(false);
-    let (me_at, npc_at) = bot.with_model(|m| {
-        (
-            (m.me.x, m.me.y, m.me.z),
-            m.spawns
-                .get(&npc)
-                .map_or((m.me.x, m.me.y), |s| (s.info.x, s.info.y)),
-        )
-    });
-    let away = ((me_at.0 - npc_at.0), (me_at.1 - npc_at.1));
-    let len = away.0.hypot(away.1).max(1.0);
     // (EQBOT_FUZZ_NOWALK=1 stays where it is, EQBOT_FUZZ_WAIT=<s> waits before the camp: to watch what a cast leaves behind)
     let walk = std::env::var_os("EQBOT_FUZZ_NOWALK").is_none();
     if let Some(w) = std::env::var("EQBOT_FUZZ_WAIT")
@@ -1199,14 +1189,7 @@ async fn episode(
         tokio::time::sleep(Duration::from_secs(w)).await;
     }
     if walk {
-        let _ = bot
-            .move_to_and_wait(
-                me_at.0 + away.0 / len * 200.0,
-                me_at.1 + away.1 / len * 200.0,
-                me_at.2,
-                Duration::from_secs(15),
-            )
-            .await;
+        walk_away(&mut bot, npc).await;
     }
     let t_camp = t0.elapsed().as_secs_f32();
     // (the NPC fights on while the character camps: it can die in these 30 s, after the last window)
@@ -1277,6 +1260,25 @@ async fn episode(
         }
     }
     Ok(())
+}
+
+/// 200 units straight away from the NPC, before a camp next to it: a character killed during the 29 s camp is
+/// sent to its bind, and the logout the bot sends at the end of the timer is lost there, on both servers.
+async fn walk_away(bot: &mut Bot, npc: u16) {
+    let (me, at) = bot.with_model(|m| {
+        (
+            (m.me.x, m.me.y, m.me.z),
+            m.spawns
+                .get(&npc)
+                .map_or((m.me.x, m.me.y), |s| (s.info.x, s.info.y)),
+        )
+    });
+    let away = (me.0 - at.0, me.1 - at.1);
+    let len = away.0.hypot(away.1).max(1.0);
+    let (x, y) = (me.0 + away.0 / len * 200.0, me.1 + away.1 / len * 200.0);
+    let _ = bot
+        .move_to_and_wait(x, y, me.2, Duration::from_secs(15))
+        .await;
 }
 
 /// The world side of a zone change: the server's camp timer ends the session, the same character enters again.
@@ -1828,7 +1830,12 @@ async fn do_action(
             }
         }
         Action::Zone => {
+            let at = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+            bot.auto_attack(false);
+            walk_away(bot, npc as u16).await;
             rezone(bot, cap, cfg, acct, name).await?;
+            // the later actions need the same range again
+            go(bot, at).await;
             let _ = mob;
         }
     }

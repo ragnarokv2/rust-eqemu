@@ -203,7 +203,7 @@ Client:ApplySpellGroup	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs
 Client:ApplySpellRaid	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/bot_lua_spells.rs	method, 6 overloads
 Client:AreTasksCompleted	present	crates/eq-quest-lua	tests/g7c/lua_client_tasks.rs	method
 Client:AreaTaunt	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 3 overloads
-Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_social/tasks.rs tests/full_flow.rs tests/g7c/lua_client_tasks.rs tests/scenarios/gm_events_points.rs tests/soak.rs	method, 3 overloads
+Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_fuzz/mod.rs tests/diff_social/tasks.rs tests/full_flow.rs tests/g7c/lua_client_tasks.rs tests/scenarios/gm_events_points.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:BreakInvis	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -435,9 +435,9 @@ Client:IsNameChangeAllowed	present	crates/eq-quest-lua	tests/g7c/lua_client_stat
 Client:IsRaidGrouped	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsSitting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/scenarios/merc_hire.rs	method
 Client:IsStanding	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
-Client:IsTaskActive	present	crates/eq-quest-lua	tests/g7c/lua_client_tasks.rs	method
+Client:IsTaskActive	present	crates/eq-quest-lua	tests/diff_fuzz/mod.rs tests/g7c/lua_client_tasks.rs	method
 Client:IsTaskActivityActive	present	crates/eq-quest-lua	tests/g7c/lua_client_tasks.rs	method
-Client:IsTaskCompleted	present	crates/eq-quest-lua	tests/g7c/lua_client_tasks.rs	method
+Client:IsTaskCompleted	present	crates/eq-quest-lua	tests/diff_fuzz/mod.rs tests/g7c/lua_client_tasks.rs	method
 Client:KeyRingAdd	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:KeyRingCheck	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:KeyRingClear	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method

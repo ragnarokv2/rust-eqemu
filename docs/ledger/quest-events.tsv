@@ -16,7 +16,7 @@ EVENT_SIGNAL	present	crates/zone/src/czww.rs	tests/g7c/lua_actions.rs tests/g7c/
 EVENT_HP	present	crates/zone/src/quest_api.rs	tests/scenarios/lua_names_b.rs tests/scenarios/quest_events_g7b.rs	event_hp
 EVENT_ENTER	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_enter
 EVENT_EXIT	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_exit
-EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_enter_zone
+EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/diff_fuzz/mod.rs tests/soak.rs	event_enter_zone
 EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_door_zone.rs	event_click_door
 EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/scenarios/gm_events_loot.rs tests/scenarios/quest_events_more_g7b.rs	event_loot
 EVENT_ZONE	present	crates/zone/src/zoning.rs	tests/scenarios/gm_events_door_zone.rs	event_zone

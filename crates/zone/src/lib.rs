@@ -1715,7 +1715,9 @@ pub async fn serve(
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }
-                Box::pin(s.zoning_datagram(a, &mut rx)).await;
+                if let Some(id) = s.take_datagram(a) {
+                    Box::pin(s.datagram_packets(id, a, &mut rx)).await;
+                }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.udp_since_tick += 1;

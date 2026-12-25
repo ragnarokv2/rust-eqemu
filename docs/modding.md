@@ -144,11 +144,11 @@ try a new script on a test server first.
 Prices: the server asks `GetMerchantPriceMod` for both factors when a shop window opens and keeps them until
 the player opens a window again. A merchant whose factors your hook leaves alone is priced exactly as without a
 mod. Where it changes them, selling a stack never pays more than that merchant charges for the same stack, or
-than the price without a mod where buying got no cheaper. The window has one selling factor for all items, so
-under a changed merchant it can quote more than is paid for an item whose `SellRate` is not 1. None of this
-stops buying at a cheap merchant and selling at a dear one, or coming back when your hook has changed its answer:
-keep the factors steady if that matters. The factors need the rule `Merchant:UsePriceMod`, which is on by
-default.
+than the price without a mod where buying got no cheaper. So an item that a cheaper merchant gives away for 0
+copper also sells for 0 there. The window has one selling factor for all items, so under a changed merchant it can
+quote more than is paid. None of this stops buying at a cheap merchant and selling at a dear one, or coming back
+when your hook has changed its answer: keep the factors steady if that matters. The factors need the rule
+`Merchant:UsePriceMod`, which is on by default.
 
 While `GetMaxHP` or `GetMaxMana` fails or returns a wrong value, or a mod of `load_order.txt` does not load, a
 player keeps the hook's last answer, also after `#reload quest`: a typo cuts nobody's hit points. Taking the hook

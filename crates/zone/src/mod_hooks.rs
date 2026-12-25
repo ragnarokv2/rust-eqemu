@@ -66,8 +66,8 @@ impl Server {
     }
 
     /// What the merchant pays for `quantity` of an item, over the `price` its sell factor gives. Where the hook
-    /// changed the factors: no more than the whole stack costs here (rounded as a whole, as selling is; an
-    /// item's SellRate counts), or than the price without a mod where buying got no cheaper.
+    /// changed the factors: no more than buying them back costs here (`calc_buy_price`, the call a purchase makes),
+    /// or than the price without a mod where buying got no cheaper.
     pub(crate) fn mod_sale_price(
         &mut self,
         id: u16,
@@ -80,7 +80,7 @@ impl Server {
             return price;
         };
         let (each, rate) = (item.Price, item.SellRate);
-        let cost = calc_buy_price(each.saturating_mul(quantity), rate, 1, 0, buy, &self.rules);
+        let cost = calc_buy_price(each, rate, quantity, item.MaxCharges, buy, &self.rules);
         let unmodded = if floor > 0.0 {
             calc_sell_price(each, quantity, floor, &self.rules)
         } else {
@@ -259,32 +259,69 @@ end
         }
     }
 
-    /// A merchant that sells at half price and offers the world for what it is sold: the sell factor is capped by
-    /// the buy factor, so is each stack, and what the window quotes is what is paid.
+    /// Where the hook changed a factor, a sale pays no more than the same items cost to buy, over random prices,
+    /// counts, CHA, SellRates and factors. Where buying got no cheaper, the price without a mod is the other limit.
     #[test]
     fn a_changed_price_mod_never_pays_more_than_it_charges() {
-        let (mut s, id, npc) = zone_fixture();
-        s.entity.clients.get_mut(&id).unwrap().pp.CHA = 100;
-        let lua = always(
-            "GetMerchantPriceMod",
-            "e.reverse and 1000 or e.price_mod / 2",
-        );
-        let _dir = load(&mut s, "half", &lua);
-        let [buy, sell] = [false, true].map(|r| s.client_price_mod(id, npc, r));
-        let rules = s.rules.clone();
-        let cap = buy * rules.r("Merchant:SellCostMod") / rules.r("Merchant:BuyCostMod");
-        assert_eq!(sell, cap);
-        for (price, n) in [(100, 1), (1, 100), (3, 100)] {
-            let quote = calc_sell_price(price, n, sell, &rules);
-            let cost = calc_buy_price(price * n, 1.0, 1, 0, buy, &rules);
-            let paid = s.mod_sale_price(id, npc, quote, &item(price, 1.0), n);
-            assert!(
-                paid > 0 && paid <= cost && quote - paid <= 1,
-                "{price} x{n}: quoted {quote}, paid {paid}, costs {cost}"
-            );
+        use rand::{Rng, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+        let (mut cheaper, mut dearer) = (0, 0);
+        for load_no in 0..16 {
+            let (mut s, id, npc) = zone_fixture();
+            if load_no % 2 == 1 {
+                s.rules.set("Merchant:PriceBonusPct", "30");
+            }
+            let [buy_by, sell_by] = match load_no {
+                0 => [0.9, 1.0],
+                _ => [(); 2].map(|_| rng.random_range(0.1..2.0_f32)),
+            };
+            let value = format!("e.price_mod * (e.reverse and {sell_by} or {buy_by})");
+            let _dir = load(&mut s, "random", &always("GetMerchantPriceMod", &value));
+            for case in 0..500 {
+                let cha = if case == 0 {
+                    100
+                } else {
+                    rng.random_range(0..=300)
+                };
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                // a window opened anew
+                (c.pp.CHA, c.merchant_mods) = (cha, None);
+                let stock = [false, true].map(|r| s.get_client_price_mod(id, npc, r));
+                let [buy, sell] = [false, true].map(|r| s.client_price_mod(id, npc, r));
+                let (price, n, rate, charges) = match case {
+                    0 => (20, 100, 1.0, 0),
+                    _ => (
+                        rng.random_range(1..=if case % 2 == 0 { 30 } else { 100_000 }),
+                        rng.random_range(1..=200),
+                        [0.0, 1.0, rng.random_range(0.0..2.0)][case % 3],
+                        [0, 1, 5][rng.random_range(0..3)],
+                    ),
+                };
+                // as the sale counts a charged item
+                let n = if charges > 1 { 1 } else { n };
+                let mut it = item(price, rate);
+                it.MaxCharges = charges;
+                let quote = calc_sell_price(price, n, sell, &s.rules);
+                let paid = s.mod_sale_price(id, npc, quote, &it, n);
+                let cost = calc_buy_price(price, rate, n, charges, buy, &s.rules);
+                let limit = if buy < stock[0] {
+                    cheaper += 1;
+                    cost
+                } else {
+                    dearer += 1;
+                    cost.max(calc_sell_price(price, n, stock[1], &s.rules))
+                };
+                assert!(
+                    paid <= limit,
+                    "hook {buy_by}/{sell_by}, CHA {cha}: {price} x{n}, SellRate {rate}, charges {charges}: \
+                     paid {paid}, costs {cost}, limit {limit}"
+                );
+                if (load_no, case) == (0, 0) {
+                    assert_eq!((paid, cost), (1800, 1800));
+                }
+            }
         }
-        // an item of SellRate 0 costs nothing here, so this merchant pays nothing for it
-        assert_eq!(s.mod_sale_price(id, npc, 1000, &item(1200, 0.0), 1), 0);
+        assert!(cheaper > 1000 && dearer > 1000, "{cheaper} {dearer}");
     }
 
     /// A bonus on selling alone never pays less than without the mod, whatever the item's SellRate.

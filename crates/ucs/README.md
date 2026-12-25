@@ -26,7 +26,7 @@ variable or `default`), expires mail, loads chat channels, reserved names and th
 
 | file | ports |
 |---|---|
-| `src/ucs.rs` | `clientlist.cpp`, `chatchannel.cpp`, the packet writers of `database.cpp` (sans-IO core) |
+| `src/ucs.rs`, `src/ucs/` | `clientlist.cpp`, `chatchannel.cpp`, the packet writers of `database.cpp` (sans-IO core) |
 | `src/db.rs` | `database.cpp` queries, rule loading |
 | `src/lib.rs` | `ucs.cpp` main loop, `Clientlist::Process`, `worldserver.cpp` dispatch, config, opcode file |
 | `src/servertalk.rs` | `servertalk_client_connection.cpp` (the world link and reconnect; framing and handshake are the shared `eq-servertalk` crate) |

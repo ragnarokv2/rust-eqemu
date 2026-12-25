@@ -174,7 +174,7 @@ zone/attack.cpp Mob::compute_tohit	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::offense	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp NPC::Attack	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp NPC::Damage	present	crates/zone/src/death.rs	-	
-zone/attack.cpp NPC::Death	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/attack.cpp NPC::Death	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/attack.cpp NPC::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
@@ -415,7 +415,7 @@ zone/bot.cpp Bot::GetMaxWIS	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetNeedsCured	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/bot.cpp Bot::GetNeedsHateRedux	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/bot.cpp Bot::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
+zone/bot.cpp Bot::GetOwner	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/bot.cpp Bot::GetOwnerOrSelf	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::GetParentSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::GetPetBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	
@@ -936,7 +936,7 @@ zone/client.cpp Client::CanHaveSkill	present	crates/eq-quest-lua/src/host.rs	-
 zone/client.cpp Client::CanMedOnHorse	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::CanThisClassTrack	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::CashReward	present	crates/zone/src/quest_api.rs	-	
-zone/client.cpp Client::ChangeFirstName	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
+zone/client.cpp Client::ChangeFirstName	present	crates/eq-quest-lua/src/api/eq.rs	-	2 definitions
 zone/client.cpp Client::ChangeLastName	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::ChangePetName	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::ChannelMessageReceived	present	crates/zone/src/adventure.rs	-	
@@ -1035,17 +1035,17 @@ zone/client.cpp Client::GetExpeditionID	present	crates/zone/src/dz.rs	-
 zone/client.cpp Client::GetFactionLevel	present	crates/eq-formulas/src/faction.rs	-	
 zone/client.cpp Client::GetGroupAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/client.cpp Client::GetGuildPublicNote	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::GetIPExemption	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/client.cpp Client::GetIPString	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::GetInventorySlots	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::GetInventorySlots	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/client.cpp Client::GetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	-	evidence.tsv
-zone/client.cpp Client::GetLDoNLossesTheme	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/client.cpp Client::GetLDoNPointsTheme	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/client.cpp Client::GetLDoNWinsTheme	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::GetLDoNLossesTheme	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
+zone/client.cpp Client::GetLDoNPointsTheme	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
+zone/client.cpp Client::GetLDoNWinsTheme	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/client.cpp Client::GetLearnableDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::GetLearnedDisciplines	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetMaxSkillAfterSpecializationRules	present	crates/zone/src/gm_training.rs	-	
-zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/client.cpp Client::GetModCharacterFactionLevel	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client.cpp Client::GetMoney	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
@@ -1078,7 +1078,7 @@ zone/client.cpp Client::HandleLDoNPickLock	present	crates/zone/src/ldon.rs	-
 zone/client.cpp Client::HandleLDoNSenseTraps	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::HasDzLockout	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::HasMoney	present	crates/zone/src/barter.rs	-	evidence.tsv
-zone/client.cpp Client::HasRecipeLearned	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::HasRecipeLearned	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/client.cpp Client::HasSkill	present	crates/eq-formulas/src/mob.rs	-	
 zone/client.cpp Client::IncStats	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::IncreaseLanguageSkill	present	crates/zone/src/gm_training.rs	-	
@@ -1090,7 +1090,7 @@ zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	-	ev
 zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/mob_info.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::IsDiscovered	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::IsDraggingCorpse	present	crates/zone/src/client.rs	-	evidence.tsv
-zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/client.cpp Client::IsLeadershipEXPOn	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/client.cpp Client::IsLockSavePosition	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/client.cpp Client::IsNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
@@ -1102,12 +1102,12 @@ zone/client.cpp Client::JoinGroupXTargets	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::KeyRingAdd	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::KeyRingCheck	present	crates/zone/src/items_small.rs	-	
 zone/client.cpp Client::KeyRingClear	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
-zone/client.cpp Client::KeyRingList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/client.cpp Client::KeyRingLoad	present	crates/eq-quest-lua/src/api.rs	-	
+zone/client.cpp Client::KeyRingList	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
+zone/client.cpp Client::KeyRingLoad	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/client.cpp Client::KeyRingRemove	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::Kick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::LDoNChest_SkillCheck	present	crates/zone/src/ldon.rs	-	
-zone/client.cpp Client::LearnDisciplines	present	crates/eq-quest-lua/src/api.rs	-	
+zone/client.cpp Client::LearnDisciplines	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/client.cpp Client::LeaveAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::LeaveGroupXTargets	present	crates/zone/src/groups.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::LeaveRaidXTargets	present	crates/zone/src/raids.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -1133,7 +1133,7 @@ zone/client.cpp Client::ProcessAlternateCurrencyQueue	present	crates/zone/src/al
 zone/client.cpp Client::ProcessInspectRequest	present	crates/zone/src/ops_b.rs	-	evidence.tsv
 zone/client.cpp Client::ProcessXTargetAutoHaters	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::QuestReadBook	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::QuestReward	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
+zone/client.cpp Client::QuestReward	present	crates/eq-quest-lua/src/api/ent.rs	-	2 definitions
 zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::ReadBookByName	present	crates/eq-quest-lua/src/host.rs	-	
@@ -1141,7 +1141,7 @@ zone/client.cpp Client::ReconnectUCS	present	crates/zone/src/live_opcodes.rs	-
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveAAPoints	present	crates/zone/src/quest_mob_more.rs	-	
-zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::RemoveDynamicZoneID	excluded	trivial: only erases the id from the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member	-	evidence.tsv
 zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
@@ -1150,7 +1150,7 @@ zone/client.cpp Client::RemoveEbonCrystals	present	crates/zone/src/augments.rs	-
 zone/client.cpp Client::RemoveExpendedAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::RemoveFromInstance	present	crates/zone/src/worldops.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveGroupXTargets	present	crates/zone/src/group_roles.rs	-	
-zone/client.cpp Client::RemoveItem	present	crates/eq-quest-lua/src/api.rs	-	
+zone/client.cpp Client::RemoveItem	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/client.cpp Client::RemoveItemBySerialNumber	present	crates/zone/src/parcels.rs	-	
 zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveRespawnOption	excluded	no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
@@ -1165,7 +1165,7 @@ zone/client.cpp Client::Save	present	crates/zone/src/adventure.rs	-
 zone/client.cpp Client::SaveAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::SaveDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SaveSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/client.cpp Client::ScribeSpells	present	crates/eq-quest-lua/src/api.rs	-	
+zone/client.cpp Client::ScribeSpells	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/client.cpp Client::SendAdventureCount	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SendAdventureDetails	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SendAdventureError	present	crates/zone/src/adventure.rs	-	evidence.tsv
@@ -1187,12 +1187,12 @@ zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-
 zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SendFullPopup	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::SendGMCommand	present	crates/eq-quest-lua/src/api.rs	-	
+zone/client.cpp Client::SendGMCommand	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/client.cpp Client::SendGroupCreatePacket	present	crates/zone/src/groups.rs	-	
 zone/client.cpp Client::SendGroupJoinAcknowledge	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendGroupLeaderChangePacket	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendHPUpdateMarquee	present	crates/zone/src/vitals.rs	-	
-zone/client.cpp Client::SendItemScale	present	crates/eq-quest-lua/src/api.rs	-	
+zone/client.cpp Client::SendItemScale	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/client.cpp Client::SendLogoutPackets	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::SendManaUpdate	present	crates/zone/src/hooks.rs	-	
 zone/client.cpp Client::SendMarqueeMessage	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
@@ -1262,7 +1262,7 @@ zone/client.cpp Client::SetPetCommandState	present	crates/zone/src/pets.rs	-
 zone/client.cpp Client::SetPrimaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::SetRadiantCrystals	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::SetSecondaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
-zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api.rs	-	
+zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/client.cpp Client::SetSpellDuration	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
 zone/client.cpp Client::SetStats	present	crates/zone/src/quest_mob_get.rs	-	
@@ -1796,9 +1796,9 @@ zone/corpse.cpp Corpse::CastRezz	present	crates/zone/src/player_corpse.rs	-
 zone/corpse.cpp Corpse::CheckIsOwnerOnline	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::CompleteResurrection	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::Corpse	present	crates/zone/src/corpse.rs	-	3 definitions
-zone/corpse.cpp Corpse::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
+zone/corpse.cpp Corpse::CountItem	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/corpse.cpp Corpse::CountItems	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
-zone/corpse.cpp Corpse::Delete	present	crates/eq-quest-lua/src/api.rs	-	
+zone/corpse.cpp Corpse::Delete	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/corpse.cpp Corpse::DepopNPCCorpse	present	crates/zone/src/corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::DepopPlayerCorpse	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/corpse.cpp Corpse::EndLoot	present	crates/zone/src/corpse.rs	-	
@@ -1810,7 +1810,7 @@ zone/corpse.cpp Corpse::GetItem	present	crates/zone/src/corpse.rs	-
 zone/corpse.cpp Corpse::GetItemIDBySlot	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetLootList	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetWornItem	present	crates/zone/src/data_bucket.rs	-	
-zone/corpse.cpp Corpse::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
+zone/corpse.cpp Corpse::HasItem	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/corpse.cpp Corpse::IsEmpty	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
@@ -1949,7 +1949,7 @@ zone/dynamic_zone.cpp FindDynamicZone	excluded	a C++ lookup helper over the zone
 zone/dynamic_zone.cpp SendWorldCharacterLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 zone/effects.cpp Client::GetDiscSlotBySpellID	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
 zone/effects.cpp Client::GetDisciplineTimer	present	crates/zone/src/quest_cooldowns.rs	-	
-zone/effects.cpp Client::HasDisciplineLearned	present	crates/eq-quest-lua/src/api.rs	-	
+zone/effects.cpp Client::HasDisciplineLearned	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/effects.cpp Client::MemorizeSpellFromItem	present	crates/zone/src/item_scroll.rs	-	
 zone/effects.cpp Client::ResetAllDisciplineTimers	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/effects.cpp Client::ResetDisciplineTimer	present	crates/zone/src/quest_cooldowns.rs	-	
@@ -2811,7 +2811,7 @@ zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-
 zone/entity.cpp EntityList::AddMerc	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/quest/host.rs	-	
 zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-	
-zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddRaid	present	crates/zone/src/raids.rs	-	2 definitions
 zone/entity.cpp EntityList::AddTempPetsToHateList	present	crates/zone/src/pets.rs	-	
 zone/entity.cpp EntityList::AddTempPetsToHateListOnOwnerDamage	present	crates/zone/src/pet_kinds.rs	-	
@@ -2819,7 +2819,7 @@ zone/entity.cpp EntityList::AddToSpawnQueue	present	crates/zone/src/zone_npcs.rs
 zone/entity.cpp EntityList::AddTrap	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AggroZone	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv
 zone/entity.cpp EntityList::BeaconProcess	present	crates/zone/src/beacons.rs	-	evidence.tsv
-zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/entity.cpp EntityList::CanAddHateForMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ChannelMessage	present	crates/zone/src/chat.rs	-	2 definitions
 zone/entity.cpp EntityList::ChannelMessageFromWorld	present	crates/zone/src/chat.rs	-	
@@ -2845,7 +2845,7 @@ zone/entity.cpp EntityList::DeleteNPCCorpses	present	crates/eq-quest-lua/src/ent
 zone/entity.cpp EntityList::DeletePlayerCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::DeleteQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/entity.cpp EntityList::Depop	present	crates/zone/src/zone_npcs.rs	-	
-zone/entity.cpp EntityList::DepopAll	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::DepopAll	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/entity.cpp EntityList::DespawnAllDoors	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/entity.cpp EntityList::DespawnGridNodes	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/entity.cpp EntityList::DestroyTempPets	present	crates/zone/src/pet_kinds.rs	-	
@@ -2853,14 +2853,14 @@ zone/entity.cpp EntityList::DoorProcess	present	crates/zone/src/doors.rs	-
 zone/entity.cpp EntityList::DoubleAggro	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::DuelMessage	present	crates/zone/src/pvp.rs	-	
 zone/entity.cpp EntityList::EncounterProcess	excluded	only sweeps encounters flagged remove_me; the quest engine's unload_encounter drops them at once	-	evidence.tsv
-zone/entity.cpp EntityList::EntityList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::EntityList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ExpeditionWarning	present	crates/zone/src/instance_zone.rs	-	
 zone/entity.cpp EntityList::Fighting	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::FilteredMessageClose	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::FilteredMessageCloseString	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	-	evidence.tsv
 zone/entity.cpp EntityList::FindCorpseDragger	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
-zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::FindNearbyObject	excluded	nothing upstream calls it	-	evidence.tsv
 zone/entity.cpp EntityList::FindObject	excluded	nothing upstream calls it	-	evidence.tsv
 zone/entity.cpp EntityList::ForceGroupUpdate	present	crates/zone/src/groups.rs	-	evidence.tsv
@@ -2869,11 +2869,11 @@ zone/entity.cpp EntityList::GetBotList	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::GetBotListByCharacterID	present	crates/zone/src/bot/owner.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::GetBotListByClientName	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByAccID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByLSID	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetClientByName	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetClientByName	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByWID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
-zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetCloseMobList	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::GetClosestBanker	present	crates/zone/src/inventory.rs	-	
 zone/entity.cpp EntityList::GetClosestCorpse	present	crates/zone/src/spell_corpse.rs	-	evidence.tsv
@@ -2882,10 +2882,10 @@ zone/entity.cpp EntityList::GetCorpseByDBID	present	crates/zone/src/player_corps
 zone/entity.cpp EntityList::GetCorpseByName	present	crates/zone/src/player_corpse.rs	-	
 zone/entity.cpp EntityList::GetCorpseByOwner	present	crates/zone/src/spell_corpse.rs	-	
 zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	excluded	only mercenaries call it (mercenaries are not ported)	-	evidence.tsv
-zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetDoorsByDBID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityBeacon	excluded	only GetID calls it; the beacons are a typed map here	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityCorpse	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityDoor	present	crates/zone/src/entity.rs	-	evidence.tsv
@@ -2897,32 +2897,32 @@ zone/entity.cpp EntityList::GetEntityTrap	present	crates/zone/src/traps.rs	-	evi
 zone/entity.cpp EntityList::GetExcludedNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetFilteredEntityList	excluded	nothing upstream calls it	-	evidence.tsv
 zone/entity.cpp EntityList::GetFreeID	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetGroupByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetGroupByID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetGroupByLeaderName	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetGroupByMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetGroupByMobName	excluded	only bots call it (bots are not ported)	-	evidence.tsv
 zone/entity.cpp EntityList::GetID	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetMob	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
-zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetMob	present	crates/eq-quest-lua/src/api/entity_list.rs	-	2 definitions
+zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByBot	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByBotName	excluded	S1 bots	-	evidence.tsv
-zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByName	present	crates/zone/src/raids.rs	-	
 zone/entity.cpp EntityList::GetRandomBot	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetTargetForMez	present	crates/zone/src/client_charm.rs	-	
 zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetTargetsForVirusEffect	present	crates/zone/src/virus.rs	-	
@@ -2932,8 +2932,8 @@ zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.r
 zone/entity.cpp EntityList::HideCorpses	present	crates/zone/src/ops_w3.rs	-	
 zone/entity.cpp EntityList::IsInSameGroupOrRaidGroup	present	crates/zone/src/spell_last.rs	-	
 zone/entity.cpp EntityList::IsMobInZone	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::IsNPCSpawned	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua/src/api/entity_list.rs	-	evidence.tsv
+zone/entity.cpp EntityList::IsNPCSpawned	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/entity.cpp EntityList::LimitAddNPC	present	crates/zone/src/zone_npcs.rs	-	evidence.tsv
 zone/entity.cpp EntityList::LimitCheckGroup	present	crates/zone/src/spawngroup.rs	-	
 zone/entity.cpp EntityList::LimitCheckName	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
@@ -2958,7 +2958,7 @@ zone/entity.cpp EntityList::OpenDoorsNear	present	crates/zone/src/doors.rs	-
 zone/entity.cpp EntityList::Process	present	crates/zone/src/lib.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ProcessMove	present	crates/zone/src/quest_prox.rs	-	2 definitions
 zone/entity.cpp EntityList::ProcessProximitySay	present	crates/zone/src/quest_prox.rs	-	
-zone/entity.cpp EntityList::QuestJournalledSayClose	present	crates/eq-quest-lua/src/api.rs	-	
+zone/entity.cpp EntityList::QuestJournalledSayClose	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/entity.cpp EntityList::QueueClients	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::QueueClientsByTarget	present	crates/zone/src/target_buffs.rs	-	
 zone/entity.cpp EntityList::QueueClientsByXTarget	present	crates/zone/src/xtargets.rs	-	
@@ -3429,13 +3429,13 @@ zone/groups.cpp Group::DelegateMainTank	present	crates/zone/src/group_roles.rs	-
 zone/groups.cpp Group::DelegateMarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::DelegatePuller	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::DisbandGroup	present	crates/zone/src/groups.rs	-	
-zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api/group.rs	-	evidence.tsv
 zone/groups.cpp Group::GetBotList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetClientList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetClientNameByIndex	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/dz_db.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api/group.rs	-	evidence.tsv
 zone/groups.cpp Group::GetMemberList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetMemberRole	present	crates/zone/src/quest_mob_get.rs	-	2 definitions
 zone/groups.cpp Group::GetNumberNeedingHealedInGroup	present	crates/zone/src/merc_cast.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -3486,7 +3486,7 @@ zone/groups.cpp Group::SetMainTank	present	crates/zone/src/groups.rs	-
 zone/groups.cpp Group::SetNPCMarker	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SplitMoney	present	crates/zone/src/titles.rs	-	
-zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api/raid.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::UnDelegateMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::UnDelegateMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::UnDelegateMarkNPC	present	crates/zone/src/group_roles.rs	-	
@@ -3597,7 +3597,7 @@ zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/deat
 zone/hate_list.cpp HateList::GetEntHateAmount	present	crates/eq-quest-lua/src/hate_api.rs	-	
 zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded	never called upstream (only declared in hate_list.h and defined)	-	evidence.tsv
 zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetHateRatio	present	crates/zone/src/aggro_meter.rs	-	
 zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/eq-quest-lua/src/hate_api.rs	-	2 definitions
 zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -3668,18 +3668,18 @@ zone/inventory.cpp Bot::GetItemIDAt	excluded	S1 bots	-	evidence.tsv
 zone/inventory.cpp Client::AutoPutLootInInventory	present	crates/zone/src/corpse.rs	-	
 zone/inventory.cpp Client::CheckLoreConflict	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::CreateBandolier	present	crates/zone/src/bandolier.rs	-	
-zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-	
+zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::DisenchantSummonedBags	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::DropInst	present	crates/zone/src/trade.rs	-	
-zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
+zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	present	crates/zone/src/barter.rs	-	evidence.tsv
-zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	-	evidence.tsv
-zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/inventory.cpp Client::GetItemLinkHash	excluded	no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)	-	evidence.tsv
 zone/inventory.cpp Client::HasItemOnCorpse	present	crates/zone/src/data_bucket.rs	-	
 zone/inventory.cpp Client::InterrogateInventory	present	crates/zone/src/gmcmd_rest26/items.rs	-	
@@ -3705,7 +3705,7 @@ zone/inventory.cpp Client::SendItemPacket	present	crates/zone/src/inventory.rs	-
 zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	-	evidence.tsv
 zone/inventory.cpp Client::SetBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::SummonItem	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/eq-quest-lua/src/api.rs	-	
+zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/inventory.cpp Client::SwapItem	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
@@ -3717,22 +3717,22 @@ zone/inventory.cpp GetDisenchantedBagID	present	crates/zone/src/inventory.rs	-
 zone/inventory.cpp IsSummonedBagID	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp MakeItemLink	excluded	no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)	-	evidence.tsv
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
-zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::AddLootDrop	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
+zone/loot.cpp NPC::AddLootDrop	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/loot.cpp NPC::AddLootDropTable	present	crates/zone/src/loot.rs	-	
-zone/loot.cpp NPC::AddLootTable	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
+zone/loot.cpp NPC::AddLootTable	present	crates/eq-quest-lua/src/api/ent.rs	-	2 definitions
 zone/loot.cpp NPC::CheckGlobalLootTables	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::CheckTrivialMinMaxLevelDrop	present	crates/zone/src/loot.rs	-	
-zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
-zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
+zone/loot.cpp NPC::CountItem	present	crates/eq-quest-lua/src/api/ent.rs	-	
+zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/loot.cpp NPC::GetItem	excluded	no caller (grep zone/ world/ common/, Lua included; the name matches only other classes' GetItem)	-	evidence.tsv
-zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
+zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
+zone/loot.cpp NPC::HasItem	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/loot.cpp NPC::MeetsLootDropLevelRequirements	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::QueryLoot	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/loot.cpp NPC::RemoveItem	present	crates/zone/src/gmcmd_rest6.rs	-	
-zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/loot.cpp ZoneDatabase::LoadGlobalLoot	present	crates/zone/src/loot.rs	-	
 zone/lua_bit.cpp barg	excluded	counted in lua-api	-	
 zone/lua_bit.cpp bit_bnot	excluded	counted in lua-api	-	
@@ -6253,7 +6253,7 @@ zone/lua_packet.cpp Lua_Packet::operator=	excluded	counted in lua-api	-
 zone/lua_packet.cpp Lua_Packet::~Lua_Packet	excluded	counted in lua-api	-	
 zone/lua_packet.cpp lua_register_packet	excluded	counted in lua-api	-	
 zone/lua_packet.cpp lua_register_packet_opcodes	excluded	counted in lua-api	-	
-zone/lua_parser.cpp LuaParser::AddVar	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::AddVar	present	crates/eq-quest-lua/src/args.rs	-	
 zone/lua_parser.cpp LuaParser::ApplyDamageTable	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::AvoidDamage	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
@@ -6261,90 +6261,90 @@ zone/lua_parser.cpp LuaParser::CalcSpellEffectValue_formula	present	crates/eq-qu
 zone/lua_parser.cpp LuaParser::CheckHitChance	present	crates/eq-formulas/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::CommonDamage	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::CommonOutgoingHitSuccess	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::ConvertLuaEvent	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::ConvertLuaEvent	present	crates/eq-quest-lua/src/event.rs	-	
 zone/lua_parser.cpp LuaParser::DispatchEventBot	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::DispatchEventItem	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::DispatchEventItem	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::DispatchEventMerc	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::DispatchEventNPC	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::DispatchEventNPC	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::DispatchEventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::DispatchEventSpell	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EncounterHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::EncounterHasQuestSub	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::EventBot	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EventEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::EventEncounter	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::EventGlobalBot	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::EventGlobalMerc	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EventGlobalNPC	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EventGlobalPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::EventGlobalNPC	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::EventGlobalPlayer	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::EventGlobalZone	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EventItem	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::EventItem	present	crates/eq-quest-lua/src/scripts.rs	-	
 zone/lua_parser.cpp LuaParser::EventMerc	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EventNPC	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::EventSpell	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::EventNPC	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::EventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::EventSpell	present	crates/eq-quest-lua/src/dispatch.rs	-	
 zone/lua_parser.cpp LuaParser::EventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	
 zone/lua_parser.cpp LuaParser::GetEXPForLevel	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::GetExperienceForKill	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::GetRequiredAAExperience	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::GetVar	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::GetVar	present	crates/eq-quest-lua/src/args.rs	-	
 zone/lua_parser.cpp LuaParser::GlobalBotHasQuestSub	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::GlobalMercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::GlobalPlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::GlobalZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::HasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser.cpp LuaParser::HasFunction	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::HasGlobalQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::HasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::GlobalPlayerHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::GlobalZoneHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::HasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	-	
+zone/lua_parser.cpp LuaParser::HasFunction	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::HasGlobalQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::HasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/lua_parser.cpp LuaParser::HealDamage	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::Init	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::Init	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/lua_parser.cpp LuaParser::IsImmuneToSpell	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::ItemHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::ItemHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadBotScript	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LoadEncounterScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LoadEncounterScript	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadGlobalBotScript	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadGlobalMercScript	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LoadGlobalNPCScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LoadGlobalPlayerScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LoadGlobalNPCScript	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LoadGlobalPlayerScript	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadGlobalZoneScript	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LoadItemScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LoadItemScript	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadMercScript	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LoadNPCScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LoadPlayerScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LoadScript	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser.cpp LuaParser::LoadSpellScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LoadNPCScript	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LoadPlayerScript	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LoadScript	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::LoadSpellScript	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadZoneScript	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::LuaParser	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::LuaParser	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::MapFunctions	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/lua_parser.cpp LuaParser::MeleeMitigation	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::MercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::RegisterBug	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::ReloadQuests	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::ReloadQuests	present	crates/eq-quest-lua/src/scripts.rs	-	
+zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::SetAAEXP	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::SetEXP	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::SpellHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::SpellHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::TryCriticalHit	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::UpdatePersonalFaction	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::ZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::ZoneHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::_EventBot	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::_EventEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::_EventItem	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::_EventEncounter	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::_EventItem	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::_EventMerc	excluded	S2 mercenaries	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::_EventNPC	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser.cpp LuaParser::_EventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::_EventSpell	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::_EventNPC	present	crates/eq-quest-lua/src/dispatch.rs	-	
+zone/lua_parser.cpp LuaParser::_EventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser.cpp LuaParser::_EventSpell	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::_EventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::~LuaParser	excluded	a destructor	-	evidence.tsv
-zone/lua_parser.cpp PushErrorHandler	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp PushErrorHandler	present	crates/eq-quest-lua/src/dispatch.rs	-	
 zone/lua_parser_events.cpp handle_bot_cast	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_combat	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_damage	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_death	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_entity_variable	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_bot_equip_item	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/lua_parser_events.cpp handle_bot_level_down	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/lua_parser_events.cpp handle_bot_level_up	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_bot_equip_item	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_bot_level_down	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_bot_level_up	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_bot_null	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_payload	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_popup_response	excluded	S1 bots	-	evidence.tsv
@@ -6356,123 +6356,123 @@ zone/lua_parser_events.cpp handle_bot_target_change	excluded	S1 bots	-	evidence.
 zone/lua_parser_events.cpp handle_bot_timer	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_timer_pause_resume_start	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_timer_stop	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_bot_trade	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_bot_trade	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_bot_use_skill	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_encounter_load	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_encounter_null	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_encounter_timer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_encounter_unload	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_augment	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_item_augment_insert	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_augment_remove	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_click	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_equip	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_loot	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_item_null	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_proc	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_item_timer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_timer_pause_resume_start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_item_timer_stop	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_encounter_load	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_encounter_null	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_encounter_timer	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_encounter_unload	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_augment	present	crates/eq-quest-lua/src/dispatch.rs	-	
+zone/lua_parser_events.cpp handle_item_augment_insert	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_augment_remove	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_click	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_equip	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_loot	present	crates/eq-quest-lua/src/dispatch.rs	-	
+zone/lua_parser_events.cpp handle_item_null	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_proc	present	crates/eq-quest-lua/src/dispatch.rs	-	
+zone/lua_parser_events.cpp handle_item_timer	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_timer_pause_resume_start	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_item_timer_stop	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_npc_area	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_cast	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_npc_cast	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_npc_damage	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_despawn_zone	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_event_hp	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_despawn_zone	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_event_hp	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_npc_event_say	present	crates/zone/src/quest/events.rs	-	
-zone/lua_parser_events.cpp handle_npc_event_trade	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_hate	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_loot_added	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_loot_zone	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_null	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_event_trade	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_hate	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_loot_added	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_loot_zone	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_null	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_npc_payload	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_pet_command	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_popup	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_signal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_single_client	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_single_mob	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_spawn_zone	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_spell_blocked	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_task_accepted	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_timer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_timer_pause_resume_start	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_timer_stop	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_npc_waypoint	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_aa_buy	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_aa_exp_gain	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_aa_gain	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_aa_loss	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_alt_currency_gain_loss	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_alt_currency_merchant	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser_events.cpp handle_npc_pet_command	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_popup	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_signal	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_single_client	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_single_mob	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_spawn_zone	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_spell_blocked	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_task_accepted	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_timer	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_timer_pause_resume_start	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_npc_timer_stop	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_waypoint	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_aa_buy	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_aa_exp_gain	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_aa_gain	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_aa_loss	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_alt_currency_gain_loss	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_alt_currency_merchant	present	crates/eq-quest-lua/src/args.rs	-	
 zone/lua_parser_events.cpp handle_player_area	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_augment_insert	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_augment_remove	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_bot_command	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/lua_parser_events.cpp handle_player_bot_create	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/lua_parser_events.cpp handle_player_cast	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_click_door	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_click_object	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_combine	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_combine_validate	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_command	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_connect	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_consider	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_consider_corpse	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_crystal_gain_loss	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser_events.cpp handle_player_augment_insert	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_augment_remove	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_bot_command	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_player_bot_create	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_player_cast	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_click_door	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_click_object	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_combine	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_combine_validate	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_command	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_connect	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_consider	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_consider_corpse	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_crystal_gain_loss	present	crates/eq-quest-lua/src/args.rs	-	
 zone/lua_parser_events.cpp handle_player_damage	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_death	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_destroy_item	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_discover_item	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/lua_parser_events.cpp handle_player_drop_item	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_duel_loss	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_duel_win	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_environmental_damage	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_equip_item	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_exp_gain	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_feign	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_fish_forage_success	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_gm_command	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_inspect	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_item_click	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_language_skill_up	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_ldon_points_gain_loss	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_level_down	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_level_up	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_loot	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_memorize_scribe_spell	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_merchant	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_merchant_open	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_merchant_presell	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_null	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_death	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_destroy_item	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_discover_item	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_player_drop_item	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_duel_loss	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_duel_win	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_entity_variable	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_environmental_damage	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_equip_item	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_exp_gain	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_feign	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_fish_forage_success	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_gm_command	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_inspect	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_item_click	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_language_skill_up	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_ldon_points_gain_loss	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_level_down	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_level_up	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_loot	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_memorize_scribe_spell	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_merchant	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_merchant_open	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_merchant_presell	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_null	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_player_packet	present	crates/eq-quest-lua/src/packet_api.rs	-	
 zone/lua_parser_events.cpp handle_player_payload	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_pet_command	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_pick_up	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_popup_response	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_quest_combine	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_read_item	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_respawn	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_say	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_signal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_skill_up	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_spell_blocked	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_target_change	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_task_accepted	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_task_fail	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_task_stage_complete	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_task_update	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_timer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_timer_pause_resume_start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_timer_stop	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_use_skill	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_warp	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_zone	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_spell_event	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_spell_null	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_pet_command	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_pick_up	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_popup_response	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_quest_combine	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_read_item	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_respawn	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_say	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_signal	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_skill_up	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_spell_blocked	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_target_change	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_task_accepted	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_task_fail	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_task_stage_complete	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_task_update	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_timer	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_timer_pause_resume_start	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_timer_stop	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_use_skill	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_player_warp	present	crates/eq-quest-lua/src/args.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_zone	present	crates/eq-quest-lua/src/args.rs	-	
+zone/lua_parser_events.cpp handle_spell_event	present	crates/eq-quest-lua/src/dispatch.rs	-	
+zone/lua_parser_events.cpp handle_spell_null	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_test_buff	present	crates/zone/src/client_packet.rs	-	
-zone/lua_parser_events.cpp handle_translocate_finish	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_translocate_finish	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_zone_click_door	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_zone_click_object	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_zone_death	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
@@ -7255,7 +7255,7 @@ zone/mob.cpp Mob::FaceTarget	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::FillSpawnStruct	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::FindDestGroundZ	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::FindGroundZ	present	crates/eq-quest-lua/src/host.rs	-	
-zone/mob.cpp Mob::GMMove	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
+zone/mob.cpp Mob::GMMove	present	crates/eq-quest-lua/src/api/ent.rs	-	2 definitions
 zone/mob.cpp Mob::GetActSpellCasttime	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetAppearanceValue	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/bot/spells/casting.rs	-	
@@ -7293,7 +7293,7 @@ zone/mob.cpp Mob::GetMobDescription	excluded	only log messages use it	-	evidence
 zone/mob.cpp Mob::GetMobTypeIdentifier	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
+zone/mob.cpp Mob::GetOwner	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/mob.cpp Mob::GetOwnerOrSelf	present	crates/zone/src/faction.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
@@ -7337,7 +7337,7 @@ zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/bot/ai.rs	-
 zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/mob.cpp Mob::IsInGroupOrRaid	present	crates/zone/src/bot/commands/actionable.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
+zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/mob.cpp Mob::IsNimbusEffectActive	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
@@ -7347,7 +7347,7 @@ zone/mob.cpp Mob::JoinHealRotationTargetPool	present	crates/zone/src/bot/heal_ro
 zone/mob.cpp Mob::Kill	present	crates/zone/src/gm_opcodes.rs	-	
 zone/mob.cpp Mob::LeaveHealRotationTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::ListAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::MakeSpawnUpdate	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::MeleeLifeTap	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::Mob	present	crates/zone/src/bot/spawn.rs	-	
@@ -7355,7 +7355,7 @@ zone/mob.cpp Mob::MobAngle	present	crates/eq-quest-lua/src/mob_api.rs	-
 zone/mob.cpp Mob::ModSkillDmgTaken	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::ModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::PlotPositionAroundTarget	present	crates/zone/src/merc_process.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/mob.cpp Mob::ProcessSpecialAbilities	present	crates/eq-quest-lua/src/api.rs	-	
+zone/mob.cpp Mob::ProcessSpecialAbilities	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/mob.cpp Mob::QGVarDuration	present	crates/zone/src/data_bucket.rs	-	
 zone/mob.cpp Mob::QuestJournalledSay	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-	
@@ -7387,7 +7387,7 @@ zone/mob.cpp Mob::SetBottomRampageList	present	crates/zone/src/spell_rest.rs	-
 zone/mob.cpp Mob::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::SetCanOpenDoors	present	crates/zone/src/doors.rs	-	
 zone/mob.cpp Mob::SetDelta	present	crates/zone/src/client_process.rs	-	
-zone/mob.cpp Mob::SetEntityVariable	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/mob.cpp Mob::SetEntityVariable	present	crates/eq-quest-lua/src/timers.rs	-	
 zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/mob.cpp Mob::SetFaceAppearance	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob.cpp Mob::SetFeigned	present	crates/zone/src/feign.rs	-	
@@ -7499,7 +7499,7 @@ zone/mob_appearance.cpp Mob::SendTextureWC	present	crates/zone/src/gmcmd_rest25.
 zone/mob_appearance.cpp Mob::SendWearChange	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/mob.rs	-	
 zone/mob_appearance.cpp Mob::SetSlotTint	present	crates/zone/src/quest_mob_more.rs	-	
-zone/mob_appearance.cpp Mob::WearChange	present	crates/eq-quest-lua/src/api.rs	-	
+zone/mob_appearance.cpp Mob::WearChange	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/mob_appearance.cpp NPC::GetEquippedItemFromTextureSlot	present	crates/zone/src/npc.rs	-	
 zone/mob_info.cpp GetMobAttributeByString	present	crates/zone/src/mob_info.rs	-	
 zone/mob_info.cpp Mob::DisplayInfo	present	crates/zone/src/combat.rs	-	
@@ -7546,7 +7546,7 @@ zone/npc.cpp NPC::ChangeLastName	present	crates/zone/src/quest_group.rs	-
 zone/npc.cpp NPC::CheckHandin	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::CheckNPCFactionAlly	present	crates/zone/src/faction.rs	-	
 zone/npc.cpp NPC::ClearLastName	present	crates/eq-quest-lua/src/move_api.rs	-	
-zone/npc.cpp NPC::CountLoot	present	crates/eq-quest-lua/src/api.rs	-	
+zone/npc.cpp NPC::CountLoot	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/npc.cpp NPC::Depop	present	crates/zone/src/bot/spawn.rs	-	
 zone/npc.cpp NPC::DepopSwarmPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/npc.cpp NPC::DescribeSpecialAbilities	present	crates/zone/src/gmcmd_show2.rs	-	
@@ -7562,7 +7562,7 @@ zone/npc.cpp NPC::GetMaxDamage	present	crates/zone/src/quest_mob_get.rs	-
 zone/npc.cpp NPC::GetMeleeTexture1	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetMeleeTexture2	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetNPCEmote	present	crates/zone/src/npc_emotes.rs	-	
-zone/npc.cpp NPC::GetNPCStat	present	crates/eq-quest-lua/src/api.rs	-	
+zone/npc.cpp NPC::GetNPCStat	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/npc.cpp NPC::GetProximityMaxX	present	crates/zone/src/quest_prox.rs	-	
 zone/npc.cpp NPC::GetProximityMaxY	present	crates/zone/src/quest_prox.rs	-	
 zone/npc.cpp NPC::GetProximityMaxZ	present	crates/zone/src/quest_prox.rs	-	
@@ -7584,7 +7584,7 @@ zone/npc.cpp NPC::GetRolledItemCount	present	crates/zone/src/gmcmd_rest26.rs	-
 zone/npc.cpp NPC::GetRolledItems	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::GetScore	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::GetSpawnKillCount	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/npc.cpp NPC::GetSpawnPointID	present	crates/eq-quest-lua/src/api.rs	-	
+zone/npc.cpp NPC::GetSpawnPointID	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/npc.cpp NPC::GetSwarmOwner	present	crates/eq-formulas/src/mob.rs	-	
 zone/npc.cpp NPC::GetSwarmTarget	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::HandleRoambox	present	crates/zone/src/movement.rs	-	
@@ -7597,10 +7597,10 @@ zone/npc.cpp NPC::LevelScale	present	crates/zone/src/npc_types.rs	-
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
 zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::NPC	present	crates/zone/src/bot/spawn.rs	-	
-zone/npc.cpp NPC::NPCSlotTexture	present	crates/eq-quest-lua/src/api.rs	-	
+zone/npc.cpp NPC::NPCSlotTexture	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/npc.cpp NPC::PetOnSpawn	present	crates/zone/src/bot/pets.rs	-	
 zone/npc.cpp NPC::PickPocket	present	crates/zone/src/player_skills.rs	-	
-zone/npc.cpp NPC::Process	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/npc.cpp NPC::Process	present	crates/eq-quest-lua/src/event.rs	-	
 zone/npc.cpp NPC::RecalculateSkills	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::ReloadSpells	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/npc.cpp NPC::ResetHandin	present	crates/eq-quest-lua/src/handin.rs	-	
@@ -10144,89 +10144,89 @@ zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-
 zone/queryserv.cpp QueryServ::~QueryServ	excluded	a destructor	-	evidence.tsv
 zone/quest_db.cpp QuestDB::QuestDB	excluded	construction	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded	Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubGlobal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubLocal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::ClearInterfaces	excluded	S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventBot	excluded	S1 bots	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventItem	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventItem	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventMerc	excluded	S2 mercenaries	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventNPC	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventNPC	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventSpell	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventBot	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/quest_parser_collection.cpp QuestParserCollection::EventBot	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotGlobal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotLocal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotMerc	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotMercNPC	excluded	S1 bots	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventEncounter	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::EventItem	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/quest_parser_collection.cpp QuestParserCollection::EventEncounter	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::EventItem	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercGlobal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercLocal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercNPC	excluded	S2 mercenaries	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventMob	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventNPC	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::EventNPCGlobal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventNPCLocal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerGlobal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerLocal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventSpell	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::EventZone	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::EventMob	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventNPC	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::EventNPCGlobal	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventNPCLocal	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventPlayer	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerGlobal	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerLocal	present	crates/eq-quest-lua/src/dispatch.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventSpell	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::EventZone	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/quest_parser_collection.cpp QuestParserCollection::EventZoneGlobal	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventZoneLocal	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetErrors	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetErrors	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::GetQIByBotQuest	excluded	S1 bots	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetQIByEncounterQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetQIByEncounterQuest	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalBotQuest	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalMercQuest	excluded	S2 mercenaries	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalNPCQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalPlayerQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalNPCQuest	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalPlayerQuest	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalZoneQuest	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetQIByItemQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetQIByItemQuest	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::GetQIByMercQuest	excluded	S2 mercenaries	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetQIByNPCQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetQIByPlayerQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::GetQIBySpellQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetQIByNPCQuest	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetQIByPlayerQuest	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::GetQIBySpellQuest	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::GetQIByZoneQuest	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::HasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::Init	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::ItemHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::ItemHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::HasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubGlobal	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubLocal	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::Init	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::ItemHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::ItemHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/quest_parser_collection.cpp QuestParserCollection::LoadPerlEventExportSettings	excluded	S3 Perl	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubGlobal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubLocal	excluded	S2 mercenaries	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::QuestParserCollection	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubGlobal	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubLocal	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::QuestParserCollection	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::RegisterQuestInterface	excluded	S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::ReloadQuests	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::SpellHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::SpellHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::ReloadQuests	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::RemoveEncounter	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::SpellHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::SpellHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	-	
+zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubGlobal	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubLocal	present	crates/eq-quest-lua/src/engine.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::~QuestParserCollection	excluded	a destructor	-	evidence.tsv
 zone/questmgr.cpp QuestManager::AssignGroupToInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::AssignRaidToInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::AssignToInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::AssignToInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::CheckInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::ClearAllTimers	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::ClearAllTimers	present	crates/eq-quest-lua/src/scripts.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ClearNPCTypeCache	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
-zone/questmgr.cpp QuestManager::CreateDoor	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::CreateGroundObject	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CreateDoor	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CreateGroundObject	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::CreateGuild	present	crates/zone/src/quest_guild.rs	-	
 zone/questmgr.cpp QuestManager::CreateInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::CreateItem	excluded	nothing upstream calls it	-	evidence.tsv
@@ -10249,14 +10249,14 @@ zone/questmgr.cpp QuestManager::EndQuest	present	crates/eq-quest-lua/src/lib.rs	
 zone/questmgr.cpp QuestManager::FactionValue	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::FlagInstanceByGroupLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::FlyMode	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::FlyMode	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::GetAAEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetAutoLoginCharacterNameByAccountID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetBot	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::GetEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetEncounter	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetInitiator	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::GetEncounter	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetInitiator	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::GetInstanceID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetInstanceIDByCharID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetInstanceIDs	present	crates/zone/src/data_bucket.rs	-	
@@ -10265,35 +10265,35 @@ zone/questmgr.cpp QuestManager::GetInstanceTimerByID	present	crates/eq-quest-lua
 zone/questmgr.cpp QuestManager::GetInventory	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetMerc	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetNPC	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::GetPausedTimers	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetQuestItem	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::GetQuestSpell	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetOwner	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::GetPausedTimers	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetQuestItem	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::GetQuestSpell	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recipe_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetRecipeName	present	crates/zone/src/data_bucket.rs	-	
-zone/questmgr.cpp QuestManager::GetTimers	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetZoneID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetZoneLongName	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetZoneLongNameByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetZoneShortName	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetTimers	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetZoneID	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetZoneLongName	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetZoneLongNameByID	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetZoneShortName	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::HasRecipeLearned	present	crates/eq-quest-lua/src/recipe_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::InsertQuestGlobal	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::IsRunning	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::LearnRecipe	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::MerchantCountItem	present	crates/zone/src/quest_mob_get.rs	-	
 zone/questmgr.cpp QuestManager::MerchantSetItem	present	crates/zone/src/quest_api.rs	-	
-zone/questmgr.cpp QuestManager::ModifyNPCStat	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::ModifyNPCStat	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::MovePCInstance	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::Process	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/questmgr.cpp QuestManager::Process	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/questmgr.cpp QuestManager::QGVarDuration	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::QuestManager	excluded	the quest state is held by the Lua host and the zone Server, not a QuestManager singleton	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ReloadZoneStaticData	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::RemoveAllFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::RemoveFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::RemoveFromInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::SendChannelMessage	present	crates/eq-quest-lua/src/api.rs	-	3 definitions
+zone/questmgr.cpp QuestManager::SendChannelMessage	present	crates/eq-quest-lua/src/api/eq.rs	-	3 definitions
 zone/questmgr.cpp QuestManager::SendMail	present	crates/eq-quest-lua/src/mail_api.rs	-	
-zone/questmgr.cpp QuestManager::SendPlayerHandinEvent	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::SendPlayerHandinEvent	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::SetAAEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::SetAutoLoginCharacterNameByAccountID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::SetEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
@@ -10302,10 +10302,10 @@ zone/questmgr.cpp QuestManager::SetRunning	excluded	only Perl calls it (the port
 zone/questmgr.cpp QuestManager::SpawnCircle	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::SpawnGrid	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::StartQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::TrackNPC	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::TrackNPC	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::UpdateInstanceTimer	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::UpdateSpawnTimer	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/questmgr.cpp QuestManager::UpdateZoneHeader	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::UpdateZoneHeader	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::WorldWideDialogueWindow	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::WorldWideLDoNUpdate	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::WorldWideMarquee	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
@@ -10318,63 +10318,63 @@ zone/questmgr.cpp QuestManager::WorldWideTaskUpdate	present	crates/eq-quest-lua/
 zone/questmgr.cpp QuestManager::Zone	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::ZoneGroup	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ZoneRaid	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::activespeakactivity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::activespeaktask	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::activespeakactivity	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::activespeaktask	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::activetasksinset	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::addldonloss	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::addldonpoints	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::addldonwin	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::addldonloss	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::addldonpoints	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::addldonwin	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::addloot	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::addskill	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::aretaskscompleted	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::assigntask	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::attacknpc	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 zone/questmgr.cpp QuestManager::attacknpctype	present	crates/eq-quest-lua/src/eq_misc.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::botquest	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::buryplayercorpse	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::castspell	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::buryplayercorpse	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::castspell	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::changedeity	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::checktitle	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::clear_proximity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::checktitle	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::clear_proximity	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::clear_zone_flag	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::clearspawntimers	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::collectitems	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::collectitems	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::collectitems_processSlot	present	crates/zone/src/quest_mob_get.rs	-	
 zone/questmgr.cpp QuestManager::completedtasksinset	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::completetask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/questmgr.cpp QuestManager::countitem	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/questmgr.cpp QuestManager::createBot	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::createbotcount	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::delglobal	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::depop	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::depop_withtimer	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::depopall	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::depopzone	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::delglobal	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::depop	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::depop_withtimer	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::depopall	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::depopzone	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ding	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::disable_proximity_say	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::disable_spawn2	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::disable_proximity_say	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::disable_spawn2	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::disabletask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::doanim	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::doanim	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::echo	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::emote	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/zone/src/quest_spawn2.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::enabledtaskcount	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enabletask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::exp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::faction	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::failtask	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::firsttaskinset	present	crates/zone/src/quest_tasks.rs	-	
-zone/questmgr.cpp QuestManager::follow	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::follow	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::forcedoorclose	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::forcedooropen	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::get_spawn_condition	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::get_spawn_condition	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getbodytypename	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcharidbyname	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcharnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getclassname	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getclassname	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcleannpcnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getconsiderlevelname	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcurrencyid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
@@ -10390,41 +10390,41 @@ zone/questmgr.cpp QuestManager::gethexcolorcode	present	crates/eq-quest-lua/src/
 zone/questmgr.cpp QuestManager::getinventoryslotname	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getitemcomment	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getitemlore	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getitemname	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getitemstat	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getitemname	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getitemstat	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getlanguagename	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getldonthemename	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getlevel	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::getlevel	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::getnpcnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getplayerburiedcorpsecount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getplayercorpsecount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getplayerburiedcorpsecount	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getplayercorpsecount	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getplayercorpsecountbyzoneid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getracename	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getracename	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getraididbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getremainingtimeMS	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getremainingtimeMS	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getskillname	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getspell	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getspellname	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getspellname	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getspellstat	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gettaskactivitydonecount	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gettaskname	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::gettimerdurationMS	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::gettimerdurationMS	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::givecash	present	crates/zone/src/quest_api.rs	-	
 zone/questmgr.cpp QuestManager::gmmove	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gmsay	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::handin	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::handin	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::has_zone_flag	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::hastimer	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::hastimer	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::incstat	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::isdisctome	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::isdooropen	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::isdooropen	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ispausedtimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::istaskactive	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::istaskactivityactive	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::istaskactive	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::istaskactivityactive	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::istaskappropriate	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::istaskcompleted	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::istaskenabled	present	crates/zone/src/quest_tasks.rs	-	
-zone/questmgr.cpp QuestManager::itemlink	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::itemlink	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::lasttaskinset	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::level	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::marquee	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
@@ -10432,7 +10432,7 @@ zone/questmgr.cpp QuestManager::me	excluded	only Perl calls it (the port runs Lu
 zone/questmgr.cpp QuestManager::message	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::movegrp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::movepc	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::moveto	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::moveto	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::nexttaskinset	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::npcfeature	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::npcgender	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
@@ -10440,7 +10440,7 @@ zone/questmgr.cpp QuestManager::npcrace	excluded	only Perl calls it (the port ru
 zone/questmgr.cpp QuestManager::npcsize	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::npctexture	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::pause	present	crates/eq-quest-lua/src/eq_misc.rs	-	
-zone/questmgr.cpp QuestManager::pausetimer	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/questmgr.cpp QuestManager::pausetimer	present	crates/eq-quest-lua/src/timers.rs	-	
 zone/questmgr.cpp QuestManager::permaclass	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::permagender	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::permarace	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
@@ -10449,27 +10449,27 @@ zone/questmgr.cpp QuestManager::playergender	excluded	only Perl calls it (the po
 zone/questmgr.cpp QuestManager::playerrace	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::playersize	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::playertexture	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::popup	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::popup	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::processmobswhilezoneempty	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::pvp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::rain	present	crates/zone/src/quest_api.rs	-	
 zone/questmgr.cpp QuestManager::rebind	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::removeitem	present	crates/eq-quest-lua/src/mail_api.rs	-	
-zone/questmgr.cpp QuestManager::removeldonloss	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::removeldonwin	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::removetitle	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::rename	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::repopzone	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::removeldonloss	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::removeldonwin	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::removetitle	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::rename	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::repopzone	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::resettaskactivity	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::respawn	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::resume	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/questmgr.cpp QuestManager::resumetimer	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/questmgr.cpp QuestManager::resumetimer	present	crates/eq-quest-lua/src/timers.rs	-	
 zone/questmgr.cpp QuestManager::rewardfaction	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::safemove	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::safemove	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::save	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::say	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::scribespells	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::selfcast	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::selfcast	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::set_proximity	present	crates/zone/src/quest_prox.rs	-	
 zone/questmgr.cpp QuestManager::set_proximity_range	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::set_zone_flag	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
@@ -10478,60 +10478,60 @@ zone/questmgr.cpp QuestManager::setanim	present	crates/zone/src/quest_prox.rs	-
 zone/questmgr.cpp QuestManager::setglobal	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::sethp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setlanguage	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::setnexthpevent	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::setnextinchpevent	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::setnexthpevent	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::setnextinchpevent	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setskill	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setsky	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setstat	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::settarget	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::settime	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::settime	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::settimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::settimerMS	present	crates/eq-quest-lua/src/lib.rs	-	3 definitions
-zone/questmgr.cpp QuestManager::sfollow	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::settimerMS	present	crates/eq-quest-lua/src/timers.rs	-	3 definitions
+zone/questmgr.cpp QuestManager::sfollow	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::shout	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::shout2	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::showgrid	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::signal	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::signalwith	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::signal	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::signalwith	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::snow	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::spawn2	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::spawn_condition	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::spawn2	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::spawn_condition	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::spawn_from_spawn2	present	crates/zone/src/quest_spawn2.rs	-	
 zone/questmgr.cpp QuestManager::spawnbotcount	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::start	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::stop	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::stopalltimers	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::start	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::stop	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::stopalltimers	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::stoptimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::summonallplayercorpses	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::summonburiedplayercorpse	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::summonallplayercorpses	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::summonburiedplayercorpse	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::summonitem	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::surname	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::targlobal	present	crates/eq-quest-lua/src/eq_misc.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::taskselector	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::tasksetselector	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::tasktimeleft	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::toggle_spawn_event	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::toggle_spawn_event	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::toggledoorstate	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::traindisc	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::traindiscs	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::traindiscs	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::uncompletetask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::unscribespells	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::untraindiscs	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::updatetaskactivity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/questmgr.cpp QuestManager::voicetell	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::we	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::wearchange	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::updatetaskactivity	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/questmgr.cpp QuestManager::voicetell	present	crates/eq-quest-lua/src/api/eq.rs	-	
+zone/questmgr.cpp QuestManager::we	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::wearchange	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/questmgr.cpp QuestManager::whisper	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::write	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
-zone/questmgr.cpp QuestManager::ze	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::ze	present	crates/eq-quest-lua/src/api/eq.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::~QuestManager	excluded	the quest state is held by the Lua host and the zone Server, not a QuestManager singleton	-	evidence.tsv
 zone/raids.cpp Raid::AddBot	present	crates/zone/src/bot/raid.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	present	crates/eq-quest-lua/src/host.rs	-	
-zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
+zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api/raid.rs	-	
 zone/raids.cpp Raid::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/raids.cpp Raid::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/raids.cpp Raid::ChangeLootType	present	crates/zone/src/raids.rs	-	evidence.tsv
@@ -10543,7 +10543,7 @@ zone/raids.cpp Raid::DisbandRaid	present	crates/zone/src/raids.rs	-
 zone/raids.cpp Raid::EmptyRaidMembers	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::FindNextRaidDelegateSlot	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetAvgLevel	present	crates/zone/src/quest_mob_get.rs	-	
-zone/raids.cpp Raid::GetClientByIndex	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/raids.cpp Raid::GetClientByIndex	present	crates/eq-quest-lua/src/api/raid.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetClientNameByIndex	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetFreeGroup	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::GetGroup	present	crates/zone/src/party_health.rs	-	2 definitions
@@ -10563,7 +10563,7 @@ zone/raids.cpp Raid::IsAssister	present	crates/zone/src/raid_roles.rs	-	evidence
 zone/raids.cpp Raid::IsEngaged	excluded	S1 bots	-	evidence.tsv
 zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	-	evidence.tsv
 zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
-zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api/raid.rs	-	evidence.tsv
 zone/raids.cpp Raid::LearnMembers	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::LoadLeadership	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -10574,7 +10574,7 @@ zone/raids.cpp Raid::QueueClients	present	crates/zone/src/client_process.rs	-
 zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RaidClearNPCMarks	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::RaidCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/raids.cpp Raid::RaidCount	present	crates/eq-quest-lua/src/api/raid.rs	-	evidence.tsv
 zone/raids.cpp Raid::RaidGroupSay	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RaidMarkNPC	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::RaidMessageString	present	crates/zone/src/corpse.rs	-	
@@ -10635,8 +10635,8 @@ zone/raids.cpp Raid::SetNewRaidLeader	present	crates/zone/src/bot/raid.rs	-
 zone/raids.cpp Raid::SetRaidDetails	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SetRaidLeader	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SplitMoney	present	crates/zone/src/titles.rs	-	
-zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api/raid.rs	-	evidence.tsv
+zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api/raid.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::UpdateLevel	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -10800,7 +10800,7 @@ zone/spells.cpp Client::DeleteItemRecastTimer	present	crates/zone/src/quest_cool
 zone/spells.cpp Client::FindEmptyMemSlot	present	crates/zone/src/spell_book.rs	-	
 zone/spells.cpp Client::FindMemmedSpellBySlot	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
 zone/spells.cpp Client::FindMemmedSpellBySpellID	present	crates/zone/src/spell_book.rs	-	
-zone/spells.cpp Client::FindSpellBookSlotBySpellID	present	crates/eq-quest-lua/src/api.rs	-	
+zone/spells.cpp Client::FindSpellBookSlotBySpellID	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/spells.cpp Client::GetCurrentBuffSlots	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::GetCurrentSongSlots	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::GetFirstBuffSlot	present	crates/zone/src/buffs.rs	-	
@@ -10815,7 +10815,7 @@ zone/spells.cpp Client::IsLinkedSpellReuseTimerReady	present	crates/zone/src/lin
 zone/spells.cpp Client::LoadSpellGroupCache	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/spells.cpp Client::MakeBuffFadePacket	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::MemSpell	present	crates/zone/src/quest_mob_get.rs	-	
-zone/spells.cpp Client::MemmedCount	present	crates/eq-quest-lua/src/api.rs	-	
+zone/spells.cpp Client::MemmedCount	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/spells.cpp Client::ResetAllCastbarCooldowns	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/spells.cpp Client::ResetCastbarCooldownBySlot	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/spells.cpp Client::ResetCastbarCooldownBySpellID	present	crates/zone/src/quest_cooldowns.rs	-	
@@ -10880,7 +10880,7 @@ zone/spells.cpp Mob::DoCastingChecksOnTarget	present	crates/zone/src/spell_restr
 zone/spells.cpp Mob::DoCastingChecksZoneRestrictions	present	crates/zone/src/blocked_spells.rs	-	
 zone/spells.cpp Mob::DoSpellInterrupt	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::DrawDebugCoordinateNode	excluded	pathing debug markers behind Map:MobPathingVisualDebug	-	evidence.tsv
-zone/spells.cpp Mob::FindBuff	present	crates/eq-quest-lua/src/api.rs	-	
+zone/spells.cpp Mob::FindBuff	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/spells.cpp Mob::FindBuffBySlot	present	crates/eq-quest-lua/src/buff_api.rs	-	
 zone/spells.cpp Mob::FindType	present	crates/eq-quest-lua/src/host.rs	-	
 zone/spells.cpp Mob::GetAOERange	present	crates/zone/src/quest_act.rs	-	
@@ -11044,8 +11044,8 @@ zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/alt_currency.rs	-	
 zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	present	crates/zone/src/titles.rs	-	evidence.tsv
-zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-	
-zone/titles.cpp Client::RemoveTitle	present	crates/eq-quest-lua/src/api.rs	-	
+zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api/ent.rs	-	
+zone/titles.cpp Client::RemoveTitle	present	crates/eq-quest-lua/src/api/eq.rs	-	
 zone/titles.cpp Client::SetAATitle	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp Client::SetTitleSuffix	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::CreateNewPlayerSuffix	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
@@ -11098,7 +11098,7 @@ zone/trading.cpp Client::FindAndNukeTraderItem	present	crates/zone/src/trader.rs
 zone/trading.cpp Client::FindTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::FindTraderItemBySerialNumber	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::FindTraderItemSerialNumber	excluded	no caller: only its own log line names it (grep zone/ world/ common/)	-	evidence.tsv
-zone/trading.cpp Client::FinishTrade	present	crates/eq-quest-lua/src/handin.rs	-	
+zone/trading.cpp Client::FinishTrade	present	crates/eq-quest-lua/src/engine.rs	-	
 zone/trading.cpp Client::GetMailKey	present	crates/zone/src/live_opcodes.rs	-	evidence.tsv
 zone/trading.cpp Client::GetMailKeyFull	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/trading.cpp Client::GetTraderItems	present	crates/zone/src/trader.rs	-	
@@ -11239,7 +11239,7 @@ zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
 zone/waypoints.cpp Bot::RunTo	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
-zone/waypoints.cpp Mob::CalculateDistance	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
+zone/waypoints.cpp Mob::CalculateDistance	present	crates/eq-quest-lua/src/api/ent.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::GetFixedZ	present	crates/zone/src/gmcmd_edit.rs	-	
 zone/waypoints.cpp Mob::GetZOffset	present	crates/zone/src/gmcmd_gap_a.rs	-	
@@ -11259,7 +11259,7 @@ zone/waypoints.cpp NPC::CalculateNewWaypoint	present	crates/zone/src/movement.rs
 zone/waypoints.cpp NPC::DisplayWaypointInfo	present	crates/zone/src/gmcmd_show2.rs	-	
 zone/waypoints.cpp NPC::GetClosestWaypoint	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp NPC::GetClosestWaypoints	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp NPC::MoveTo	present	crates/eq-quest-lua/src/api.rs	-	
+zone/waypoints.cpp NPC::MoveTo	present	crates/eq-quest-lua/src/api/ent.rs	-	
 zone/waypoints.cpp NPC::NextGuardPosition	present	crates/zone/src/pets.rs	-	
 zone/waypoints.cpp NPC::PauseWandering	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/waypoints.cpp NPC::RestoreGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
@@ -11390,7 +11390,7 @@ zone/zone.cpp Zone::LoadZoneBlockedSpells	present	crates/zone/src/blocked_spells
 zone/zone.cpp Zone::LoadZoneCFG	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/zone.cpp Zone::LoadZoneDoors	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::LoadZoneObjects	present	crates/zone/src/doors.rs	-	
-zone/zone.cpp Zone::PauseTimer	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/zone.cpp Zone::PauseTimer	present	crates/eq-quest-lua/src/dispatch.rs	-	
 zone/zone.cpp Zone::Process	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::ReloadContentFlags	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::ReloadMaps	present	crates/zone/src/gmcmd_rest32.rs	-	
@@ -11622,7 +11622,7 @@ zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	-	evi
 zone/zoning.cpp Client::GoToSafeCoords	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::Handle_OP_ZoneChange	present	crates/zone/src/zoning.rs	-	evidence.tsv
 zone/zoning.cpp Client::HasPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	
-zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api/ent.rs	-	evidence.tsv
 zone/zoning.cpp Client::LoadPEQZoneFlags	present	crates/zone/src/gmcmd_rest5.rs	-	
 zone/zoning.cpp Client::LoadZoneFlags	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::MovePC	present	crates/zone/src/doors.rs	-	4 definitions
@@ -12122,7 +12122,7 @@ world/zonelist.cpp ZSList::SendServerReload	present	crates/world/src/zones.rs	-
 world/zonelist.cpp ZSList::SendTimeSync	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::SendZoneStatus	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::SetLockedZone	present	crates/world/src/zones.rs	-	evidence.tsv
-world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones/messages.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::TriggerBootup	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::UpdateUCSServerAvailable	present	crates/world/src/world.rs	-	
 world/zonelist.cpp ZSList::WorldShutDown	present	crates/world/src/zones.rs	-	
@@ -12228,102 +12228,102 @@ loginserver/world_server_manager.cpp WorldServerManager::GetWorldServers	present
 loginserver/world_server_manager.cpp WorldServerManager::SendUserLoginToWorldRequest	present	crates/loginserver/src/lib.rs	-	
 loginserver/world_server_manager.cpp WorldServerManager::WorldServerManager	excluded	construction	-	evidence.tsv
 ucs/chatchannel.cpp CapitaliseName	present	crates/ucs/src/text.rs	-	
-ucs/chatchannel.cpp ChatChannel::AddClient	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::AddInvitee	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::AddModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::AddVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::ChatChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::AddClient	present	crates/ucs/src/ucs/channels.rs	-	
+ucs/chatchannel.cpp ChatChannel::AddInvitee	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::AddModerator	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::AddVoice	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::ChatChannel	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannel::GetOwnerName	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannel::HasVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::IsClientInChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::IsInvitee	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::IsClientInChannel	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::IsInvitee	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannel::IsModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::MemberCount	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::RemoveClient	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::RemoveInvitee	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::RemoveModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::RemoveVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::SendChannelMembers	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::SendMessageToChannel	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::SendOPList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::SetModerated	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::SetOwner	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::SetPassword	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::SetPermanent	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::SetTemporary	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannel::~ChatChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::AddClientToChannel	present	crates/ucs/src/ucs.rs	-	
+ucs/chatchannel.cpp ChatChannel::MemberCount	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::RemoveClient	present	crates/ucs/src/ucs/channels.rs	-	
+ucs/chatchannel.cpp ChatChannel::RemoveInvitee	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::RemoveModerator	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::RemoveVoice	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::SendChannelMembers	present	crates/ucs/src/ucs/channels.rs	-	
+ucs/chatchannel.cpp ChatChannel::SendMessageToChannel	present	crates/ucs/src/ucs/channels.rs	-	
+ucs/chatchannel.cpp ChatChannel::SendOPList	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::SetModerated	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::SetOwner	present	crates/ucs/src/ucs/channels.rs	-	
+ucs/chatchannel.cpp ChatChannel::SetPassword	present	crates/ucs/src/ucs/channels.rs	-	
+ucs/chatchannel.cpp ChatChannel::SetPermanent	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::SetTemporary	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::~ChatChannel	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::AddClientToChannel	present	crates/ucs/src/ucs/channels.rs	-	
 ucs/chatchannel.cpp ChatChannelList::AddToChannelBlockList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannelList::AddToFilteredNames	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::CreateChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::FindChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::IsOnChannelBlockList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::IsOnFilteredNameList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::Process	present	crates/ucs/src/ucs.rs	-	
+ucs/chatchannel.cpp ChatChannelList::CreateChannel	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::FindChannel	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::IsOnChannelBlockList	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::IsOnFilteredNameList	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::Process	present	crates/ucs/src/ucs/channels.rs	-	
 ucs/chatchannel.cpp ChatChannelList::RemoveAllChannels	excluded	shutdown teardown: the channel list is dropped with Ucs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::RemoveChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/chatchannel.cpp ChatChannelList::RemoveClientFromChannel	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannelList::SendAllChannels	present	crates/ucs/src/ucs.rs	-	
+ucs/chatchannel.cpp ChatChannelList::RemoveChannel	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::RemoveClientFromChannel	present	crates/ucs/src/ucs/channels.rs	-	
+ucs/chatchannel.cpp ChatChannelList::SendAllChannels	present	crates/ucs/src/ucs/channels.rs	-	
 ucs/chatchannel.cpp ServerToClient45SayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
 ucs/chatchannel.cpp ServerToClient50SayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
 ucs/chatchannel.cpp ServerToClient55SayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::AccountUpdate	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::AddCharacter	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::AddToChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::AnnounceJoin	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::AnnounceLeave	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChangeMailBox	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChannelCount	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChannelGrantModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChannelGrantVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChannelInvite	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChannelKick	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChannelModerate	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ChannelSlotName	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::AccountUpdate	present	crates/ucs/src/ucs/client.rs	-	
+ucs/clientlist.cpp Client::AddCharacter	present	crates/ucs/src/ucs/clientlist.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::AddToChannelList	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::AnnounceJoin	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::AnnounceLeave	present	crates/ucs/src/ucs/channels.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChangeMailBox	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelCount	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelGrantModerator	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelGrantVoice	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelInvite	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelKick	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelModerate	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelSlotName	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::Client	present	crates/zone/src/bot/commands/manage.rs	-	
 ucs/clientlist.cpp Client::CloseConnection	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::GeneralChannelMessage	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::GetCharID	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::GetMailBoxNumber	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::JoinChannels	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::LeaveAllChannels	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::LeaveChannels	present	crates/ucs/src/ucs.rs	-	
+ucs/clientlist.cpp Client::JoinChannels	present	crates/ucs/src/ucs/client.rs	-	
+ucs/clientlist.cpp Client::LeaveAllChannels	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::LeaveChannels	present	crates/ucs/src/ucs/client.rs	-	
 ucs/clientlist.cpp Client::MailBoxName	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::OPList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ProcessChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::RemoveFromChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SendChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SendChannelMessage	present	crates/ucs/src/ucs.rs	-	2 definitions
-ucs/clientlist.cpp Client::SendChannelMessageByNumber	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::SendFriends	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SendHelp	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SendKeepAlive	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SendMailBoxes	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SendNotification	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SendUptime	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::SetChannelPassword	present	crates/ucs/src/ucs.rs	-	
+ucs/clientlist.cpp Client::OPList	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ProcessChannelList	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::RemoveFromChannelList	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendChannelList	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendChannelMessage	present	crates/ucs/src/ucs/client.rs	-	2 definitions
+ucs/clientlist.cpp Client::SendChannelMessageByNumber	present	crates/ucs/src/ucs/client.rs	-	
+ucs/clientlist.cpp Client::SendFriends	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendHelp	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendKeepAlive	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendMailBoxes	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendNotification	present	crates/ucs/src/ucs/mail.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendUptime	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SetChannelPassword	present	crates/ucs/src/ucs/client.rs	-	
 ucs/clientlist.cpp Client::SetConnectionType	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ToggleAnnounce	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::ToggleInvites	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ToggleAnnounce	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ToggleInvites	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-	
-ucs/clientlist.cpp Clientlist::CheckForStaleConnections	present	crates/ucs/src/ucs.rs	-	
+ucs/clientlist.cpp Clientlist::CheckForStaleConnections	present	crates/ucs/src/ucs/client.rs	-	
 ucs/clientlist.cpp Clientlist::CheckForStaleConnectionsAll	present	crates/ucs/src/lib.rs	-	evidence.tsv
 ucs/clientlist.cpp Clientlist::Clientlist	present	crates/eq-stream/src/lib.rs	-	
 ucs/clientlist.cpp Clientlist::CloseAllConnections	excluded	shutdown teardown: the sessions are dropped with the process	-	evidence.tsv
-ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Clientlist::IsCharacterOnline	present	crates/ucs/src/ucs.rs	-	
+ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs/client.rs	-	evidence.tsv
+ucs/clientlist.cpp Clientlist::IsCharacterOnline	present	crates/ucs/src/ucs/client.rs	-	
 ucs/clientlist.cpp Clientlist::Process	present	crates/ucs/src/lib.rs	-	
-ucs/clientlist.cpp Clientlist::ProcessOPMailCommand	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp LookupCommand	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Clientlist::ProcessOPMailCommand	present	crates/ucs/src/ucs/clientlist.rs	-	
+ucs/clientlist.cpp LookupCommand	present	crates/ucs/src/ucs/clientlist.rs	-	evidence.tsv
 ucs/clientlist.cpp ParseRecipients	present	crates/eq-stream/src/lib.rs	-	
-ucs/clientlist.cpp ProcessCommandBuddy	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp ProcessCommandIgnore	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp ProcessMailTo	present	crates/ucs/src/ucs.rs	-	2 definitions
-ucs/clientlist.cpp ProcessSetMessageStatus	present	crates/ucs/src/ucs.rs	-	
+ucs/clientlist.cpp ProcessCommandBuddy	present	crates/ucs/src/ucs/mail.rs	-	evidence.tsv
+ucs/clientlist.cpp ProcessCommandIgnore	present	crates/ucs/src/ucs/mail.rs	-	evidence.tsv
+ucs/clientlist.cpp ProcessMailTo	present	crates/ucs/src/ucs/mail.rs	-	2 definitions
+ucs/clientlist.cpp ProcessSetMessageStatus	present	crates/ucs/src/ucs/mail.rs	-	
 ucs/clientlist.cpp RemoveDuplicateChannels	present	crates/ucs/src/ucs.rs	-	
 ucs/database.cpp UCSDatabase::AddFriendOrIgnore	present	crates/ucs/src/db.rs	-	evidence.tsv
-ucs/database.cpp UCSDatabase::CheckChannelNameFilter	present	crates/ucs/src/ucs.rs	-	
+ucs/database.cpp UCSDatabase::CheckChannelNameFilter	present	crates/ucs/src/ucs/channels.rs	-	
 ucs/database.cpp UCSDatabase::CurrentPlayerChannelCount	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::CurrentPlayerChannels	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::DeleteChatChannel	present	crates/ucs/src/db.rs	-	evidence.tsv
@@ -12338,9 +12338,9 @@ ucs/database.cpp UCSDatabase::LoadFilteredNamesFromDB	present	crates/ucs/src/db.
 ucs/database.cpp UCSDatabase::LoadReservedNamesFromDB	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::RemoveFriendOrIgnore	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::SaveChatChannel	present	crates/ucs/src/db.rs	-	evidence.tsv
-ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/database.cpp UCSDatabase::SendMail	present	crates/ucs/src/ucs.rs	-	
+ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs/mail.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs/mail.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::SendMail	present	crates/ucs/src/ucs/mail.rs	-	
 ucs/database.cpp UCSDatabase::SetChannelOwner	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::SetChannelPassword	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	-	evidence.tsv
@@ -12487,7 +12487,7 @@ common/content/world_content_service.cpp WorldContentService::IsInPublicStaticIn
 common/content/world_content_service.cpp WorldContentService::LoadStaticGlobalZoneInstances	present	crates/world/src/content_route.rs	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
-common/content/world_content_service.cpp WorldContentService::SetContentFlag	present	crates/eq-quest-lua/src/api.rs	-	
+common/content/world_content_service.cpp WorldContentService::SetContentFlag	present	crates/eq-quest-lua/src/api/eq.rs	-	
 common/content/world_content_service.cpp WorldContentService::SetContentFlags	present	crates/zone/src/content.rs	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::SetCurrentExpansion	present	crates/zone/src/content.rs	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
@@ -12567,7 +12567,7 @@ common/database.cpp Database::GetGroupLeaderForLogin	present	crates/world/src/db
 common/database.cpp Database::GetGroupLeaderName	present	crates/zone/src/groups.rs	-	
 common/database.cpp Database::GetGroupLeadershipInfo	present	crates/zone/src/groups.rs	-	2 definitions
 common/database.cpp Database::GetGuildIDByCharID	present	crates/zone/src/data_bucket.rs	-	
-common/database.cpp Database::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	-	
+common/database.cpp Database::GetIPExemption	present	crates/eq-quest-lua/src/api/ent.rs	-	
 common/database.cpp Database::GetInstanceID	present	crates/zone/src/instances.rs	-	
 common/database.cpp Database::GetLiveChar	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::GetNPCNameByID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
@@ -12717,7 +12717,7 @@ common/dbcore.cpp DBcore::TransactionRollback	excluded	C++ infrastructure: Rust 
 common/dbcore.cpp DBcore::ping	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/dbcore.cpp DBcore::~DBcore	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
-common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api.rs	-	
+common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api/ent.rs	-	
 common/deity.cpp Deity::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/discord/discord.cpp Discord::FormatDiscordMessage	present	crates/zone/src/log_relay.rs	-	
 common/discord/discord.cpp Discord::SendPlayerEventMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
@@ -13156,8 +13156,8 @@ common/inventory_profile.cpp EQ::InventoryProfile::CalcSlotId	present	crates/eq-
 common/inventory_profile.cpp EQ::InventoryProfile::CanItemFitInContainer	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::CheckNoDrop	present	crates/zone/src/doors.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::CleanDirty	excluded	the deferred delete of ItemInstance pointers each tick; Rust ownership frees the items	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	present	crates/eq-quest-lua/src/api/inventory.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	present	crates/eq-quest-lua/src/api/inventory.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
@@ -13166,10 +13166,10 @@ common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlot	present	crates/w
 common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlotForTradeItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
-common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::GetItem	present	crates/eq-quest-lua/src/api/inventory.rs	-	2 definitions
+common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api/inventory.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	excluded	only GetSlotByItemInst calls it (the Lua GetSlotByItemInst answers the slots of the instances it handed out)	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	present	crates/eq-quest-lua/src/api/inventory.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::HasItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemByLoreGroup	present	crates/eq-quest-lua/src/host.rs	-	
@@ -13179,7 +13179,7 @@ common/inventory_profile.cpp EQ::InventoryProfile::HasSpaceForItem	present	crate
 common/inventory_profile.cpp EQ::InventoryProfile::MarkDirty	excluded	the deferred delete list of the C++ (only bot.cpp marks); Rust ownership frees the items	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::PopItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::PushCursor	present	crates/eq-quest-lua/src/host.rs	-	
-common/inventory_profile.cpp EQ::InventoryProfile::PutItem	present	crates/eq-quest-lua/src/api.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::PutItem	present	crates/eq-quest-lua/src/api/inventory.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::SetGMInventory	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::SetInventoryVersion	present	crates/zone/src/inventory_profile.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsClickCasting	present	crates/zone/src/item_use.rs	-	
@@ -13263,19 +13263,19 @@ common/item_instance.cpp EQ::ItemInstance::ClearGUIDMap	present	crates/zone/src/
 common/item_instance.cpp EQ::ItemInstance::ClearTimers	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::Clone	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::ContainsAugmentByID	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	present	crates/eq-quest-lua/src/api/item_inst.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::DeleteAugment	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::DeleteCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::DeleteItem	present	crates/zone/src/quest_objects.rs	-	
 common/item_instance.cpp EQ::ItemInstance::FirstOpenSlot	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetAugment	present	crates/eq-quest-lua/src/api.rs	-	
+common/item_instance.cpp EQ::ItemInstance::GetAugment	present	crates/eq-quest-lua/src/api/item_inst.rs	-	
 common/item_instance.cpp EQ::ItemInstance::GetAugmentEvolveUniqueID	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	present	crates/eq-quest-lua/src/api/item_inst.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	present	crates/eq-quest-lua/src/api/item_inst.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetAugmentNames	present	crates/zone/src/player_events_more.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetCustomDataString	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
+common/item_instance.cpp EQ::ItemInstance::GetItem	present	crates/eq-quest-lua/src/api/item_inst.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::GetItemAgi	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemArmorClass	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemAttack	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
@@ -13311,7 +13311,7 @@ common/item_instance.cpp EQ::ItemInstance::GetItemHeroicPR	excluded	never called
 common/item_instance.cpp EQ::ItemInstance::GetItemHeroicSta	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemHeroicStr	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemHeroicWis	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api/item_inst.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemInt	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemMR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemMagical	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
@@ -14264,7 +14264,7 @@ common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/eq_spell_api.r
 common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-	
 common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host.rs	-	
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
-common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api.rs	-	
+common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api/ent.rs	-	
 common/races.cpp IsPlayerRace	present	crates/eq-quest-lua/src/get_api.rs	-	
 common/races.cpp RaceAppearance::IsValidBeard	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
 common/races.cpp RaceAppearance::IsValidBeardColor	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -14301,7 +14301,7 @@ common/rulesys.cpp RuleManager::ResetRules	present	crates/zone/src/rules.rs	-	ev
 common/rulesys.cpp RuleManager::RestoreRuleNotes	excluded	deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules	-	evidence.tsv
 common/rulesys.cpp RuleManager::RuleManager	present	crates/zone/src/rules.rs	-	evidence.tsv
 common/rulesys.cpp RuleManager::SaveRules	present	crates/zone/src/gmcmd_rest13.rs	-	
-common/rulesys.cpp RuleManager::SetRule	present	crates/eq-quest-lua/src/api.rs	-	
+common/rulesys.cpp RuleManager::SetRule	present	crates/eq-quest-lua/src/api/eq.rs	-	
 common/rulesys.cpp RuleManager::UpdateInjectedRules	excluded	deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules	-	evidence.tsv
 common/rulesys.cpp RuleManager::UpdateOrphanedRules	excluded	deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules	-	evidence.tsv
 common/rulesys.cpp RuleManager::_FindOrCreateRuleset	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
@@ -14321,7 +14321,7 @@ common/say_link.cpp EQ::SayLinkEngine::generate_text	present	crates/zone/src/inv
 common/say_link.cpp EQ::saylink::DegenerateLinkBody	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv
 common/say_link.cpp EQ::saylink::GenerateLinkBody	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp Saylink::Create	present	crates/eq-quest-lua/src/api.rs	-	
-common/say_link.cpp Saylink::Silent	present	crates/eq-quest-lua/src/api.rs	-	
+common/say_link.cpp Saylink::Silent	present	crates/eq-quest-lua/src/api/eq.rs	-	
 common/serialize_buffer.cpp SerializeBuffer::Grow	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/serialize_buffer.cpp SerializeBuffer::Reset	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/server_event_scheduler.cpp ServerEventScheduler::BuildEndTimeFromEvent	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
@@ -14439,7 +14439,7 @@ common/spdat.cpp GetSpellPartialMeleeRuneAmount	present	crates/zone/src/quest_sp
 common/spdat.cpp GetSpellPartialMeleeRuneReduction	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellProcLimitTimer	present	crates/zone/src/procs.rs	-	
 common/spdat.cpp GetSpellResistType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/eq-quest-lua/src/api.rs	-	
+common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/eq-quest-lua/src/api/eq.rs	-	
 common/spdat.cpp GetSpellStatValue	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp GetSpellTargetType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellTriggerSpellID	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -14665,7 +14665,7 @@ common/timeoutmgr.cpp TimeoutManager::DeleteMember	excluded	C++ infrastructure: 
 common/timeoutmgr.cpp TimeoutManager::TimeoutManager	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timeoutmgr.cpp Timeoutable::Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timeoutmgr.cpp Timeoutable::~Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/timer.cpp Timer::Check	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+common/timer.cpp Timer::Check	present	crates/eq-quest-lua/src/timers.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Disable	present	crates/zone/src/combat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Enable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::GetCurrentTime	present	crates/ucs/src/ucs.rs	-	
@@ -14678,7 +14678,7 @@ common/timer.cpp Timer::SetTimer	excluded	C++ infrastructure: Rust uses the Time
 common/timer.cpp Timer::Start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Timer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::Trigger	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
-common/timer.cpp gettimeofday	present	crates/eq-quest-lua/src/api.rs	-	
+common/timer.cpp gettimeofday	present	crates/eq-quest-lua/src/api/eq.rs	-	
 common/unix.cpp Sleep	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/unix.cpp strlwr	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/unix.cpp strupr	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

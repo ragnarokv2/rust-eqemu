@@ -2239,6 +2239,8 @@ impl Server {
                         || ti.activity[act_id].activity_state != ActivityState::Active
                         || (act.dz_switch_id != 0 && act.dz_switch_id != dz_switch_id)
                         || !act.check_zone(zone_id, version)
+                        // a touch names no mob, so no match list is met
+                        || !act.npc_match_list.is_empty()
                     {
                         continue;
                     }
@@ -2951,6 +2953,25 @@ mod accept_tests {
         s.update_tasks_for_item(id, TaskActivityType::TradeSkill, 2004, 2)
             .await;
         assert_eq!(done(&s), 2);
+    }
+
+    /// A touch names no mob, so a step naming an NPC takes none (CanUpdate)
+    #[tokio::test]
+    async fn a_touch_never_meets_an_npc_list() {
+        for (npc_list, want) in [("", 1), ("orc", 0)] {
+            let (mut s, id) = setup(quest(|t| {
+                t.activities.push(crate::tasks::ActivityInformation {
+                    activity_type: TaskActivityType::Touch,
+                    npc_match_list: npc_list.into(),
+                    goal_count: 5,
+                    ..Default::default()
+                });
+            }));
+            s.accept_task(id, TASK, NPC, false).await;
+            s.handle_task_touch(id, 1).await;
+            let done = s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count;
+            assert_eq!(done, want, "{npc_list:?}");
+        }
     }
 
     /// CanUpdate for an item update: a step without an item list takes any item; a step the quests drive

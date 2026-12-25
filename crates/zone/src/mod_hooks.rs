@@ -123,7 +123,7 @@ mod tests {
             println!("{what}: {} ns a call", (t.elapsed() / N).as_nanos());
         }
         let (mut s, id, _npc) = zone_fixture();
-        let lua = "function GetHPRegen(e) end\nfunction GetFallDamage(e) end\n";
+        let lua = "function GetHPRegen(e) end\nfunction GetDeathExpLoss(e) end\n";
         let _dir = load(&mut s, "bench", lua);
         let rules = s.rules.clone();
         let mob = client_mob(&s.entity.clients[&id], &s.combat_data, &rules);
@@ -138,7 +138,7 @@ mod tests {
             });
         };
         zone("zone hook, not defined", "GetSkillUpChance");
-        zone("zone hook, empty", "GetFallDamage");
+        zone("zone hook, empty", "GetDeathExpLoss");
     }
 
     #[test]
@@ -167,37 +167,21 @@ mod tests {
     }
 
     #[test]
-    fn a_mod_sets_maximum_hp_mana_and_the_resist_value() {
-        let (mut s, id, npc) = zone_fixture();
-        let spell = eq_formulas::spells::Spell::default();
+    fn a_mod_sets_maximum_hp_and_mana() {
+        let (mut s, id, _npc) = zone_fixture();
         let ask = |s: &mut Server| {
             let c = client_mob(&s.entity.clients[&id], &s.combat_data, &s.rules);
-            let target = s.fighter(npc).unwrap();
             let (f, r) = (s.rules.f(), &s.rules.formula);
-            let resist = f.resist_spell(
-                &target,
-                r,
-                1,
-                930,
-                &spell,
-                Some(&c),
-                None,
-                Default::default(),
-                &mut crate::combat::FormulaRandom(&mut crate::random::Scripted::new(&[100.0; 8])),
-            );
             (
                 f.calc_max_hp(&c, r, &[]).max,
                 f.calc_max_mana(&c, r, &[]).max,
-                resist,
             )
         };
         let before = ask(&mut s);
-        let lua = always("GetMaxHP", "4321")
-            + &always("GetMaxMana", "1234")
-            + &always("ResistSpell", "37");
+        let lua = always("GetMaxHP", "4321") + &always("GetMaxMana", "1234");
         let _dir = load(&mut s, "max", &lua);
-        assert_eq!(ask(&mut s), (4321, 1234, 37.0));
-        assert_ne!(before, (4321, 1234, 37.0));
+        assert_eq!(ask(&mut s), (4321, 1234));
+        assert_ne!(before, (4321, 1234));
     }
 
     #[test]

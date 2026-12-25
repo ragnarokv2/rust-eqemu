@@ -57,7 +57,7 @@ quest-check
 It reports, one line each as `file:line: message`: files with a typing mistake that stops them from loading,
 `eq.` functions, constants and methods this server does not have, misspelled event names (`event_sya`), and
 files that can never be loaded (wrong folder, a name no NPC, item or spell has, or hidden behind another
-file). It also reports a function in a mod that looks like a misspelled hook (`GetFallDamge`), a command or
+file). It also reports a function in a mod that looks like a misspelled hook (`GetRespwanTime`), a command or
 setting registered twice, a command the server already has, and a setting not named `Mod:<mod>:<setting>`
 (only names written out in quotes are checked). It ends with a count. `errors` are things that break; `warnings` are files that do nothing.
 
@@ -108,9 +108,9 @@ changes nothing.
 Each gets the number the server worked out and may put another in its place:
 
 ```lua
--- Falls hurt a quarter as much.
-function GetFallDamage(e)
-    return { ignore_default = true, return_value = e.damage / 4 }
+-- Monsters come back twice as fast.
+function GetRespawnTime(e)
+    return { ignore_default = true, return_value = e.time / 2 }
 end
 ```
 
@@ -128,15 +128,13 @@ in question and `e.other` the second mob, where there is one.
 | `GetMaxMana` | `self`, `max_mana` | 0 or more | the same |
 | `GetHPRegen` | `self`, `hp_regen` | points per tic, 0 or more | once per player per tic; a drain (negative regeneration) is not asked |
 | `GetManaRegen` | `self`, `mana_regen` | points per tic, 0 or more | the same |
-| `ResistSpell` | `self`, `other` (the caster), `spell_id`, `resist_type`, `effectiveness` | 0 (resisted) to 100 (full effect) | asked after the server's own roll |
-| `GetFallDamage` | `self`, `damage` | hit points, 0 or more | asked before the game master protection |
 
 A hook that fails, returns something that is no number or a number outside its range changes nothing: the server
 uses its own number and notes it in `#questerrors`, once per hook until the next reload.
 
-In `GetMaxHP`, `GetMaxMana`, `GetHPRegen`, `GetManaRegen` and `ResistSpell`, `e.self` (and `e.other`) only knows
-its hit points, maximum hit points, level, race, class and gender. While a quest script is running, the server
-uses its own number for these five. The character window and the quest functions that report regeneration or a
+In `GetMaxHP`, `GetMaxMana`, `GetHPRegen` and `GetManaRegen`, `e.self` only knows its hit points, maximum hit
+points, level, race, class and gender. While a quest script is running, the server uses its own number for these
+four. The character window and the quest functions that report regeneration or a
 price factor also show the server's own number.
 
 ### What a hook costs
@@ -177,10 +175,10 @@ A global script that registers is loaded at once instead of at its first event; 
 A number a mod uses can be a setting, so that it changes without editing Lua:
 
 ```lua
-eq.register_setting("Mod:falls:scale", "real", 0.25, "Part of the fall damage that is taken")
+eq.register_setting("Mod:respawn:scale", "real", 0.5, "Part of the normal respawn time that monsters take")
 
-function GetFallDamage(e)
-    return { ignore_default = true, return_value = e.damage * eq.get_setting("Mod:falls:scale") }
+function GetRespawnTime(e)
+    return { ignore_default = true, return_value = e.time * eq.get_setting("Mod:respawn:scale") }
 end
 ```
 

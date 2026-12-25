@@ -108,13 +108,6 @@ impl Server {
             if damage < 0 {
                 damage = 31337;
             }
-            let taken = self.mod_value("GetFallDamage", &[id], |s| {
-                vec![
-                    ("self", s.mod_mob(id)),
-                    ("damage", eq_quest_lua::ModVal::Num(damage as f64)),
-                ]
-            });
-            damage = taken.map_or(damage, |v| v as i64);
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -376,19 +369,6 @@ mod tests {
         assert_eq!(hp(&mut s, a), 940);
         s.handle_env_damage(a, &env(100, LAVA)).await;
         assert_eq!(hp(&mut s, a), 840);
-    }
-
-    #[tokio::test]
-    async fn a_mod_sets_the_fall_damage() {
-        let (mut s, a, _, _) = world();
-        let lua = "function GetFallDamage(e) return { ignore_default = true, return_value = e.damage / 4 } end";
-        let dir = crate::quest::tests::mods_dir("fall", lua);
-        crate::quest::tests::start_with_mods(&mut s, &dir);
-        s.handle_env_damage(a, &env(100, FALLING)).await;
-        assert_eq!(hp(&mut s, a), 975);
-        s.handle_env_damage(a, &env(100, LAVA)).await;
-        assert_eq!(hp(&mut s, a), 875);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A report of the same kind inside 250 ms is not counted again; another kind is.

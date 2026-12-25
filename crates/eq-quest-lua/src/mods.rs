@@ -85,7 +85,7 @@ pub(crate) const HOOKS: [&str; 17] = [
 /// The hooks of ADR 0006 and the range each one's `return_value` must be in. Unlike the C++ hooks above,
 /// their value is checked: a Lua error, a value of another type or one out of range means the zone's own
 /// result, logged once until the next reload.
-pub(crate) const CHECKED: [(&str, f64, f64); 11] = [
+pub(crate) const CHECKED: [(&str, f64, f64); 9] = [
     ("GetRespawnTime", 1.0, 4_000_000.0),
     ("GetMerchantPriceMod", 0.001, 1000.0),
     ("GetTradeskillChance", 0.0, 1e6),
@@ -95,8 +95,6 @@ pub(crate) const CHECKED: [(&str, f64, f64); 11] = [
     ("GetMaxMana", 0.0, i32::MAX as f64),
     ("GetHPRegen", 0.0, i32::MAX as f64),
     ("GetManaRegen", 0.0, i32::MAX as f64),
-    ("ResistSpell", 0.0, 100.0),
-    ("GetFallDamage", 0.0, i32::MAX as f64),
 ];
 
 fn checked(hook: &str) -> Option<(f64, f64)> {

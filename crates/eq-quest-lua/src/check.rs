@@ -781,10 +781,10 @@ event_custom(nil)
         write("nowhere/player.lua", "");
         write(
             "mods/a.lua",
-            r#"function GetFallDamge(e) end
+            r#"function GetRespwanTime(e) end
 function get_max_hp(e) end
 SetXP = function(e) end
-function GetFallDamage(e) end
+function GetRespawnTime(e) end
 function helper(e) end
 local function SetExp(e) end
 function GetExp(e) end
@@ -815,7 +815,7 @@ eq.register_setting("Mod:" .. name, "int", 1, "")
             })
             .collect();
         let want = [
-            "mods/a.lua:1 GetFallDamge is not a mod hook; GetFallDamage is",
+            "mods/a.lua:1 GetRespwanTime is not a mod hook; GetRespawnTime is",
             "mods/a.lua:2 get_max_hp is not a mod hook; GetMaxHP is",
             "mods/a.lua:3 SetXP is not a mod hook; SetEXP is",
             "mods/a.lua:10 command #zone is already registered by the server",

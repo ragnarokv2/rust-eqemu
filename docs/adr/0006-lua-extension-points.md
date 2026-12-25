@@ -28,8 +28,6 @@ Add, ordered by use to a modder against what it costs when unused:
 | 7 | hook `GetDeathExpLoss` | softer or harsher deaths | one lookup per death |
 | 8 | hooks `GetMaxHP`, `GetMaxMana` | class tuning | one lookup per stat recalculation |
 | 9 | hooks `GetHPRegen`, `GetManaRegen` | regeneration tuning | one lookup per client per tic |
-| 10 | hook `ResistSpell` | resist tuning | one lookup per resist roll |
-| 11 | hook `GetFallDamage` | safe or deadly falls | one lookup per fall |
 
 A hook follows the convention of the 17 that exist (`ignore_default`, `return_value`) and the same order rule:
 the mods of `load_order.txt` run one after another, any of them sets `ignore_default`, the last one that returns
@@ -43,7 +41,7 @@ server has, or that another script has taken, is a script error.
 
 ## Consequences
 
-A server owner tries these ideas with `#reload quests`. The registration calls are part of the script interface:
+A server owner tries these ideas with `#reload quest`. The registration calls are part of the script interface:
 removing one breaks scripts. A new hook costs a call site, a test with and without a mod, and a row in
 `docs/modding.md`. There is no instruction limit: a hook that loops for ever stops the zone, as any quest script
 does today.
@@ -54,6 +52,7 @@ does today.
 - Pet strength hook: `event_spawn` can change the pet (`ModifyNPCStat`).
 - Group experience split hook: `SetEXP` sees each member's share, and rules set the group bonus.
 - Haste cap hook: the rules set the caps.
+- Spell resist chance and fall damage hooks: not done. Nobody asked for them yet.
 - Movement speed hook: computed in the movement loop, too often for a lookup that crosses to the script thread.
 - New methods on the plugin hook traits: the script interface does not need them, and each is an `API_VERSION` step.
 - Making a registered setting a rule: rule names are a fixed table read with `&'static str`; a mod's settings are

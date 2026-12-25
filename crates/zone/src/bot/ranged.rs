@@ -437,9 +437,13 @@ mod tests {
             ..Default::default()
         };
         let mut bot = bot_from_data(&row, None);
-        let sword = item(2003, 0, 7, 30, 1);
+        let mut sword = item(2003, 0, 7, 30, 1);
         let dagger = item(2004, 2, 5, 20, 1);
-        let bow = item(2001, ITEM_BOW, 0, 40, 1);
+        let mut bow = item(2001, ITEM_BOW, 0, 40, 1);
+        // materials of their own: a wear change that repeats the slot's last one is not sent
+        for w in [&mut sword, &mut bow] {
+            Arc::make_mut(&mut w.item).IDFile[..4].copy_from_slice(&b"IT10".map(|c| c as i8));
+        }
         let arrows = item(2002, ITEM_ARROW, 5, 0, 20);
         {
             let b = bot.bot.as_deref_mut().unwrap();

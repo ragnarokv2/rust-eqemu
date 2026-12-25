@@ -357,25 +357,38 @@ async fn create_expedition(
     mut dz: crate::dz_db::Dz,
     character_id: u32,
     character_name: &str,
-    gm: bool,
     disable_messages: bool,
     party: crate::dz_db::Party,
 ) -> (ExpReply, Vec<HostAction>) {
     use crate::dz_db::{DzMember, RequestMessage, status, str_id};
+    use crate::worldserver::chat::{RED, WHITE};
     let now = crate::instances::unix_now() as i64;
+    // the zone's answer, not the script's GM flag: that one says nothing about the status
+    let bypass = party.gm_bypass;
     let req = db
-        .dz_request(&dz, character_id, character_name, gm, now, party)
+        .dz_request(&dz, character_id, character_name, bypass, now, party)
         .await;
     let mut actions = vec![];
+    // the requester hears of the bypass, whether or not the other checks pass
+    if bypass {
+        actions.push(HostAction::DzMessages {
+            character_id,
+            messages: vec![(
+                WHITE,
+                0,
+                vec!["Your GM Status allows you to bypass expedition minimum and maximum player restrictions.".into()],
+            )],
+        });
+    }
     // `disable_messages` (ExpeditionRequest::m_silent): the leader hears none of the request's checks;
     // DZ_PREVENT_ENTERING and DZ_AVAILABLE (DynamicZone::TryCreate) are sent anyway
-    let mut msgs: Vec<(u32, Vec<String>)> = req
+    let mut msgs: Vec<(u32, u32, Vec<String>)> = req
         .messages
         .iter()
         .filter(|_| !disable_messages)
         .map(|m| match m {
-            RequestMessage::Str(id, a) => (*id, a.clone()),
-            RequestMessage::Text(t) => (0, vec![t.clone()]),
+            RequestMessage::Str(id, a) => (RED, *id, a.clone()),
+            RequestMessage::Text(t) => (RED, 0, vec![t.clone()]),
         })
         .collect();
     if !req.allowed {
@@ -392,7 +405,7 @@ async fn create_expedition(
     };
     let id = db.dz_create(&mut dz, &cfg.rules).await;
     if id == 0 {
-        msgs.push((str_id::DZ_PREVENT_ENTERING, vec![]));
+        msgs.push((RED, str_id::DZ_PREVENT_ENTERING, vec![]));
         actions.push(HostAction::DzMessages {
             character_id: req.leader_id,
             messages: msgs,
@@ -411,7 +424,24 @@ async fn create_expedition(
         })
         .collect();
     db.dz_save_lockouts(id, &lockouts).await;
-    msgs.push((str_id::DZ_AVAILABLE, vec![dz.name.clone()]));
+    msgs.push((
+        crate::dz::SYSTEM,
+        str_id::DZ_AVAILABLE,
+        vec![dz.name.clone()],
+    ));
+    if req.members.len() < req.requested {
+        // DzNotAllAdded (common/dynamic_zone_base.h)
+        let group = if req.is_raid { "raid" } else { "group" };
+        msgs.push((
+            crate::dz::SYSTEM,
+            0,
+            vec![format!(
+                "Not all players in your {group} were added to the expedition. The expedition can take a \
+                 maximum of {} players, and your {group} has {}.",
+                dz.max_players, req.requested
+            )],
+        ));
+    }
     actions.push(HostAction::DzMessages {
         character_id: req.leader_id,
         messages: msgs,
@@ -420,7 +450,7 @@ async fn create_expedition(
     (ExpReply { id, info: None }, actions)
 }
 
-async fn run_expedition(
+pub(crate) async fn run_expedition(
     db: &Db,
     cfg: &InstanceCfg,
     c: ExpCall,
@@ -433,7 +463,7 @@ async fn run_expedition(
             requester: _,
             character_id,
             character_name,
-            gm,
+            gm: _,
             zone,
             version,
             duration,
@@ -467,7 +497,6 @@ async fn run_expedition(
                 dz,
                 character_id,
                 &character_name,
-                gm,
                 disable_messages,
                 party,
             )
@@ -476,7 +505,6 @@ async fn run_expedition(
         ExpCall::CreateFromTemplate {
             character_id,
             character_name,
-            gm,
             template_id,
             ..
         } => {
@@ -530,7 +558,7 @@ async fn run_expedition(
                 ..Dz::new_expedition()
             };
             let Some(party) = party else { return none };
-            create_expedition(db, cfg, dz, character_id, &character_name, gm, false, party).await
+            create_expedition(db, cfg, dz, character_id, &character_name, false, party).await
         }
         ExpCall::Info(id) => match db.dz_load(id).await {
             Some(d) => (

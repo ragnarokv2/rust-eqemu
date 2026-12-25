@@ -17,9 +17,10 @@ use crate::db::{Db, R, ok};
 pub const ITEM_START: u32 = 100;
 
 /// The persistent timer of an item click: `recast_type` -1 (RECAST_TYPE_UNLINKED_ITEM) is per item.
+/// `pTimerType` is a uint16 (common/ptimer.h), so `-1 * item_id` keeps its low 16 bits.
 pub fn item_timer_id(recast_type: i32, item_id: u32) -> u32 {
     if recast_type == -1 {
-        item_id.wrapping_neg()
+        u32::from(item_id.wrapping_neg() as u16)
     } else {
         ITEM_START.wrapping_add(recast_type as u32)
     }

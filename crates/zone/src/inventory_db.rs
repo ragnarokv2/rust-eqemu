@@ -64,6 +64,25 @@ pub fn inventory_row(char_id: u32, inst: &ItemInstance, slot: i16) -> Inventory 
     }
 }
 
+/// The `WHERE` of every `inventory` row `cursor_rows` can write for this character
+pub fn cursor_filter(char_id: u32) -> String {
+    format!(
+        "`character_id` = {char_id} AND (`slot_id` = {} OR `slot_id` BETWEEN {} AND {} OR `slot_id` BETWEEN {} AND {})",
+        invslot::slotCursor,
+        invbag::CURSOR_BAG_BEGIN,
+        invbag::CURSOR_BAG_END,
+        invbag::CURSOR_OVERFLOW_BEGIN,
+        invbag::CURSOR_OVERFLOW_END
+    )
+}
+
+/// The cursor bag slots, then the overflow ones, in the order a load reads them back
+/// shortcut: a queue and its bag contents past ~20,000 rows are still dropped (`slot_id` is an i16 in memory)
+fn cursor_slots() -> impl Iterator<Item = i16> {
+    (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END)
+        .chain(invbag::CURSOR_OVERFLOW_BEGIN..=invbag::CURSOR_OVERFLOW_END)
+}
+
 /// The `inventory` rows of a whole cursor queue: the first item in the cursor slot, the next ones in the cursor
 /// bag slots, and what is in the bags in the cursor bag slots nothing else took. A load puts every cursor bag row
 /// back as an item of the queue, so the contents survive, out of their bags. For `save_cursor` and for a writer
@@ -74,7 +93,7 @@ pub fn inventory_row(char_id: u32, inst: &ItemInstance, slot: i16) -> Inventory 
 pub fn cursor_rows(char_id: u32, cursor: &VecDeque<ItemInstance>) -> Vec<Inventory> {
     let mut rows = vec![];
     let mut taken = std::collections::HashSet::new();
-    for (i, inst) in (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).zip(cursor.iter()) {
+    for (i, inst) in cursor_slots().zip(cursor.iter()) {
         let slot = if i == invbag::CURSOR_BAG_BEGIN {
             invslot::slotCursor
         } else {
@@ -83,7 +102,7 @@ pub fn cursor_rows(char_id: u32, cursor: &VecDeque<ItemInstance>) -> Vec<Invento
         };
         rows.push(inventory_row(char_id, inst, slot));
     }
-    let mut free = invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END;
+    let mut free = cursor_slots();
     for (n, inst) in cursor.iter().enumerate() {
         if !inst.is_class_bag() {
             continue;
@@ -328,7 +347,9 @@ pub fn build_inventory(
             }
         }
         let serial = inst.serial_number;
-        let put = if within(slot_id, invbag::CURSOR_BAG_BEGIN, invbag::CURSOR_BAG_END) {
+        let put = if within(slot_id, invbag::CURSOR_BAG_BEGIN, invbag::CURSOR_BAG_END)
+            || slot_id >= invbag::CURSOR_OVERFLOW_BEGIN
+        {
             inv.push_cursor(inst)
         } else {
             inv.put_item(slot_id, inst)
@@ -711,15 +732,7 @@ impl Db {
         cursor: &VecDeque<ItemInstance>,
     ) -> R<bool> {
         self.repo::<Inventory>()
-            .delete_where(
-                c,
-                &format!(
-                    "`character_id` = {char_id} AND (`slot_id` = {} OR `slot_id` BETWEEN {} AND {})",
-                    invslot::slotCursor,
-                    invbag::CURSOR_BAG_BEGIN,
-                    invbag::CURSOR_BAG_END
-                ),
-            )
+            .delete_where(c, &cursor_filter(char_id))
             .await?;
         let rows = cursor_rows(char_id, cursor);
         if !rows.is_empty() {

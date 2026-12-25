@@ -15,7 +15,7 @@
 use eq_rof2::ops::*;
 use mysql_async::prelude::Queryable;
 
-use crate::pod::{self, Pod, strcpy};
+use crate::pod::{self, strcpy};
 use crate::xtargets::kind;
 use crate::{Server, log};
 
@@ -125,7 +125,16 @@ pub struct GroupRole_Struct {
     pub toggle: u8,
     pub unknown145: [u8; 3],
 }
-unsafe impl Pod for GroupRole_Struct {}
+crate::pod::pod!(GroupRole_Struct {
+    name1,
+    name2,
+    unknown128,
+    unknown132,
+    unknown136,
+    role_number,
+    toggle,
+    unknown145
+});
 
 /// `DelegateAbility_Struct` (92 bytes)
 #[repr(C, packed)]
@@ -140,7 +149,16 @@ pub struct DelegateAbility_Struct {
     pub unknown024: u32,
     pub name: [i8; 64],
 }
-unsafe impl Pod for DelegateAbility_Struct {}
+crate::pod::pod!(DelegateAbility_Struct {
+    delegate_ability,
+    member_number,
+    action,
+    unknown012,
+    unknown016,
+    entity_id,
+    unknown024,
+    name
+});
 
 /// `MarkNPC_Struct` (72 bytes)
 #[repr(C, packed)]
@@ -150,7 +168,11 @@ pub struct MarkNPC_Struct {
     pub number: u32,
     pub name: [i8; 64],
 }
-unsafe impl Pod for MarkNPC_Struct {}
+crate::pod::pod!(MarkNPC_Struct {
+    target_id,
+    number,
+    name
+});
 
 /// `DoGroupLeadershipAbility_Struct`
 #[repr(C, packed)]
@@ -159,7 +181,7 @@ pub struct DoGroupLeadershipAbility_Struct {
     pub ability: u32,
     pub parameter: u32,
 }
-unsafe impl Pod for DoGroupLeadershipAbility_Struct {}
+crate::pod::pod!(DoGroupLeadershipAbility_Struct { ability, parameter });
 
 /// `GroupLeadershipAbility_MarkNPC`
 pub const GROUP_LEADERSHIP_MARK_NPC: u32 = 0;

@@ -786,6 +786,22 @@ async fn buyer_mode_needs_a_stall() {
     s.handle_barter(buyer, &[1, 2]).await;
 }
 
+/// `IsInBuyerSpace`: every door of the list is tried with arc offset 0, with `IsWithinCircularArc`'s arithmetic
+#[tokio::test]
+async fn a_stall_door_arc_as_the_cpp_places_it() {
+    let (mut s, _rx, buyer, _) = world();
+    let mut door = crate::doors::Door::new(eq_db_repos::tables::doors::Doors {
+        doorid: 2,
+        ..Default::default()
+    });
+    door.entity_id = 1;
+    s.entity.doors.insert(1, door);
+    s.cl(buyer).unwrap().position = [56.5, 56.5, 0.0, 0.0];
+    assert!(s.is_in_buyer_space(buyer));
+    s.cl(buyer).unwrap().position = [56.5, -56.5, 0.0, 0.0];
+    assert!(!s.is_in_buyer_space(buyer));
+}
+
 /// `Handle_OP_ClientUpdate` ends buyer mode before it takes the new position (client_packet.cpp:4984), so walking
 /// out of the stall does not also say a stall is needed. Before, it did.
 #[tokio::test]
@@ -992,28 +1008,6 @@ async fn a_seller_who_left_is_owed_by_parcel_not_paid_twice() {
     assert!(a.barter_escrow.is_empty());
     let _ = ms;
     assert_eq!(held(&mut b, buyer, ORE), 3);
-}
-
-/// the arc test of a stall: a point in front of the door, in the ring, and not behind it
-#[test]
-fn the_stall_arc() {
-    // heading 0: the arc runs from the door along +x/-y; points inside radius 71..91 and in the quarter
-    let door = [0.0, 0.0, 0.0, 0.0];
-    let inside = (0..360).filter(|d| {
-        let a = f64::from(*d).to_radians();
-        let p = [(80.0 * a.cos()) as f32, (80.0 * a.sin()) as f32, 0.0, 0.0];
-        within_arc(door, p, 0.0, 91, 71)
-    });
-    let n = inside.count();
-    assert!((88..=92).contains(&n), "a quarter of the ring: {n}");
-    assert!(
-        !within_arc(door, [10.0, 0.0, 0.0, 0.0], 0.0, 91, 71),
-        "too near"
-    );
-    assert!(
-        !within_arc(door, [200.0, 0.0, 0.0, 0.0], 0.0, 91, 71),
-        "too far"
-    );
 }
 
 /// Every barter packet the zone sends goes through the RoF2 encoder, and the search payload reads back.

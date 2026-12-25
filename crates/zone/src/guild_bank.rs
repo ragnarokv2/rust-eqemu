@@ -20,8 +20,8 @@ use eq_rof2::ops::*;
 use crate::Server;
 use crate::guilds::*;
 use crate::inventory::{chat_color, check_lore_conflict, packet_type};
-use crate::inventory_db::cursor_rows;
-use crate::inventory_profile::{invbag, invslot};
+use crate::inventory_db::{cursor_filter, cursor_rows};
+use crate::inventory_profile::invslot;
 use crate::item_data::ItemDataExt;
 use crate::item_instance::ItemInstance;
 use crate::log;
@@ -566,13 +566,8 @@ impl Server {
                         }
                     }
                     Step::Cursor(cid, rows) => {
-                        tx.query_drop(format!(
-                            "DELETE FROM {inv} WHERE `character_id` = {cid} AND (`slot_id` = {} OR `slot_id` BETWEEN {} AND {})",
-                            invslot::slotCursor,
-                            invbag::CURSOR_BAG_BEGIN,
-                            invbag::CURSOR_BAG_END
-                        ))
-                        .await?;
+                        tx.query_drop(format!("DELETE FROM {inv} WHERE {}", cursor_filter(*cid)))
+                            .await?;
                         for e in rows {
                             db.repo::<Inventory>().replace_one(&mut tx, e).await?;
                         }

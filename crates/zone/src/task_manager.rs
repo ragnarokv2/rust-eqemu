@@ -1005,17 +1005,33 @@ pub(crate) struct TaskMob {
 }
 
 impl Server {
-    /// `TaskSystem:UpdateOneElementPerTask`: only the first element of each task is updated
-    /// (the `break` in `ClientTaskState::UpdateTasks`).
-    pub(crate) fn one_per_task(&self, updates: Vec<(u32, usize)>) -> Vec<(u32, usize)> {
-        if !self.rules.b("TaskSystem:UpdateOneElementPerTask") {
-            return updates;
+    /// The end of `ClientTaskState::UpdateTasks`: each activity `CanUpdate` let through raises
+    /// EVENT_TASK_BEFORE_UPDATE, which vetoes it by returning non-zero, then counts; with
+    /// `TaskSystem:UpdateOneElementPerTask` only one counts per task. Returns the largest count taken.
+    pub(crate) async fn apply_task_updates(
+        &mut self,
+        client_id: u16,
+        updates: &[(u32, usize, i32)],
+        count: i32,
+    ) -> i32 {
+        let one = self.rules.b("TaskSystem:UpdateOneElementPerTask");
+        let mut updated = std::collections::HashSet::new();
+        let mut max_taken = 0;
+        for &(task_id, act_id, take) in updates {
+            if one && updated.contains(&task_id) {
+                continue;
+            }
+            let data = format!("{count} {act_id} {task_id}");
+            if self.quest_event_player(crate::quest::Event::TaskBeforeUpdate, client_id, &data) != 0
+            {
+                continue;
+            }
+            updated.insert(task_id);
+            max_taken = max_taken.max(take);
+            self.update_task_activity(client_id, task_id, act_id, count)
+                .await;
         }
-        let mut seen = std::collections::HashSet::new();
-        updates
-            .into_iter()
-            .filter(|(t, _)| seen.insert(*t))
-            .collect()
+        max_taken
     }
 
     pub async fn load_tasks(&mut self) -> Result<(), String> {
@@ -1309,9 +1325,11 @@ impl Server {
                 return;
             };
             if !c.tasks.has_slot_for_task(&task) {
-                c.message(
+                let name = c.name.clone();
+                c.message_string_args(
                     crate::worldserver::chat::YELLOW,
-                    "You cannot accept any more tasks.",
+                    u32::from(crate::tasks::MAX_ACTIVE_TASKS),
+                    &[b".", b".", &name],
                 );
                 return;
             }
@@ -1461,14 +1479,6 @@ impl Server {
             self.send_shared_task_update(client_id, &task, activity_id, count);
             return;
         }
-
-        // Fire before update
-        let before_str = format!("{count} {activity_id} {task_id}");
-        self.quest_event_player(
-            crate::quest::Event::TaskBeforeUpdate,
-            client_id,
-            &before_str,
-        );
 
         let (slot, type_, done, is_act_complete, is_stage_complete, is_task_complete) = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
@@ -2016,10 +2026,7 @@ impl Server {
         for c in self.get_party_members(winner) {
             let updates =
                 self.task_updates_for_mob(c, TaskActivityType::Kill, 0, 1, &mob, Some(winner));
-            let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
-            for (task_id, act_id) in pairs {
-                self.update_task_activity(c, task_id, act_id, 1).await;
-            }
+            self.apply_task_updates(c, &updates, 1).await;
         }
     }
 
@@ -2154,11 +2161,7 @@ impl Server {
             &mob,
             None,
         );
-        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
-        for (task_id, act_id) in pairs {
-            self.update_task_activity(client_id, task_id, act_id, count)
-                .await;
-        }
+        self.apply_task_updates(client_id, &updates, count).await;
     }
 
     /// Client::UpdateTasksForItem(type, item, count): the Loot, Fish, Forage and TradeSkill activities
@@ -2172,38 +2175,16 @@ impl Server {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
-        let updates = {
-            let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
-            };
-            let mut to_update = Vec::new();
-            let all_tasks = c.tasks.all_active_tasks();
-            for ti in all_tasks {
-                let Some(task) = self.tasks.get_task(ti.task_id) else {
-                    continue;
-                };
-                for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != activity_type {
-                        continue;
-                    }
-                    if ti.activity[act_id].activity_state != ActivityState::Active {
-                        continue;
-                    }
-                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
-                        continue;
-                    }
-                    if is_in_match_list_u32(&act.item_id_list, item_id) {
-                        to_update.push((ti.task_id, act_id));
-                    }
-                }
-            }
-            to_update
+        // UpdateTasks with a filter that names the item and no mob
+        let no_mob = TaskMob {
+            type_id: 0,
+            name: String::new(),
+            clean: String::new(),
+            pos: None,
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
-            self.update_task_activity(client_id, task_id, act_id, count)
-                .await;
-        }
+        let updates =
+            self.task_updates_for_mob(client_id, activity_type, item_id, count, &no_mob, None);
+        self.apply_task_updates(client_id, &updates, count).await;
     }
 
     /// ClientTaskState::UpdateTasksOnSpeakWith (ClientTaskState::UpdateTasksByNPC): the SpeakWith activities CanUpdate lets the
@@ -2217,13 +2198,7 @@ impl Server {
         };
         let updates =
             self.task_updates_for_mob(client_id, TaskActivityType::SpeakWith, 0, 1, &mob, None);
-        let updates = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
-        let updated = !updates.is_empty();
-        for (task_id, act_id) in updates {
-            self.update_task_activity(client_id, task_id, act_id, 1)
-                .await;
-        }
-        updated
+        self.apply_task_updates(client_id, &updates, 1).await > 0
     }
 
     /// The filter's mob for an NPC of this zone
@@ -2244,7 +2219,9 @@ impl Server {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let (zone_id, version) = self.zone.as_ref().map_or((0, 0), |z| {
+            (z.zone_id as i32, i32::from(z.instance_version))
+        });
         let proximity = self.rules.b("TaskSystem:EnableTaskProximity");
         let updates = {
             let Some(c) = self.entity.clients.get(&client_id) else {
@@ -2257,10 +2234,13 @@ impl Server {
                     continue;
                 };
                 for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::Touch
+                    if act.goal_method == TaskMethodType::Quest
+                        || act.activity_type != TaskActivityType::Touch
                         || ti.activity[act_id].activity_state != ActivityState::Active
                         || (act.dz_switch_id != 0 && act.dz_switch_id != dz_switch_id)
-                        || (!act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id))
+                        || !act.check_zone(zone_id, version)
+                        // a touch names no mob, so no match list is met
+                        || !act.npc_match_list.is_empty()
                     {
                         continue;
                     }
@@ -2275,15 +2255,12 @@ impl Server {
                     {
                         continue;
                     }
-                    to_update.push((ti.task_id, act_id));
+                    to_update.push((ti.task_id, act_id, 1));
                 }
             }
             to_update
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
-            self.update_task_activity(client_id, task_id, act_id, 1)
-                .await;
-        }
+        self.apply_task_updates(client_id, &updates, 1).await;
     }
 
     /// `ClientTaskState::UpdateTasks(filter, count)` for a hand-in to `npc`: the Deliver activities
@@ -2302,18 +2279,7 @@ impl Server {
         };
         let updates =
             self.task_updates_for_mob(client_id, activity_type, item_id, count, &mob, None);
-        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
-        let max_taken = updates
-            .iter()
-            .filter(|u| pairs.contains(&(u.0, u.1)))
-            .map(|u| u.2)
-            .max()
-            .unwrap_or(0);
-        for (task_id, act_id) in pairs {
-            self.update_task_activity(client_id, task_id, act_id, count)
-                .await;
-        }
-        max_taken
+        self.apply_task_updates(client_id, &updates, count).await
     }
 
     /// ClientTaskState::UpdateTasksOnExplore: CanUpdate with no mob at the client's position: an Explore
@@ -2337,11 +2303,7 @@ impl Server {
         };
         let updates =
             self.task_updates_for_mob(client_id, TaskActivityType::Explore, 0, 1, &mob, None);
-        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
-        for (task_id, act_id) in pairs {
-            self.update_task_activity(client_id, task_id, act_id, 1)
-                .await;
-        }
+        self.apply_task_updates(client_id, &updates, 1).await;
     }
 
     pub async fn task_periodic_checks(&mut self, client_id: u16) {
@@ -2871,6 +2833,22 @@ mod accept_tests {
         );
     }
 
+    /// ClientTaskState::AcceptNewTask: a full task slot is told with message string MAX_ACTIVE_TASKS.
+    #[tokio::test]
+    async fn a_full_task_slot_is_told_with_the_message_string() {
+        let (mut s, id) = setup(quest(|t| t.type_ = TaskType::Task));
+        let task = s.tasks.get_task(TASK).cloned().unwrap();
+        s.cl(id).unwrap().tasks.accept_task_slot(&task, 1).unwrap();
+        s.cl(id).unwrap().outbox.clear();
+        s.accept_task(id, TASK, NPC, false).await;
+        let sent = &s.entity.clients[&id].outbox;
+        let max = u32::from(crate::tasks::MAX_ACTIVE_TASKS).to_le_bytes();
+        assert!(
+            sent.iter().any(|(_, b)| b.windows(4).any(|w| w == max)),
+            "{sent:?}"
+        );
+    }
+
     /// F-TASK-1: with no offer open the client cannot take any task id.
     #[tokio::test]
     async fn a_task_that_was_never_offered_is_not_accepted() {
@@ -2975,6 +2953,51 @@ mod accept_tests {
         s.update_tasks_for_item(id, TaskActivityType::TradeSkill, 2004, 2)
             .await;
         assert_eq!(done(&s), 2);
+    }
+
+    /// A touch names no mob, so a step naming an NPC takes none (CanUpdate)
+    #[tokio::test]
+    async fn a_touch_never_meets_an_npc_list() {
+        for (npc_list, want) in [("", 1), ("orc", 0)] {
+            let (mut s, id) = setup(quest(|t| {
+                t.activities.push(crate::tasks::ActivityInformation {
+                    activity_type: TaskActivityType::Touch,
+                    npc_match_list: npc_list.into(),
+                    goal_count: 5,
+                    ..Default::default()
+                });
+            }));
+            s.accept_task(id, TASK, NPC, false).await;
+            s.handle_task_touch(id, 1).await;
+            let done = s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count;
+            assert_eq!(done, want, "{npc_list:?}");
+        }
+    }
+
+    /// CanUpdate for an item update: a step without an item list takes any item; a step the quests drive
+    /// (METHODQUEST) and a step that names an NPC take none
+    #[tokio::test]
+    async fn an_item_update_is_filtered_as_can_update() {
+        for (method, npc_list, want) in [
+            (TaskMethodType::SingleId, "", 1),
+            (TaskMethodType::Quest, "", 0),
+            (TaskMethodType::SingleId, "orc", 0),
+        ] {
+            let (mut s, id) = setup(quest(|t| {
+                t.activities.push(crate::tasks::ActivityInformation {
+                    activity_type: TaskActivityType::Fish,
+                    goal_method: method,
+                    npc_match_list: npc_list.into(),
+                    goal_count: 5,
+                    ..Default::default()
+                });
+            }));
+            s.accept_task(id, TASK, NPC, false).await;
+            s.update_tasks_for_item(id, TaskActivityType::Fish, 2004, 1)
+                .await;
+            let done = s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count;
+            assert_eq!(done, want, "{method:?} {npc_list:?}");
+        }
     }
 
     /// CZ/WW task updates: enable and disable keep the sorted list, fail removes the task with the
@@ -3155,12 +3178,69 @@ mod accept_tests {
 
     /// `TaskSystem:UpdateOneElementPerTask`: one update per task, not one per matching element.
     #[tokio::test]
-    async fn one_element_per_task_rule() {
-        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
-        let all = vec![(1, 0), (1, 1), (2, 0)];
-        assert_eq!(s.one_per_task(all.clone()), vec![(1, 0), (2, 0)]);
-        s.rules.set("TaskSystem:UpdateOneElementPerTask", "false");
-        assert_eq!(s.one_per_task(all.clone()), all);
+    async fn one_element_per_task_is_updated() {
+        for (one, want) in [("true", [1, 0]), ("false", [1, 1])] {
+            let (mut s, id) = setup(quest(|t| {
+                for _ in 0..2 {
+                    t.activities.push(crate::tasks::ActivityInformation {
+                        activity_type: TaskActivityType::Fish,
+                        goal_count: 5,
+                        step: 1,
+                        ..Default::default()
+                    });
+                }
+                t.activity_count = 2;
+            }));
+            s.rules.set("TaskSystem:UpdateOneElementPerTask", one);
+            s.accept_task(id, TASK, NPC, false).await;
+            s.update_tasks_for_item(id, TaskActivityType::Fish, 2004, 1)
+                .await;
+            let t = s.entity.clients[&id].tasks.get_task(TASK).unwrap();
+            assert_eq!([t.activity[0].done_count, t.activity[1].done_count], want);
+        }
+    }
+
+    /// EVENT_TASK_BEFORE_UPDATE vetoes a filtered update by returning non-zero; a script's own update
+    /// (`UpdateTaskActivity`) does not raise it
+    #[tokio::test]
+    async fn a_script_can_veto_a_task_update() {
+        let (mut s, id) = setup(quest(|t| {
+            t.activities.push(crate::tasks::ActivityInformation {
+                activity_type: TaskActivityType::Fish,
+                goal_count: 5,
+                ..Default::default()
+            });
+        }));
+        let dir = std::env::temp_dir().join(format!("zz_task_veto_{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_task_before_update(e) return 1 end",
+        )
+        .unwrap();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.accept_task(id, TASK, NPC, false).await;
+        let done =
+            |s: &Server| s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count;
+        s.update_tasks_for_item(id, TaskActivityType::Fish, 2004, 1)
+            .await;
+        assert_eq!(done(&s), 0);
+        s.update_task_activity(id, TASK, 0, 1).await;
+        assert_eq!(done(&s), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

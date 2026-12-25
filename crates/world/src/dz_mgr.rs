@@ -355,12 +355,14 @@ impl World {
         if !members.contains(&character_id) {
             return false;
         }
-        if let Some(mut c) = self.db.conn().await {
-            let _ = self
+        if let Some(mut c) = self.db.conn().await
+            && let Err(e) = self
                 .db
                 .repo::<DynamicZoneMembers>()
                 .remove_member(&mut c, dz_id, character_id)
-                .await;
+                .await
+        {
+            eq_log::error!("[db] expedition member removal failed: {e}");
         }
         self.db
             .exec(&format!(
@@ -377,12 +379,14 @@ impl World {
         let Some((instance, _)) = self.dz_row(dz_id).await else {
             return;
         };
-        if let Some(mut c) = self.db.conn().await {
-            let _ = self
+        if let Some(mut c) = self.db.conn().await
+            && let Err(e) = self
                 .db
                 .repo::<DynamicZoneMembers>()
                 .remove_all_members(&mut c, dz_id)
-                .await;
+                .await
+        {
+            eq_log::error!("[db] expedition members removal failed: {e}");
         }
         self.db
             .exec(&format!(

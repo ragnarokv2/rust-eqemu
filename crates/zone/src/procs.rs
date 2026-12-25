@@ -375,7 +375,7 @@ impl Server {
             let Some(b) = b else { continue };
             if b.row.spell_id == spell && b.row.numhits > 0 {
                 b.row.numhits -= 1;
-                told = Some(b.row.numhits as u32);
+                told = Some(b.row.numhits);
                 if b.row.numhits == 0 {
                     fade = Some(slot);
                 } else {

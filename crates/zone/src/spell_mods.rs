@@ -2027,7 +2027,7 @@ impl Server {
             }
         }
         if let Some((spell, left)) = told {
-            self.bot_buff_counter(id, spell, left as u32);
+            self.bot_buff_counter(id, spell, left);
         }
     }
 

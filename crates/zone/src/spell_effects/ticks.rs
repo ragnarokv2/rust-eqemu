@@ -164,15 +164,9 @@ impl Server {
                     self.fade_spell_buff(id, slot);
                     continue;
                 };
-                // boxed: they live across the tick's damage, and this future is made on every pass
-                let Some(mut target) = self.spell_mob(id).map(Box::new) else {
+                if !self.has_spell_mob(id) {
                     break;
-                };
-                // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
-                let mut caster = self.buff_caster_mob(buff.caster).map(|mut m| {
-                    m.in_combat_range = self.in_combat_range_of(buff.caster, id);
-                    Box::new(m)
-                });
+                }
                 // Mob::DoBuffTic: EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT / _NPC / _BOT; a non-zero return skips
                 // this tic's effects (the buff still counts down)
                 let event = if self.entity.clients.contains_key(&id) {
@@ -182,7 +176,32 @@ impl Server {
                 } else {
                     crate::quest::Event::SpellEffectBuffTicNpc
                 };
-                let skip = self.quest_spell_has_sub(entry.id, event) && {
+                let listens = self.quest_spell_has_sub(entry.id, event);
+                // the two snapshots cost a bonus pass each: only for a buff whose quest event or effects read them
+                let reads = listens
+                    || entry.formula.effect_id.iter().any(|&e| {
+                        matches!(
+                            e,
+                            crate::pet_kinds::SE_CHARM
+                                | ROOT
+                                | 23
+                                | se::CURRENT_HP
+                                | HEAL_OVER_TIME
+                                | 192
+                                | 334
+                        )
+                    });
+                // boxed: they live across the tick's damage, and this future is made on every pass
+                let mut target = reads.then(|| self.spell_mob(id)).flatten().map(Box::new);
+                // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
+                let mut caster = reads
+                    .then(|| self.buff_caster_mob(buff.caster))
+                    .flatten()
+                    .map(|mut m| {
+                        m.in_combat_range = self.in_combat_range_of(buff.caster, id);
+                        Box::new(m)
+                    });
+                let skip = listens && {
                     let data = format!(
                         "{} {} {} {}",
                         caster.as_deref().map_or(0, |_| buff.caster),
@@ -237,7 +256,9 @@ impl Server {
                         )),
                         _ => None,
                     };
-                    if let Some((chance, options)) = check {
+                    if let Some((chance, options)) = check
+                        && let Some(target) = target.as_deref_mut()
+                    {
                         let chance = self.rules.i(chance);
                         let random = self.zone.as_mut().unwrap().spawns.random.as_mut();
                         // `ResistSpell` runs only when the roll succeeds: its foci use up a charge and draw dice
@@ -246,13 +267,13 @@ impl Server {
                                 id,
                                 buff.caster,
                                 &entry,
-                                &mut target,
+                                target,
                                 caster.as_deref_mut(),
                             );
                             let mut rng =
                                 FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
                             let resist = self.rules.f().resist_spell(
-                                &target,
+                                target,
                                 &self.rules.formula,
                                 entry.formula.resist_type as u8,
                                 entry.id,
@@ -372,12 +393,15 @@ impl Server {
                     {
                         continue;
                     }
+                    let Some(target) = target.as_deref() else {
+                        continue;
+                    };
                     // DoBuffTic passes no caster for a heal over time or a hate tic (spell_effects.cpp:3968, 4009)
                     let tic_caster = caster
                         .as_deref()
                         .filter(|_| !matches!(effect, HEAL_OVER_TIME | 192));
                     let amount = self.rules.f().calc_spell_effect_value(
-                        &target,
+                        target,
                         &self.rules.formula,
                         entry.id,
                         &entry.formula,
@@ -450,7 +474,7 @@ impl Server {
                         Box::pin(self.spell_hit_points(buff.caster, id, amount, entry.id, true))
                             .await;
                     }
-                    if self.spell_mob(id).is_none() {
+                    if !self.has_spell_mob(id) {
                         break;
                     }
                 }

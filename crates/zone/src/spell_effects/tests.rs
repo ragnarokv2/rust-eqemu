@@ -762,6 +762,21 @@ pub(crate) fn zone_fixture() -> (Server, u16, u16) {
     (s, caster, npc)
 }
 
+/// The buff tick asks `has_spell_mob` where it needs no snapshot
+#[tokio::test]
+async fn has_spell_mob_agrees_with_spell_mob() {
+    let (mut s, c, npc) = zone_fixture();
+    let agrees = |s: &Server| {
+        for id in [c, npc, u16::MAX] {
+            assert_eq!(s.has_spell_mob(id), s.spell_mob(id).is_some(), "{id}");
+        }
+    };
+    agrees(&s);
+    s.entity.clients.get_mut(&c).unwrap().combat.dead = true;
+    s.entity.npcs.get_mut(&npc).unwrap().p_depop = true;
+    agrees(&s);
+}
+
 /// `MoveToCommand` calls `EntityList::ProcessMove` on every step (mob_movement_manager.cpp:244). Before, the
 /// areas of a walking NPC were asked only when an update went to the clients, at most every 5 s.
 #[tokio::test]

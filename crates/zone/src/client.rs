@@ -110,6 +110,9 @@ pub const ANIM_STAND: u8 = 0x64;
 pub struct Client {
     /// what every mob has (mob.rs); `Deref` keeps `c.position` and friends working
     pub mob: crate::mob::MobState,
+    /// Mob::texture and Mob::helmtexture: 0xFF until an illusion (or its fade) sets them
+    pub(crate) texture: u8,
+    pub(crate) helmtexture: u8,
     /// this stay of the character in the zone (`Arc::ptr_eq`): its entity id is given again when it is gone
     pub(crate) session: std::sync::Arc<()>,
     pub addr: SocketAddr,
@@ -359,12 +362,6 @@ pub struct Client {
     pub consume_food_timer: Timer,
     /// `charm_update_timer`: scaling items are asked for their scale factor every 6 s
     pub charm_update_timer: Timer,
-    /// Mob::m_clear_wearchange_cache_timer (10 minutes) and m_last_seen_wearchange: what wear
-    /// change each other mob last showed this client, per material slot
-    pub clear_wearchange_cache_timer: Timer,
-    pub last_seen_wearchange: std::collections::HashMap<u32, std::collections::HashMap<u8, u64>>,
-    /// Mob::m_last_wearchange_race_id: the race the cache above was made for
-    pub last_wearchange_race: u64,
     /// Client::AddPacket: packets queued while not CLIENT_CONNECTED (sent by SendAllPackets)
     pub pending: Vec<(EmuOp, Vec<u8>)>,
     /// what this client sends next: the server loop moves it onto the stream
@@ -438,8 +435,13 @@ impl Client {
     /// Client::Client(EQStreamInterface*): the state before OP_ZoneEntry.
     pub fn new(addr: SocketAddr, ip: u32, rules: &Rules) -> Client {
         let mut c = Client {
+            texture: u8::MAX,
+            helmtexture: u8::MAX,
             session: Default::default(),
             mob: MobState {
+                clear_wearchange_cache_timer: Timer::new(60 * 10 * 1000),
+                last_seen_wearchange: Default::default(),
+                last_wearchange_race: 0,
                 texture_profile: [0; 9],
                 appearance_effects: [(0, 0); 20],
                 id: 0,
@@ -642,9 +644,6 @@ impl Client {
             tic_timer: Timer::new(6000),
             consume_food_timer: Timer::new(46000),
             charm_update_timer: Timer::new(6000),
-            clear_wearchange_cache_timer: Timer::new(60 * 10 * 1000),
-            last_seen_wearchange: Default::default(),
-            last_wearchange_race: 0,
             pending: vec![],
             outbox: vec![],
             close_stream: false,
@@ -876,10 +875,8 @@ impl Client {
         s.drakkin_heritage = self.pp.drakkin_heritage;
         s.drakkin_tattoo = self.pp.drakkin_tattoo;
         s.drakkin_details = self.pp.drakkin_details;
-        // texture 0xFF for a client: equip_chest2 0xFF; helm 0 (helmtexture 0xFF)
         s.set_to_0xFF = [0xFF; 8];
-        s.mount_color = 0xFF; // union with equip_chest2
-        s.helm = 0;
+        s.mount_color = self.texture; // equip_chest2
         if !self.is_in_a_guild() {
             s.guildrank = 0xFF;
             s.guild_show = 0;
@@ -905,7 +902,33 @@ impl Client {
         s.is_pet = 0;
         s.size = 0.0;
         self.fill_equipment(&mut ns.spawn);
+        self.fill_texture(&mut ns.spawn);
         ns
+    }
+
+    /// The rest of Mob::FillSpawnStruct (mob.cpp): another race shows no worn armor, and a texture an
+    /// illusion left on the mob covers slots head to feet. Upstream quirk: a fade leaves texture 0 and
+    /// helmtexture 0xFF, so later spawn packets show the player without armor.
+    fn fill_texture(&self, s: &mut Spawn_Struct) {
+        let head = s.equipment.Slot[0].HerosForgeModel;
+        s.helm = if self.helmtexture != 0xFF && head == 0 {
+            self.helmtexture
+        } else {
+            0
+        };
+        let player = crate::npc::is_player_race(self.race);
+        for m in 0..7 {
+            if !player {
+                s.equipment.Slot[m] = pod::zeroed();
+                s.equipment_tint.Slot[m].Color = 0;
+            }
+            if self.texture != 0xFF {
+                s.equipment.Slot[m].Material = u32::from(match m {
+                    0 if self.helmtexture != self.texture => self.helmtexture,
+                    _ => self.texture,
+                });
+            }
+        }
     }
 
     /// Mob::FillSpawnStruct's equipment loop for a client: what the worn items look like

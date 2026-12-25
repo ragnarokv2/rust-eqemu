@@ -300,12 +300,15 @@ impl Server {
         }
     }
 
-    /// `Mob::SendWearChange(slot)` for a client or an NPC, to every client; `color` replaces the slot's tint
+    /// `Mob::SendWearChange(slot)` for a client or an NPC, to every client. With `color` it is `Mob::SetSlotTint`'s own
+    /// packet, which goes to everybody each time
     pub(crate) fn send_mob_wear_change(&mut self, id: u16, slot: u8, color: Option<u32>) {
         if slot > 8 {
             return;
         }
-        if let Some(w) = self.npc_wear_change_packet(id, slot, color) {
+        if color.is_some()
+            && let Some(w) = self.npc_wear_change_packet(id, slot, color)
+        {
             self.entity
                 .queue_clients(Some(id), false, eq_rof2::ops::OP_WearChange, &w);
         } else {
@@ -338,45 +341,22 @@ impl Server {
             return;
         };
         let profile = m.texture_profile;
-        let mut packets: Vec<Vec<u8>> = vec![];
+        let mut slots: Vec<u8> = vec![];
         if let Some(n) = self.entity.npcs.get(&id)
             && crate::npc::is_player_race(n.race)
         {
-            packets.extend(
-                (0..=8u8)
-                    .filter(|&slot| {
-                        let inv =
-                            crate::inventory_profile::InventoryProfile::calc_slot_from_material(
-                                slot,
-                            );
-                        usize::try_from(inv)
-                            .ok()
-                            .and_then(|i| n.equipment.get(i))
-                            .is_some_and(Option::is_some)
-                    })
-                    .filter_map(|slot| self.npc_wear_change_packet(id, slot, None)),
-            );
+            slots.extend((0..=8u8).filter(|&slot| {
+                let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
+                usize::try_from(inv)
+                    .ok()
+                    .and_then(|i| n.equipment.get(i))
+                    .is_some_and(Option::is_some)
+            }));
         }
         // Mob::SendWearChange of each slot with a texture profile material
-        for slot in (0..9u8).filter(|&s| profile[usize::from(s)] != 0) {
-            let w = if self.entity.npcs.contains_key(&id) {
-                self.npc_wear_change_packet(id, slot, None)
-            } else {
-                self.wear_change_packet(id, usize::from(slot))
-            };
-            packets.extend(w);
-        }
-        for w in packets {
-            match to {
-                Some(c) => {
-                    if let Some(c) = self.entity.clients.get_mut(&c) {
-                        c.queue(eq_rof2::ops::OP_WearChange, w);
-                    }
-                }
-                None => self
-                    .entity
-                    .queue_clients(Some(id), false, eq_rof2::ops::OP_WearChange, &w),
-            }
+        slots.extend((0..9u8).filter(|&s| profile[usize::from(s)] != 0));
+        for slot in slots {
+            self.send_wear_change_to(id, usize::from(slot), to);
         }
     }
 }
@@ -432,6 +412,8 @@ mod tests {
             .collect();
         assert_eq!(sent, [(1, 21)]);
         s.quest_mob_set(cid, "WearChange", [4.0, 7.0, 0.0, 0.0]);
+        // another race shows no worn armor
+        s.entity.clients.get_mut(&cid).unwrap().race = 1;
         let spawn = s.entity.clients[&cid].fill_spawn_struct(false);
         assert_eq!({ spawn.spawn.equipment.Slot[4].Material }, 7);
     }

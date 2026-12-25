@@ -443,9 +443,14 @@ impl Server {
     /// The end of `LocateCorpse` and the Sense effects: face `at`, send the target command for `target` and
     /// the new heading to everyone (`SentPositionPacket(.., true)`).
     fn face_and_target(&mut self, id: u16, at: [f32; 4], target: u16) {
+        let tt = self.mob_target(target);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
+        // Mob::SetTarget from the server: EntityList::UpdateHoTT tells those who target the caster, not the caster, so
+        // what refresh_hott would send it counts as already held
+        c.combat.target = Some(target);
+        c.hott = tt;
         let pos = c.position;
         c.position[3] = eq_map::position::calculate_heading_angle_between_positions(
             pos[0], pos[1], at[0], at[1],
@@ -464,6 +469,7 @@ impl Server {
         u.set_delta_heading(float_to_eq10(0.0));
         self.entity
             .queue_clients(None, false, OP_ClientUpdate, pod::bytes(&u));
+        self.raid_target_changed(id);
     }
 
     /// SE_SenseDead 52, SE_SenseSummoned 53, SE_SenseAnimals 54: face the closest NPC of the body type.
@@ -494,7 +500,6 @@ impl Server {
         match best {
             Some((id, _, at)) => {
                 c.message_string(SPELLS, msg);
-                c.combat.target = Some(id);
                 self.face_and_target(target, at, id);
             }
             None => c.message_string(RED, SENSE_NOTHING),
@@ -764,14 +769,23 @@ mod tests {
         assert_eq!(s.entity.corpses[&corpse].position[..3], [10.0, 20.0, 5.0]);
     }
 
-    /// SE_LocateCorpse faces the closest corpse; the Sense effects face the closest NPC of the body type.
+    /// SE_LocateCorpse faces the closest corpse; the Sense effects face the closest NPC of the body type. Both make it
+    /// the caster's target (`Client::LocateCorpse`, `Mob::SpellEffect`) and the caster is told no OP_TargetHoTT
+    /// (`EntityList::UpdateHoTT`). Before, a located corpse was not targeted, and a sensing caster who had itself
+    /// targeted got a cleared target's target on the next tick.
     #[test]
     fn locate_and_sense_turn_the_caster() {
         let (mut s, caster, npc) = zone_fixture();
         s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
-        corpse_of(&mut s, 7, [0.0, 100.0, 0.0, 0.0]);
+        let near = corpse_of(&mut s, 7, [0.0, 100.0, 0.0, 0.0]);
         corpse_of(&mut s, 8, [0.0, 500.0, 0.0, 0.0]);
         s.locate_corpse(caster);
+        assert_eq!(s.entity.clients[&caster].combat.target, Some(near));
+        // the caster targets itself, and was told so
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.combat.target = Some(caster);
+        c.hott = Some(caster);
+        c.outbox.clear();
         let want =
             eq_map::position::calculate_heading_angle_between_positions(0.0, 0.0, 0.0, 100.0);
         assert_eq!(s.entity.clients[&caster].position[3], want);
@@ -783,6 +797,14 @@ mod tests {
         }
         s.sense_effect(caster, SE_SENSE_DEAD);
         assert_eq!(s.entity.clients[&caster].combat.target, Some(npc));
+        s.refresh_hott(caster);
+        assert!(
+            !s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_TargetHoTT),
+            "no OP_TargetHoTT"
+        );
         let east =
             eq_map::position::calculate_heading_angle_between_positions(0.0, 0.0, 200.0, 0.0);
         assert_eq!(s.entity.clients[&caster].position[3], east);

@@ -8,10 +8,17 @@
 
 use crate::pod::strcpy;
 use crate::structs::emu::PlayerProfile_Struct;
+use crate::timer::Timer;
 
 pub struct MobState {
     /// the entity id
     pub id: u16,
+    /// Mob::m_clear_wearchange_cache_timer (10 minutes) and m_last_seen_wearchange: what wear
+    /// change of this mob each client was last sent, per material slot
+    pub clear_wearchange_cache_timer: Timer,
+    pub last_seen_wearchange: std::collections::HashMap<u32, std::collections::HashMap<u8, u64>>,
+    /// Mob::m_last_wearchange_race_id: the race the cache above was made for
+    pub last_wearchange_race: u64,
     pub name: Vec<u8>,
     pub lastname: Vec<u8>,
     /// x, y, z, heading

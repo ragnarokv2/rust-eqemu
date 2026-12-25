@@ -3954,6 +3954,11 @@ impl Server {
                     n.combat.add_hate(c.id, 25 + bonus, 0, rampage);
                 }
             }
+            // the target is picked in AI_Process, which `NPC::Process` does not reach for a mezzed or stunned NPC
+            // (npc.cpp:748-757)
+            if n.buffs.mezzed || n.combat.stun.is_active() {
+                continue;
+            }
             let owner = n.pet.as_ref().map(|p| p.owner);
             // `Mob::AI_Process`: a rooted NPC (without `SpecialAbility::IgnoreRootAggroRules`) or a blind one
             // fights the closest entity of its hate list (`HateList::GetClosestEntOnHateList`: the distance

@@ -21,26 +21,38 @@ const LAST_TINTABLE_TEXTURE: usize = 6;
 const FACE_ACCEPTED: u32 = 12028;
 
 impl Server {
-    /// `Mob::SendWearChange(material_slot)` for a client: the look of one slot to everybody in the zone.
+    /// `Mob::SendWearChange(material_slot)` for a client or an NPC: the look of one slot to everybody in the zone.
     ///
-    /// Mob::SendWearChange (mob_appearance.cpp:386-428) sends a client the look of a slot only when it differs from what
+    /// Mob::SendWearChange (mob_appearance.cpp:375-438) sends a client the look of a slot only when it differs from what
     /// that client was last sent for the slot: the key is the material, the elite flag, the hero forge model, the race
     /// and the color folded to a byte, kept per recipient and slot in the mob's `m_last_seen_wearchange` (an absent entry
     /// reads 0, and the cache is emptied every 10 minutes and when the race changes).
     pub(crate) fn send_wear_change(&mut self, id: u16, slot: usize) {
-        let Some(w) = self.wear_change_packet(id, slot) else {
+        self.send_wear_change_to(id, slot, None);
+    }
+
+    /// `Mob::SendWearChange(material_slot, one_client)`
+    pub(crate) fn send_wear_change_to(&mut self, id: u16, slot: usize, to: Option<u16>) {
+        let Some(w) = self
+            .wear_change_packet(id, slot)
+            .or_else(|| self.npc_wear_change_packet(id, slot as u8, None))
+        else {
             return;
+        };
+        let recipients: Vec<u16> = match to {
+            Some(c) => vec![c],
+            None => self.entity.clients.keys().copied().collect(),
         };
         let Ok(p) = eq_rof2::pod::read::<WearChange_Struct>(&w) else {
-            self.entity
-                .queue_clients(Some(id), false, OP_WearChange, &w);
             return;
         };
-        let Some(sender) = self.entity.clients.get_mut(&id) else {
+        let Some(sender) = self.entity.mob_mut(id) else {
             return;
         };
+        // NPC::Process (npc.cpp:621) and Client::Process empty the cache on a 10 minute timer; checking the timer here,
+        // where the cache is read, sends the same packets
         let race = u64::from(sender.race);
-        if sender.last_wearchange_race != race {
+        if sender.clear_wearchange_cache_timer.check() || sender.last_wearchange_race != race {
             sender.last_seen_wearchange.clear();
             sender.last_wearchange_race = race;
         }
@@ -49,9 +61,10 @@ impl Server {
             | ((u64::from(p.hero_forge_model) & 0xF_FFFF) << 13)
             | ((race & 0xFFFF) << 33)
             | (((u64::from(p.color.Color) * 17) & 0xFF) << 49);
-        let recipients: Vec<u16> = self.entity.clients.keys().copied().collect();
         for r in recipients {
-            let sender = self.entity.clients.get_mut(&id).unwrap();
+            let Some(sender) = self.entity.mob_mut(id) else {
+                return;
+            };
             let last = sender
                 .last_seen_wearchange
                 .entry(u32::from(r))

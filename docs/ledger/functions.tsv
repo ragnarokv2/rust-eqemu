@@ -3418,7 +3418,7 @@ zone/groups.cpp Group::AmIPuller	excluded	no caller: grep of AmIPuller over zone
 zone/groups.cpp Group::AnyMemberHasDzLockout	present	crates/eq-quest-lua/src/host.rs	-	
 zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
-zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
+zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/gmcmd.rs	-	
 zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::ClearAllNPCMarks	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/group_roles.rs	-	evidence.tsv entry not needed (the scan says present)

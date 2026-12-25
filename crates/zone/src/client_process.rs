@@ -860,9 +860,6 @@ impl Server {
                 if !c.combat.dead && c.pp.intoxication > 0 {
                     c.pp.intoxication -= 1;
                 }
-                if c.clear_wearchange_cache_timer.check() {
-                    c.last_seen_wearchange.clear();
-                }
                 let hooks = self.hooks.clone();
                 Box::pin(hooks.client_tick(self, id)).await;
             }

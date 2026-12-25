@@ -3383,6 +3383,37 @@ async fn illusion_changes_the_race_until_the_buff_fades() {
     assert_eq!(s.entity.npcs[&npc].race, before);
 }
 
+/// Mob::ApplySpellEffectIllusion calls Mob::SendWearChange (mob_appearance.cpp:375-438) for each tintable slot, on an
+/// NPC as on a client, and the same look is not sent again. Before, an NPC's illusion sent no wear change.
+#[tokio::test]
+async fn an_illusion_on_an_npc_sends_its_wear_changes_once() {
+    let (mut s, caster, npc) = zone_fixture();
+    let mut ill = spell(260, 58, 128, 100, false);
+    ill.formula.effect_id[0] = 58;
+    s.spells.insert_for_test(ill.clone());
+    let mob = s.spell_mob(caster).unwrap();
+    let wear = |s: &mut Server| -> Vec<u8> {
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        let slots = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+            .map(|(_, b)| {
+                let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(b).unwrap();
+                assert_eq!({ w.spawn_id }, npc);
+                w.wear_slot_id
+            })
+            .collect();
+        c.outbox.clear();
+        slots
+    };
+    wear(&mut s);
+    s.land_spell(caster, npc, &mob, &ill).await;
+    assert_eq!(wear(&mut s), [0, 1, 2, 3, 4, 5, 6]);
+    s.send_wear_change(npc, 1);
+    assert_eq!(wear(&mut s), Vec::<u8>::new(), "the same look");
+}
+
 /// SE_SummonItem: the item lands on the cursor of the client, with the charges the formula gives up to
 /// the stack size.
 #[tokio::test]
@@ -6350,4 +6381,28 @@ async fn a_huge_value_times_the_instrument_mod_wraps() {
         &mut FormulaRandom(random),
     );
     assert_eq!(value, i64::from((i32::MAX / 2).wrapping_mul(30) / 10));
+}
+
+/// `Mob::SpellOnTarget` asks `IsImmuneToSpell` before the AE_Undead test (spells.cpp:4284-4305): an undead area mez
+/// says it cannot mez a living target above its level. Before, the living target was dropped without the message.
+#[tokio::test]
+async fn an_undead_area_mez_says_its_level_limit() {
+    let (mut s, id, npc) = zone_fixture();
+    s.entity.npcs.get_mut(&npc).unwrap().level = 60;
+    let mut mez = spell(2756, 31, 0, 1, true);
+    mez.formula.max_value[0] = 55;
+    mez.formula.target_type = crate::spell_targets::st::UNDEAD_AE;
+    s.spells.insert_for_test(mez);
+    s.cl(id).unwrap().pp.gm = 1;
+    s.cl(id).unwrap().outbox.clear();
+    s.spell_on_target(id, npc, 2756).await;
+    // SimpleMessage_Struct {string_id, color}: CANNOT_MEZ_WITH_SPELL in Chat::SpellFailure
+    let mut told = 240u32.to_le_bytes().to_vec();
+    told.extend(289u32.to_le_bytes());
+    assert!(
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, p)| *op == eq_rof2::ops::OP_SimpleMessage && p[..8] == told[..])
+    );
 }

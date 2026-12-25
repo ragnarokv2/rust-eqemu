@@ -992,6 +992,32 @@ mod tests {
         assert!(!told.join("|").contains("cannot cast detrimental"));
     }
 
+    /// `Group::CastGroupSpell` hands every member to `SpellOnTarget` (groups.cpp:826-848), and `SpellFinished` casts on
+    /// an ungrouped caster itself (spells.cpp:2700): a harmful group spell, a bard's group dispel, reaches the caster,
+    /// whom it may attack ("you can attack yourself", aggro.cpp:739). Before, the group spell lost every target that was
+    /// on the caster's side, the caster included, and did nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn castspell_of_a_harmful_group_spell_lands_on_the_caster() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.zone.as_mut().unwrap().can_combat = true;
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = 27; // cancel magic
+        sp.formula.target_type = 41; // ST_Group
+        sp.formula.good_effect = 1;
+        sp.formula.detrimental = true;
+        sp.aoe_range = 25.0;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        let c = &s.entity.clients[&id];
+        assert!(c.outbox.iter().any(|(o, _)| *o == eq_rof2::ops::OP_Action));
+    }
+
     /// `#castspell` is `SpellFinished(spell_id, t)`, which takes the spell's endurance cost (spells.cpp:2772-2777): a
     /// discipline with a cost drains the GM, never below 0 (found by the `spfx` scenario: Unflinching Will's 1785 left
     /// too little for the next discipline's upkeep upstream).

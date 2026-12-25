@@ -9,7 +9,7 @@ use eq_formulas::mob::{class, skill};
 
 use crate::Server;
 use crate::combat::{delay_ms, hundred_hands_delay};
-use crate::merc_ai::{CASTERDPS, HEALER, MELEEDPS};
+use crate::merc_ai::{CASTERDPS, HEALER};
 use crate::special_attacks::{
     ANIM_KICK, ANIM_TAIL_RAKE, BACKSTAB_REUSE, BASH_REUSE, KICK_REUSE, TAUNT_REUSE, sk, spec,
 };
@@ -271,33 +271,6 @@ impl Server {
                 .classattack
                 .start((reuse as f32 / haste_mod.max(0.0001)) as u32);
         }
-    }
-
-    /// `Merc::TryHide` (zone/merc.cpp:3757): a rogue merc that is not hidden hides: the clients are told.
-    #[allow(dead_code)] // upstream defines it and never calls it
-    pub(crate) fn merc_try_hide(&mut self, id: u16) -> bool {
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
-            return false;
-        };
-        if n.class_ != MELEEDPS {
-            return false;
-        }
-        let Some(m) = n.merc.as_deref_mut() else {
-            return false;
-        };
-        // don't hide if already hidden
-        if m.ai.hidden {
-            return false;
-        }
-        m.ai.hidden = true;
-        // OP_SpawnAppearance: spawn id, type 3 (invisible), parameter 1
-        let mut b = [0u8; 8];
-        b[..2].copy_from_slice(&id.to_le_bytes());
-        b[2..4].copy_from_slice(&3u16.to_le_bytes());
-        b[4..].copy_from_slice(&1u32.to_le_bytes());
-        self.entity
-            .queue_clients(None, false, eq_rof2::ops::OP_SpawnAppearance, &b);
-        true
     }
 
     /// `Mob::AddToHateList` when `other` is a merc (attack.cpp:3217): its owner joins `target`'s hate list at no hate,

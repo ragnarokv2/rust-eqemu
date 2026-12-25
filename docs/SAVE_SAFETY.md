@@ -40,6 +40,7 @@ Three limits of the queue matter below:
 | Barter sale in the same zone (`barter.rs`, `barter_sale`) | Run twice, same result. | The seller's items left and no coin was saved. Each side's coin now goes with what left it. | fixed |
 | Bazaar buy (`trader.rs`, `buy_trader_item`) | Run twice, same result. | Buyer paid without the item, or trader lost the item without pay. | fixed |
 | Bazaar parcel purchase (`trader.rs`, `bazaar_purchase_request`) | Run twice, same result. | Trader lost the item without pay. | fixed |
+| Shared bank of a character with no `inventory` rows (`inventory_db.rs`, `build_inventory`) | Not a lost reply. | Not a crash: the shared bank was not loaded, so a put into one of its slots replaced the item there (the C++ does the same). It is now loaded and sent. | fixed |
 
 ## Listed: across zones, held in memory
 
@@ -59,6 +60,7 @@ Three limits of the queue matter below:
 | Guild bank slots (table `guild_bank`) | See above. | No unique key on (`guild_id`, `area`, `slot`). | listed |
 | Player trade (`trade_pc.rs`, `finish_trade`) | Queued, run twice, same result. | Two jobs, receiver first: two copies at worst. Coin in the trade window is in memory only and is lost. | listed |
 | NPC hand-in (`trade.rs`, `handle_trade_accept_click`) | Not checked. | Items and coin are in memory until the quest answers: lost. | listed |
+| Shared bank row of an item that is not in `items` (`inventory_db.rs`, `build_inventory`) | Not a lost reply. | Not shown, so a put into its slot replaces the row. | listed |
 | World containers (`world_containers.rs`, `save_world_container`, `swap_world_container_body`) | A late retry can put back items that another player took. | Delete then insert, no transaction: items lost, or a narrow double. | listed |
 | Bandolier, evolving item xp (`bandolier.rs`, `evolving_items.rs`) | Not checked. | Separate writes. | listed |
 | Scroll memorize and scribe (`spell_book.rs`, `item_scroll.rs`) | Not checked. | Separate writes, minor. | listed |

@@ -417,3 +417,77 @@ async fn an_augment_action_is_one_transaction() {
     assert!(insert.iter().any(|o| o == "slot 23"), "{insert:?}");
     assert!(insert.iter().any(|o| o == "cursor"), "{insert:?}");
 }
+
+/// A character with no `inventory` rows still has the account's shared bank: left unread, a put into its
+/// slot replaced the item it hid.
+#[tokio::test]
+async fn a_character_with_no_inventory_rows_keeps_the_shared_bank() {
+    const OTHER: u32 = 9003;
+    let tables = [
+        ("inventory", ""),
+        ("sharedbank", ""),
+        ("character_data", ""),
+        ("character_evolving_items", ""),
+        ("character_item_recast", ""),
+    ];
+    with_scratch(&tables, |db| async move {
+        let slot = invslot::SHARED_BANK_BEGIN;
+        db.raw(&format!(
+            "INSERT INTO {} (id, account_id, name) VALUES ({CID}, 3, 'Banker')",
+            db.t("character_data")
+        ))
+        .await;
+        db.raw(&format!(
+            "INSERT INTO {} (account_id, slot_id, item_id, charges, custom_data, ornament_icon, ornament_idfile, ornament_hero_model, guid) VALUES (3, {slot}, {SWORD}, 0, '', 0, 0, 0, 0)",
+            db.t("sharedbank")
+        ))
+        .await;
+        let (mut s, id) = zone_on(&db);
+        let banker = crate::npc_types::NpcType {
+            class_: 40,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        };
+        s.cl(id).unwrap().account_id = 3;
+        let at = s.cl(id).unwrap().position;
+        s.add_npc(crate::npc::Npc::new(std::sync::Arc::new(banker), 0, at, None));
+        let mut src = DbItems::default();
+        for i in [SWORD, OTHER] {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.NoDrop, d.NoRent) = (i, 1, 1);
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        let mut c = db.conn().await.unwrap();
+        let raw = db.read_inventory_raw(&mut c, CID).await;
+        let send = s
+            .apply_zone_in_inventory(id, raw.map_err(|e| e.to_string()), vec![])
+            .await;
+        assert!(send, "the inventory packets are sent");
+        let seen = |s: &mut Server, at| s.cl(id).unwrap().items.inv.get(at).map(|i| i.id());
+        assert_eq!(seen(&mut s, slot), Some(SWORD));
+        assert!(
+            s.summon_item(id, OTHER, 1, [0; 6], false, invslot::slotCursor as u16, (0, 0, 0))
+                .await
+        );
+        let mv: Vec<u8> = [invslot::slotCursor as u32, slot as u32, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_move_item(id, &mv).await;
+        assert_eq!(seen(&mut s, slot), Some(OTHER));
+        for item in [SWORD, OTHER] {
+            let mut n = 0;
+            for t in ["inventory", "sharedbank"] {
+                let q = format!("SELECT COUNT(*) FROM {} WHERE item_id = {item}", db.t(t));
+                let r = db.raw(&q).await;
+                n += String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+                    .parse::<i64>()
+                    .unwrap();
+            }
+            assert_eq!(n, 1, "item {item}");
+        }
+    })
+    .await;
+}

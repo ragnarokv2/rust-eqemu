@@ -928,6 +928,7 @@ impl Server {
             c.loginserver.truncate(63);
             c.admin = a.status;
             c.lsaccountid = a.lsaccount_id;
+            c.account_creation = a.time_creation;
             c.gmspeed = a.gmspeed;
             c.revoked = a.revoked;
             c.gm_hide_me = a.hideme;

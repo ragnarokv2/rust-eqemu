@@ -239,7 +239,7 @@ const MOB_FALSE: &[&str] = &[
 // shortcut: these client getters are not kept in the port; they read as the C++ type's default
 #[rustfmt::skip]
 const CLIENT_ZERO: &[&str] = &[
-    "aa_percent", "aaxp", "account_age", "account_creation", "act_agi", "act_cha", "act_dex", "act_int",
+    "aa_percent", "aaxp", "act_agi", "act_cha", "act_dex", "act_int",
     "act_sta", "act_str", "act_wis", "active_task_count", "aggro_count", "base_agi",
     "base_cha", "base_corrup", "base_dex", "base_hp", "base_int", "base_ph_r", "base_sta", "base_str",
     "base_wis", "calc_atk", "calc_base_mana", "calc_current_weight", "calc_endurance_regen_cap",
@@ -929,6 +929,9 @@ impl Server {
                     "clean_name": self.clean_name_s(*id),
                     "x": p[0], "y": p[1], "z": p[2], "heading": p[3],
                     "aa_points": { pp.aapoints },
+                    // `GetAccountAge`: time(nullptr) - account_creation
+                    "account_age": crate::unix_now() - i64::from(c.account_creation),
+                    "account_creation": c.account_creation,
                     "account_id": c.account_id,
                     "account_name": text(&c.account_name),
                     "admin": c.admin,
@@ -1251,6 +1254,11 @@ mod tests {
             (&c["id"], &c["connected"], &c["weight"]),
             (&json!(cid), &json!(true), &json!(0))
         );
+        s.entity.clients.get_mut(&cid).unwrap().account_creation = 1000;
+        let clients = call(&mut s, &mut conn, "get_client_list_detail", json!([])).await;
+        let c = &clients["data"][0];
+        assert_eq!(c["account_creation"], 1000);
+        assert!(c["account_age"].as_i64().unwrap() > 1_000_000);
         // jsoncpp: a list nothing was appended to is null
         let corpses = call(&mut s, &mut conn, "get_corpse_list_detail", json!([])).await;
         assert!(corpses["data"].is_null() && corpses.get("error").is_none());

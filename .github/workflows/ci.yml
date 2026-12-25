@@ -16,6 +16,8 @@ jobs:
       # the vendored LuaJIT (mlua) builds with cc and make, both on the runner
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # per crate, old lint hits and `allow` attributes may only fall (.github/lint-ratchet.tsv)
+      - run: .github/check-lint-ratchet.py
       # no EQEmu server here: the database and server tests skip themselves
       - run: cargo test --workspace
       # every test of diff_cpp is in exactly one step of the Acceptance and Fuzz workflows

@@ -4,6 +4,22 @@ members = ["crates/*"]
 # pdbdump and pdbgen are their own workspaces (they only regenerate layout.rs / eq-rof2 structs.rs from zone.pdb)
 exclude = ["crates/tools/tools/pdbdump", "crates/eq-rof2/tools/pdbgen"]
 
+# Lints nothing hits today, so new code cannot bring them in. Those with many old hits are counted instead:
+# .github/check-lint-ratchet.py.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+dbg_macro = "deny"
+let_underscore_future = "deny"
+let_underscore_lock = "deny"
+mem_forget = "deny"
+rc_mutex = "deny"
+todo = "deny"
+unimplemented = "deny"
+
 # Measured with compare_cpp (10 bots, 3 rounds): 10 % less CPU time and 7 % less memory than the defaults; the build
 # takes about twice as long.
 [profile.release]

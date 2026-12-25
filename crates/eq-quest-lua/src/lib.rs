@@ -74,7 +74,9 @@ pub use host::{
 };
 pub use mods::{ModOut, ModVal};
 pub use packet_api::unhandled_opcode_data;
-pub use register::{DEFAULT_COMMAND_STATUS, ScriptCommand};
+pub use register::{
+    DEFAULT_COMMAND_STATUS, ScriptCommand, ScriptSetting, SettingValue, is_setting_name,
+};
 pub use zone_events::ZoneArgs;
 
 pub use mlua;
@@ -1447,7 +1449,7 @@ impl Inner {
             }
             // the file is already known, so the host (which has no event snapshot here) is not asked
             let file = self.st.borrow().files.get(&package).cloned();
-            let mut registered = vec![];
+            let mut registered = Default::default();
             if let Some(file) = file {
                 registered = self.st.borrow_mut().reg.take(&file);
                 self.load_script(&file, &package);

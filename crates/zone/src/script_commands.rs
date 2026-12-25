@@ -89,13 +89,17 @@ assert(not ok and tostring(err):find("the server has"), tostring(err))"#;
     }
 
     fn setup(status: i16) -> (Server, u16, Dir) {
+        setup_with(status, MOD)
+    }
+
+    fn setup_with(status: i16, lua: &str) -> (Server, u16, Dir) {
         let dir = Dir(std::env::temp_dir().join(format!(
             "zone-script-commands-{}-{status}",
             std::process::id()
         )));
         std::fs::create_dir_all(dir.0.join("mods")).unwrap();
         std::fs::write(dir.0.join("mods/load_order.txt"), "a.lua\n").unwrap();
-        std::fs::write(dir.0.join("mods/a.lua"), MOD).unwrap();
+        std::fs::write(dir.0.join("mods/a.lua"), lua).unwrap();
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
         s.cfg.dir = dir.0.clone();
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
@@ -179,5 +183,45 @@ assert(not ok and tostring(err):find("the server has"), tostring(err))"#;
                 .unwrap()
                 .registers_commands(&dir.0.join("mods"))
         );
+    }
+
+    const SETTING: &str = r#"eq.register_setting("Mod:test:Rate", "int", 5, "a rate")
+eq.register_command("rate", "shows the rate", 0, function(e)
+  e.self:Message(15, "rate is " .. eq.get_setting("Mod:test:Rate"))
+end)"#;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn rules_commands_read_and_change_a_scripts_setting() {
+        let (mut s, id, _dir) = setup_with(255, SETTING);
+        async fn run(s: &mut Server, id: u16, command: &str) -> String {
+            s.command_dispatch(id, command.as_bytes(), false).await;
+            got(s, id)
+        }
+        let get = "#rules get Mod:test:Rate";
+        assert!(run(&mut s, id, get).await.contains("has a value of 5."));
+        assert!(run(&mut s, id, "#rate").await.contains("rate is 5"));
+        let list = run(&mut s, id, "#rules list").await;
+        assert!(list.contains("| Mod"), "{list}");
+
+        run(&mut s, id, "#rules set Mod:test:Rate 9").await;
+        assert!(run(&mut s, id, get).await.contains("has a value of 9."));
+        assert!(run(&mut s, id, "#rate").await.contains("rate is 9"));
+        let values = run(&mut s, id, "#rules values Mod").await;
+        assert!(values.contains("Mod:test:Rate Value: 9"), "{values}");
+        // a value the type cannot read, and a name no script declared, change nothing
+        run(&mut s, id, "#rules set Mod:test:Rate nine").await;
+        run(&mut s, id, "#rules set Mod:test:Rat 1").await;
+        assert!(run(&mut s, id, "#rate").await.contains("rate is 9"));
+        assert!(!s.rules.mod_values().contains_key("Mod:test:Rat"));
+
+        run(&mut s, id, "#rules reset").await;
+        assert!(run(&mut s, id, "#rate").await.contains("rate is 5"));
+        // a row the type cannot read: the default
+        s.rules.set("Mod:test:Rate", "nine");
+        s.quests
+            .as_ref()
+            .unwrap()
+            .set_mod_values(s.rules.mod_values().clone());
+        assert!(run(&mut s, id, "#rate").await.contains("rate is 5"));
     }
 }

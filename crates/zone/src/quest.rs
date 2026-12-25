@@ -19,7 +19,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use eq_quest_lua::{CORPSE_VAR, QuestEngine, QuestHost, QuestPaths, ScriptCommand};
+use eq_quest_lua::{CORPSE_VAR, QuestEngine, QuestHost, QuestPaths, ScriptCommand, ScriptSetting};
 pub use eq_quest_lua::{
     EntKind, EntRef, Event, HostAction, ItemInfo, MobInfo, SummonItem, TradeData,
 };
@@ -330,6 +330,8 @@ enum Req {
     Watch(bool),
     /// Hot reload of content: the rules and the valid spell ids the scripts read
     SetContent(HashMap<String, String>, Vec<bool>),
+    /// every `Mod:` rule value
+    SetModValues(std::collections::BTreeMap<String, String>),
     /// `is_zone_loaded`
     SetLoaded(bool),
     /// `ZoneHooks::lua_own_event_names`
@@ -370,6 +372,8 @@ pub struct Quests {
     bridge: Arc<ModBridge>,
     /// the `#commands` scripts registered, as the engine last reported them
     commands: Arc<Mutex<Vec<ScriptCommand>>>,
+    /// The scripts' `Mod:` settings, the same way.
+    settings: Arc<Mutex<Vec<ScriptSetting>>>,
 }
 
 /// The Lua mods' hooks for the formulas (`eq_formulas::mods::ModHooks`): the formulas run without the
@@ -1808,6 +1812,7 @@ fn scan_scripts(dir: &std::path::Path, names: &[&str], depth: u32) -> bool {
 struct Published {
     mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
     commands: Arc<Mutex<Vec<ScriptCommand>>>,
+    settings: Arc<Mutex<Vec<ScriptSetting>>>,
 }
 
 fn engine_thread(
@@ -1822,15 +1827,30 @@ fn engine_thread(
     let Published {
         mod_hooks,
         commands,
+        settings,
     } = published;
     let engine = QuestEngine::unloaded(host.clone(), paths, ext);
     let server = crate::gmcmd_table::COMMANDS.iter().map(|c| c.0);
     engine.set_server_commands(server.chain(["bot", "perf"]).map(str::to_string).collect());
     let note_commands = |engine: &QuestEngine| {
-        if let Some(changed) = engine.changed_script_commands()
+        if let Some((new_commands, new_settings)) = engine.changed_registrations()
             && let Ok(mut c) = commands.lock()
+            && let Ok(mut s) = settings.lock()
         {
-            *c = changed;
+            *c = new_commands;
+            *s = new_settings;
+        }
+    };
+    // a `Mod:` row nothing declares is most likely a misspelled one: it does nothing, so say so
+    let note_unknown_settings = |engine: &QuestEngine| {
+        let declared = engine.script_settings();
+        for name in host.rules.borrow().keys() {
+            if name.starts_with("Mod:") && !declared.iter().any(|s| s.name == *name) {
+                log!(
+                    Quests,
+                    "rule_values has {name}, which no script has registered"
+                );
+            }
         }
     };
     // what the zone thread reads to skip the timer pass while nothing is due
@@ -1858,6 +1878,8 @@ fn engine_thread(
         let _ = reply.send(Back::Done(Reply { ret, actions }));
     };
     let mut watch = false;
+    // the mods load after the first reload: only from then on is a missing declaration one
+    let mut has_mods = false;
     let mut mtimes: HashMap<PathBuf, std::time::SystemTime> = HashMap::new();
     let mut next_poll = Instant::now();
     loop {
@@ -1916,11 +1938,16 @@ fn engine_thread(
                     },
                     reply,
                 );
+                if has_mods {
+                    note_unknown_settings(&engine);
+                }
             }
             Req::SetMods(dir) => {
+                has_mods = dir.is_some();
                 engine.set_mods_dir(dir);
                 note_mods(&engine);
                 note_commands(&engine);
+                note_unknown_settings(&engine);
             }
             Req::ModHook {
                 hook,
@@ -1949,6 +1976,11 @@ fn engine_thread(
             Req::SetContent(rules, valid_spells) => {
                 *host.rules.borrow_mut() = rules;
                 *host.valid_spells.borrow_mut() = valid_spells;
+            }
+            Req::SetModValues(values) => {
+                let mut rules = host.rules.borrow_mut();
+                rules.retain(|name, _| !name.starts_with("Mod:"));
+                rules.extend(values);
             }
             Req::Watch(on) => {
                 watch = on;
@@ -2373,9 +2405,11 @@ impl Quests {
         let nt = next_timer.clone();
         let mod_hooks: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
         let commands: Arc<Mutex<Vec<ScriptCommand>>> = Arc::default();
+        let settings: Arc<Mutex<Vec<ScriptSetting>>> = Arc::default();
         let published = Published {
             mod_hooks: mod_hooks.clone(),
             commands: commands.clone(),
+            settings: settings.clone(),
         };
         let changes: Arc<AtomicU64> = Arc::default();
         let thread_changes = changes.clone();
@@ -2449,6 +2483,7 @@ impl Quests {
             mod_hooks,
             bridge,
             commands,
+            settings,
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");
@@ -2481,6 +2516,23 @@ impl Quests {
     /// Whether some loaded Lua mod defines `hook`.
     pub(crate) fn has_mod_hook(&self, hook: &str) -> bool {
         self.mod_hooks.lock().is_ok_and(|m| m.contains(hook))
+    }
+
+    /// The `Mod:` settings the loaded scripts declared.
+    pub(crate) fn script_settings(&self) -> Vec<ScriptSetting> {
+        self.settings.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// Whether some loaded script declared a setting.
+    pub(crate) fn has_settings(&self) -> bool {
+        self.settings.lock().is_ok_and(|s| !s.is_empty())
+    }
+
+    /// `#rules` changed settings: the script thread's copy of the `Mod:` values follows.
+    pub(crate) fn set_mod_values(&self, values: std::collections::BTreeMap<String, String>) {
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetModValues(values));
+        }
     }
 
     /// The `#commands` the loaded scripts registered.

@@ -11,10 +11,28 @@ use eq_rof2::ops::*;
 use eq_rof2::structs::emu::{Internal_GuildMemberEntry_Struct, Internal_GuildMembers_Struct};
 
 use crate::db::{Db, cell};
-use crate::pod::{self, Pod, strcpy, to_vec, zeroed};
+use crate::pod::{self, strcpy, to_vec, zeroed};
 
-unsafe impl Pod for Internal_GuildMembers_Struct {}
-unsafe impl Pod for Internal_GuildMemberEntry_Struct {}
+crate::pod::pod!(Internal_GuildMembers_Struct {
+    player_name,
+    count,
+    name_length,
+    note_length,
+    member
+});
+crate::pod::pod!(Internal_GuildMemberEntry_Struct {
+    level,
+    banker,
+    class_,
+    rank,
+    time_last_on,
+    tribute_enable,
+    total_tribute,
+    last_tribute,
+    zoneinstance,
+    zone_id,
+    online
+});
 
 pub const GUILD_NONE: u32 = 0xFFFF_FFFF;
 
@@ -160,7 +178,13 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildMOTD_Struct, unknown132) == 132);
     assert!(core::mem::offset_of!(GuildMOTD_Struct, motd) == 136);
 };
-unsafe impl Pod for GuildMOTD_Struct {}
+crate::pod::pod!(GuildMOTD_Struct {
+    unknown0,
+    name,
+    setby_name,
+    unknown132,
+    motd
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -186,7 +210,17 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, PermissionVal) == 88);
     assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, Unknown0089) == 89);
 };
-unsafe impl Pod for GuildUpdateRanks_Struct {}
+crate::pod::pod!(GuildUpdateRanks_Struct {
+    Action,
+    Unknown0004,
+    Unknown0008,
+    Unknown0012,
+    GuildID,
+    RankID,
+    PermissionID,
+    PermissionVal,
+    Unknown0089
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -201,7 +235,11 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildUpdateUCPStruct, unknown) == 4);
     assert!(core::mem::offset_of!(GuildUpdateUCPStruct, payload) == 80);
 };
-unsafe impl Pod for GuildUpdateUCPStruct {}
+crate::pod::pod!(GuildUpdateUCPStruct {
+    action,
+    unknown,
+    payload
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -218,7 +256,12 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildInviteAccept_Struct, response) == 128);
     assert!(core::mem::offset_of!(GuildInviteAccept_Struct, guild_id) == 132);
 };
-unsafe impl Pod for GuildInviteAccept_Struct {}
+crate::pod::pod!(GuildInviteAccept_Struct {
+    inviter,
+    new_member,
+    response,
+    guild_id
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -235,7 +278,12 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildPromoteStruct, rank) == 128);
     assert!(core::mem::offset_of!(GuildPromoteStruct, myrank) == 132);
 };
-unsafe impl Pod for GuildPromoteStruct {}
+crate::pod::pod!(GuildPromoteStruct {
+    target,
+    name,
+    rank,
+    myrank
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -250,7 +298,7 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildDemoteStruct, target) == 64);
     assert!(core::mem::offset_of!(GuildDemoteStruct, rank) == 128);
 };
-unsafe impl Pod for GuildDemoteStruct {}
+crate::pod::pod!(GuildDemoteStruct { name, target, rank });
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -268,7 +316,13 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildCommand_Struct, guildeqid) == 128);
     assert!(core::mem::offset_of!(GuildCommand_Struct, officer) == 132);
 };
-unsafe impl Pod for GuildCommand_Struct {}
+crate::pod::pod!(GuildCommand_Struct {
+    othername,
+    myname,
+    guildeqid,
+    unknown,
+    officer
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -281,7 +335,10 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildMemberDelete_Struct, guild_id) == 0);
     assert!(core::mem::offset_of!(GuildMemberDelete_Struct, player_name) == 4);
 };
-unsafe impl Pod for GuildMemberDelete_Struct {}
+crate::pod::pod!(GuildMemberDelete_Struct {
+    guild_id,
+    player_name
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -309,7 +366,19 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildMemberAdd_Struct, last_on) == 36);
     assert!(core::mem::offset_of!(GuildMemberAdd_Struct, player_name) == 40);
 };
-unsafe impl Pod for GuildMemberAdd_Struct {}
+crate::pod::pod!(GuildMemberAdd_Struct {
+    guild_id,
+    unknown04,
+    unknown08,
+    unknown12,
+    level,
+    class_,
+    rank_,
+    guild_show,
+    zone_id,
+    last_on,
+    player_name
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -326,7 +395,12 @@ const _: () = {
     assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, zone_id) == 68);
     assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, last_seen) == 72);
 };
-unsafe impl Pod for ServerGuildMemberUpdate_Struct {}
+crate::pod::pod!(ServerGuildMemberUpdate_Struct {
+    guild_id,
+    member_name,
+    zone_id,
+    last_seen
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -347,7 +421,14 @@ const _: () = {
     assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, alt) == 76);
     assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, no_update) == 80);
 };
-unsafe impl Pod for ServerGuildRankUpdate_Struct {}
+crate::pod::pod!(ServerGuildRankUpdate_Struct {
+    guild_id,
+    member_name,
+    rank,
+    banker,
+    alt,
+    no_update
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -380,7 +461,20 @@ const _: () = {
     assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, channel) == 469);
     assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, url) == 2517);
 };
-unsafe impl Pod for ServerOP_GuildMessage_Struct {}
+crate::pod::pod!(ServerOP_GuildMessage_Struct {
+    guild_id,
+    player_name,
+    player_level,
+    player_class,
+    player_rank,
+    player_zone_id,
+    player_offline,
+    player_new_name,
+    new_guild_name,
+    note,
+    channel,
+    url
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -395,7 +489,13 @@ const _: () = {
     assert!(core::mem::size_of::<ServerGuildRefresh_Struct>() == 8);
     assert!(core::mem::offset_of!(ServerGuildRefresh_Struct, guild_id) == 0);
 };
-unsafe impl Pod for ServerGuildRefresh_Struct {}
+crate::pod::pod!(ServerGuildRefresh_Struct {
+    guild_id,
+    name,
+    motd,
+    rank,
+    relation
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -408,7 +508,7 @@ const _: () = {
     assert!(core::mem::offset_of!(ServerRequestOnlineGuildMembers_Struct, from_id) == 0);
     assert!(core::mem::offset_of!(ServerRequestOnlineGuildMembers_Struct, guild_id) == 4);
 };
-unsafe impl Pod for ServerRequestOnlineGuildMembers_Struct {}
+crate::pod::pod!(ServerRequestOnlineGuildMembers_Struct { from_id, guild_id });
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -423,7 +523,11 @@ const _: () = {
     assert!(core::mem::offset_of!(ServerGuildCharRefresh_Struct, old_guild_id) == 4);
     assert!(core::mem::offset_of!(ServerGuildCharRefresh_Struct, char_id) == 8);
 };
-unsafe impl Pod for ServerGuildCharRefresh_Struct {}
+crate::pod::pod!(ServerGuildCharRefresh_Struct {
+    guild_id,
+    old_guild_id,
+    char_id
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -442,7 +546,13 @@ const _: () = {
     assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, function_id) == 72);
     assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, function_value) == 76);
 };
-unsafe impl Pod for ServerGuildPermissionUpdate_Struct {}
+crate::pod::pod!(ServerGuildPermissionUpdate_Struct {
+    guild_id,
+    member_name,
+    rank,
+    function_id,
+    function_value
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -457,7 +567,11 @@ const _: () = {
     assert!(core::mem::offset_of!(ServerGuildRankNameChange, rank) == 4);
     assert!(core::mem::offset_of!(ServerGuildRankNameChange, rank_name) == 8);
 };
-unsafe impl Pod for ServerGuildRankNameChange {}
+crate::pod::pod!(ServerGuildRankNameChange {
+    guild_id,
+    rank,
+    rank_name
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -476,7 +590,13 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildMemberUpdate_Struct, instance_id) == 70);
     assert!(core::mem::offset_of!(GuildMemberUpdate_Struct, last_seen) == 72);
 };
-unsafe impl Pod for GuildMemberUpdate_Struct {}
+crate::pod::pod!(GuildMemberUpdate_Struct {
+    guild_id,
+    member_name,
+    zone_id,
+    instance_id,
+    last_seen
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -495,7 +615,13 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildPermission_Struct, function_id) == 84);
     assert!(core::mem::offset_of!(GuildPermission_Struct, value) == 88);
 };
-unsafe impl Pod for GuildPermission_Struct {}
+crate::pod::pod!(GuildPermission_Struct {
+    action,
+    unknown0004,
+    rank,
+    function_id,
+    value
+});
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -512,7 +638,12 @@ const _: () = {
     assert!(core::mem::offset_of!(GuildUpdateURLAndChannel_Struct, text) == 80);
     assert!(core::mem::offset_of!(GuildUpdateURLAndChannel_Struct, unknown0592) == 592);
 };
-unsafe impl Pod for GuildUpdateURLAndChannel_Struct {}
+crate::pod::pod!(GuildUpdateURLAndChannel_Struct {
+    action,
+    unknown0004,
+    text,
+    unknown0592
+});
 
 #[derive(Clone, Debug, Default)]
 pub struct CharGuildInfo {

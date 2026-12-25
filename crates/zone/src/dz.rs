@@ -26,16 +26,50 @@ use crate::dz_db::{
     DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, Party, RequestMessage, status, str_id,
 };
 use crate::instances::unix_now;
-use crate::pod::{self, Pod, strcpy, to_vec};
+use crate::pod::{self, strcpy, to_vec};
 use crate::worldserver::chat::{RED, YELLOW};
 use crate::{Server, log};
 
-unsafe impl Pod for DynamicZoneInfo_Struct {}
-unsafe impl Pod for DynamicZoneLeaderName_Struct {}
-unsafe impl Pod for DynamicZoneMemberEntry_Struct {}
-unsafe impl Pod for DynamicZoneMemberListName_Struct {}
-unsafe impl Pod for ExpeditionInvite_Struct {}
-unsafe impl Pod for ExpeditionLockoutTimerEntry_Struct {}
+crate::pod::pod!(DynamicZoneInfo_Struct {
+    client_id,
+    unknown004,
+    assigned,
+    max_players,
+    dz_name,
+    leader_name
+});
+crate::pod::pod!(DynamicZoneLeaderName_Struct {
+    client_id,
+    unknown004,
+    leader_name
+});
+crate::pod::pod!(DynamicZoneMemberEntry_Struct {
+    name,
+    online_status
+});
+crate::pod::pod!(DynamicZoneMemberListName_Struct {
+    client_id,
+    unknown004,
+    add_name,
+    name
+});
+crate::pod::pod!(ExpeditionInvite_Struct {
+    client_id,
+    unknown004,
+    inviter_name,
+    expedition_name,
+    swapping,
+    swap_name,
+    padding,
+    dz_zone_id,
+    dz_instance_id
+});
+crate::pod::pod!(ExpeditionLockoutTimerEntry_Struct {
+    expedition_name,
+    seconds_remaining,
+    event_type,
+    event_name
+});
 
 /// Chat::System
 pub const SYSTEM: u32 = 335;

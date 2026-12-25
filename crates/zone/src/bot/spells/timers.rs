@@ -376,7 +376,10 @@ impl Server {
         };
         let repo = self.db.repo::<BotTimersRow>();
         let filter = format!("`bot_id` = {bot_id}");
-        let _ = repo.delete_where(&mut c, &filter).await;
+        crate::db::ok(
+            repo.delete_where(&mut c, &filter).await,
+            "bot timers delete",
+        );
         if timers.0.is_empty() {
             return true;
         }
@@ -384,11 +387,17 @@ impl Server {
         if rows.is_empty() {
             return true;
         }
-        let _ = repo.delete_where(&mut c, &filter).await;
-        if repo.insert_many(&mut c, &rows).await.is_ok_and(|n| n > 0) {
+        crate::db::ok(
+            repo.delete_where(&mut c, &filter).await,
+            "bot timers delete",
+        );
+        if crate::db::ok(repo.insert_many(&mut c, &rows).await, "bot timers insert") > 0 {
             true
         } else {
-            let _ = repo.delete_where(&mut c, &filter).await;
+            crate::db::ok(
+                repo.delete_where(&mut c, &filter).await,
+                "bot timers delete",
+            );
             false
         }
     }

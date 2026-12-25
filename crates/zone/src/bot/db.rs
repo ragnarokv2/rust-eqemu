@@ -200,13 +200,15 @@ pub async fn delete_item_by_slot(db: &Db, bot_id: u32, slot_id: u32) -> bool {
         return false;
     }
     if let Ok(mut c) = db.conn().await {
-        let _ = db
-            .repo::<BotInventories>()
-            .delete_where(
-                &mut c,
-                &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
-            )
-            .await;
+        crate::db::ok(
+            db.repo::<BotInventories>()
+                .delete_where(
+                    &mut c,
+                    &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+                )
+                .await,
+            "bot item delete",
+        );
     }
     true
 }

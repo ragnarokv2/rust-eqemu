@@ -792,7 +792,7 @@ impl DbWriter {
                 tally: self.tally.clone(),
             }
         };
-        let _ = shards[shard].send((
+        let queued = shards[shard].send((
             character_id,
             job,
             self.latency.clone(),
@@ -801,6 +801,12 @@ impl DbWriter {
             after,
             note,
         ));
+        if queued.is_err() {
+            crate::log!(
+                Error,
+                "save for [{character_id}] was not stored: its queue has ended"
+            );
+        }
         drop(shards);
         let waiting = self.queued();
         if self.pending.grew(waiting) {

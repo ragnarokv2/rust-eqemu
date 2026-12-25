@@ -414,16 +414,18 @@ impl Server {
             return false;
         };
         let repo = self.db.repo::<BotSettings>();
-        let _ = repo
-            .delete_where(
+        crate::db::ok(
+            repo.delete_where(
                 &mut c,
                 &format!("`bot_id` = {bot_id} AND `stance` = {stance_id}"),
             )
-            .await;
+            .await,
+            "bot settings delete",
+        );
         if rows.is_empty() {
             return true;
         }
-        repo.replace_many(&mut c, &rows).await.is_ok_and(|n| n > 0)
+        crate::db::ok(repo.replace_many(&mut c, &rows).await, "bot settings save") > 0
     }
 
     /// `Bot::AI_AddBotSpells(spells_id)` after `LoadBotSpellSettings` (bot.cpp:3667): false when the bot has no list

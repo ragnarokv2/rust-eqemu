@@ -389,7 +389,9 @@ impl Db {
             e.status = 0;
             e.suspendeduntil = 0;
             e.suspend_reason = String::new();
-            let _ = r.update_one(&mut c, &e).await;
+            if let Err(e) = r.update_one(&mut c, &e).await {
+                eq_log::error!("[db] account suspension clear failed: {e}");
+            }
         }
         Some(e.status as i16)
     }

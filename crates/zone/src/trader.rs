@@ -1368,6 +1368,11 @@ impl Server {
         }
         // `Trader->AddMoneyToPP(.., true)` (trading.cpp:1463), here only once the sale stands: a sale that
         // is taken back has told the trader nothing
+        let before_pay = self
+            .entity
+            .clients
+            .get(&trader)
+            .map_or([0; 4], |c| c.purse());
         if let Some(c) = self.cl(trader) {
             c.add_money_to_pp(total, true);
         }
@@ -1387,18 +1392,17 @@ impl Server {
         self.hold_inventory_saves();
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
-        self.hold_coin(trader);
+        self.hold_coin_change(trader, before_pay);
         let trader_out = self.take_held_saves(true);
         // the buyer's copy is saved: what leaves the trader is not dropped however late
         self.items.moving = true;
         self.submit_held_saves(trader_cid, trader_out).await;
         self.items.moving = false;
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
-        for who in [id, trader] {
-            if let Some(cl) = self.entity.clients.get(&who) {
-                let (cid, pp) = (cl.character_id, cl.saved_pp());
-                crate::writer::save_currency(&self.writer, cid, &pp).await;
-            }
+        // the buyer's alone: the trader's pay commits with what leaves them, or not at all
+        if let Some(cl) = self.entity.clients.get(&id) {
+            let (cid, pp) = (cl.character_id, cl.saved_pp());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         if let Some(c) = self.cl(trader) {
             c.queue(OP_Trader, pod::to_vec(&out));
@@ -2976,6 +2980,7 @@ mod tests {
             ("inventory", ""),
             ("character_currency", ""),
             ("character_data", ""),
+            ("data_buckets", ""),
         ];
         crate::itest::with_scratch(&tables, move |db| async move {
             let (mut s, _rx) = server(0, db.clone(), vec![]);

@@ -950,6 +950,12 @@ impl crate::client::Client {
         park_coin(&mut pp, self.trade.coin);
         pp
     }
+
+    /// The purse, as the columns copper, silver, gold, platinum.
+    pub(crate) fn purse(&self) -> [i32; 4] {
+        let pp = &self.pp;
+        [pp.copper, pp.silver, pp.gold, pp.platinum]
+    }
 }
 
 /// The window's coin onto the cursor of a profile about to be saved.

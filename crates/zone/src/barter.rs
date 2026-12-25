@@ -1924,6 +1924,8 @@ impl Server {
         let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
         // `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
         // neither tells the client
+        let purse = |s: &Self, id: u16| s.entity.clients.get(&id).map_or([0; 4], |c| c.purse());
+        let before = [purse(self, seller), purse(self, buyer)];
         if let Some(b) = self.cl(buyer) {
             b.take_money_from_pp(total, false);
         }
@@ -1935,15 +1937,15 @@ impl Server {
         // the incoming items reuse slots just emptied
         // what each side received is saved: what left the other is not dropped however late
         self.items.moving = true;
-        for (id, character, mut out) in [
-            (seller, seller_cid, seller_out),
-            (buyer, buyer_cid, buyer_out),
+        for (id, character, mut out, before) in [
+            (seller, seller_cid, seller_out, before[0]),
+            (buyer, buyer_cid, buyer_out, before[1]),
         ] {
             if let Some(c) = self.entity.clients.get(&id) {
                 crate::inventory::as_it_stands(&mut out, &c.items.inv);
             }
             // each side's coin commits with what left it: a crash never leaves one without the other
-            self.hold_coin(id);
+            self.hold_coin_change(id, before);
             out.extend(self.take_held_saves(true));
             self.submit_held_saves(character, out).await;
         }

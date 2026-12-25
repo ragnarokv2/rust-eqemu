@@ -90,6 +90,10 @@ pub(crate) enum InvOp {
     /// The coin and a currency balance that pay for, or are paid for, the items beside them
     Coin(Box<CharacterCurrency>),
     Balance(CharacterAltCurrency),
+    /// Coin added to the purse row as it stands (copper, silver, gold, platinum; negative: taken), for a
+    /// job that may be written after the character has saved a later purse; with the id that makes a second
+    /// run change nothing
+    CoinChange([i64; 4], u64),
     /// An op of another character than the job's
     Of(u32, Box<InvOp>),
 }
@@ -101,7 +105,11 @@ pub(crate) fn as_it_stands(ops: &mut [InvOp], inv: &InventoryProfile) {
         match op {
             InvOp::Slot(s, inst) => *inst = inv.get(*s).cloned(),
             InvOp::Cursor(cur) => *cur = inv.cursor.clone(),
-            InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) | InvOp::Of(..) => {}
+            InvOp::Sql(_)
+            | InvOp::Coin(_)
+            | InvOp::Balance(_)
+            | InvOp::CoinChange(..)
+            | InvOp::Of(..) => {}
         }
     }
 }
@@ -1434,6 +1442,19 @@ impl Server {
         self.hold_op(cid, InvOp::Coin(Box::new(row)));
     }
 
+    /// What `id`'s purse changed by since it held `before`, as part of the held transaction: a `moving` job
+    /// is never dropped as late, so it must not carry a whole row.
+    pub(crate) fn hold_coin_change(&mut self, id: u16, before: [i32; 4]) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (cid, now) = (c.character_id, c.purse());
+        let change = std::array::from_fn(|i| i64::from(now[i]) - i64::from(before[i]));
+        if change != [0; 4] {
+            self.hold_op(cid, InvOp::CoinChange(change, rand::random()));
+        }
+    }
+
     /// A save of `cid` that is no inventory slot: part of the held transaction, else a job of its own
     pub(crate) async fn save_op(&mut self, cid: u32, op: InvOp) {
         if self.saves_held(cid) {
@@ -1468,7 +1489,7 @@ impl Server {
                     InvOp::Slot(s, _) => format!("slot {s}"),
                     InvOp::Cursor(_) => "cursor".to_string(),
                     InvOp::Sql(sql) => sql.clone(),
-                    InvOp::Coin(_) => "coin".to_string(),
+                    InvOp::Coin(_) | InvOp::CoinChange(..) => "coin".to_string(),
                     InvOp::Balance(_) => "balance".to_string(),
                     InvOp::Of(c, _) => format!("of {c}"),
                 })
@@ -2334,9 +2355,12 @@ pub(crate) async fn write_inventory(
     };
     let slots = ops.iter().filter_map(|op| match op {
         InvOp::Slot(s, _) => Some(*s),
-        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) | InvOp::Of(..) => {
-            None
-        }
+        InvOp::Cursor(_)
+        | InvOp::Sql(_)
+        | InvOp::Coin(_)
+        | InvOp::Balance(_)
+        | InvOp::CoinChange(..)
+        | InvOp::Of(..) => None,
     });
     match db.shared_bank_moved_on(&mut c, cid, slots).await {
         Ok(false) => {}
@@ -2382,10 +2406,24 @@ pub(crate) async fn write_inventory(
         // or move must not be committed in between
         let sql = if failed { "ROLLBACK" } else { "COMMIT" };
         let r = eq_db_repos::repo::query_affected(&mut c, sql).await;
+        let committed = !failed && r.is_ok();
         if r.is_ok() {
             c.reset_connection(false);
         }
         crate::db::ok(r.map(|_| ()), "TransactionCommit");
+        // a coin change's id has done its work once the reply to COMMIT is here
+        let ids: Vec<String> = ops
+            .iter()
+            .filter_map(|op| match op {
+                InvOp::CoinChange(_, id) => Some(format!("'rust-coin-{id}'")),
+                _ => None,
+            })
+            .collect();
+        if committed && !ids.is_empty() {
+            let (buckets, ids) = (db.t("data_buckets"), ids.join(","));
+            let sql = format!("DELETE FROM {buckets} WHERE `key` IN ({ids})");
+            crate::zonedb::forget_later(c, sql);
+        }
     }
 }
 
@@ -2417,6 +2455,7 @@ pub(crate) async fn write_op(
             .replace_many(c, std::slice::from_ref(row))
             .await
             .map(|_| ()),
+        InvOp::CoinChange(change, move_id) => db.change_purse(c, cid, *change, *move_id).await,
         // `hold_op` wraps once
         InvOp::Of(..) => Ok(()),
     }
@@ -2425,7 +2464,7 @@ pub(crate) async fn write_op(
 /// Whether saving the op is more than one statement (see `write_inventory`).
 fn op_is_several_statements(op: &InvOp) -> bool {
     match op {
-        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::Of(..) => true,
+        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::CoinChange(..) | InvOp::Of(..) => true,
         InvOp::Coin(_) | InvOp::Balance(_) => false,
         InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }

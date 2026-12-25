@@ -914,6 +914,58 @@ impl Db {
         ok(r, "AddCharacterCopper");
     }
 
+    /// The purse row of `cid` changed by `change` (copper, silver, gold, platinum), once per `move_id`: the
+    /// caller's transaction commits the id with the change. A column that would go below zero is paid out of
+    /// the others, and a row that holds less than the whole is left empty.
+    pub(crate) async fn change_purse(
+        &self,
+        c: &mut mysql_async::Conn,
+        cid: u32,
+        change: [i64; 4],
+        move_id: u64,
+    ) -> R<()> {
+        use eq_db_repos::repo::query_affected;
+        use mysql_async::prelude::Queryable;
+        let new = query_affected(
+            c,
+            &format!(
+                "INSERT IGNORE INTO {} (`key`, value, expires) \
+                 VALUES ('rust-coin-{move_id}', '1', UNIX_TIMESTAMP() + 604800)",
+                self.t("data_buckets")
+            ),
+        )
+        .await?;
+        if new == 0 {
+            return Ok(());
+        }
+        let table = self.t("character_currency");
+        let row: Option<(i64, i64, i64, i64)> = c
+            .query_first(format!(
+                "SELECT copper, silver, gold, platinum FROM {table} WHERE id = {cid} FOR UPDATE"
+            ))
+            .await?;
+        let row = row.unwrap_or_default();
+        let mut new: [i64; 4] = [row.0, row.1, row.2, row.3];
+        for (v, d) in new.iter_mut().zip(change) {
+            *v += d;
+        }
+        if new.iter().any(|v| *v < 0) {
+            let all = (new[0] + 10 * new[1] + 100 * new[2] + 1000 * new[3]).max(0);
+            new = [all % 10, all / 10 % 10, all / 100 % 10, all / 1000];
+        }
+        let [copper, silver, gold, platinum] = new;
+        query_affected(
+            c,
+            &format!(
+                "INSERT INTO {table} (id, copper, silver, gold, platinum) \
+                 VALUES ({cid}, {copper}, {silver}, {gold}, {platinum}) ON DUPLICATE KEY UPDATE \
+                 copper = {copper}, silver = {silver}, gold = {gold}, platinum = {platinum}"
+            ),
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// ZoneDatabase::SaveCharacterBinds: the set binds renumbered 0.. (kept C++ behavior).
     pub async fn save_character_binds(&self, cid: u32, pp: &PlayerProfile_Struct) {
         let v: Vec<CharacterBind> = pp
@@ -1089,7 +1141,7 @@ impl Db {
 
 /// Deletes the id of a coin move off the job: an attempt cut while it waits for the delete's reply
 /// would run again and, the id gone, change the shared platinum twice.
-fn forget_later(mut c: mysql_async::Conn, sql: String) {
+pub(crate) fn forget_later(mut c: mysql_async::Conn, sql: String) {
     tokio::spawn(async move {
         let _ = eq_db_repos::repo::query_affected(&mut c, &sql).await;
     });

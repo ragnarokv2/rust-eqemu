@@ -1136,3 +1136,54 @@ async fn a_player_trade_cut_anywhere_is_made_whole_or_not_at_all() {
         }
     }
 }
+
+/// One platinum paid to a character holding five, in a save that is never dropped as late, the purse row
+/// saying `meanwhile` by the time it is written: the platinum on the row. None without a database.
+async fn late_pay(meanwhile: u32, arm: fn(&Faults)) -> Option<i64> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [("character_currency", ""), ("data_buckets", "")];
+    with_scratch(&tables, move |db| async move {
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = zone_on(&through);
+        s.writer.set_sync(false);
+        let table = db.t("character_currency");
+        db.raw_ok(&format!(
+            "INSERT INTO {table} (id, platinum) VALUES ({CID}, {meanwhile})"
+        ))
+        .await
+        .unwrap();
+        s.cl(id).unwrap().pp.platinum = 5;
+        let before = s.cl(id).unwrap().purse();
+        s.hold_pay(CID);
+        s.cl(id).unwrap().pp.platinum += 1;
+        s.hold_coin_change(id, before);
+        s.items.moving = true;
+        arm(&faults);
+        s.commit_pay(CID).await;
+        s.writer.flush(CID).await.unwrap();
+        let q = format!("SELECT platinum FROM {table} WHERE id = {CID}");
+        let row = db.raw(&q).await;
+        let row = String::from_utf8_lossy(row[0][0].as_ref().unwrap())
+            .parse()
+            .unwrap();
+        *out.lock().unwrap() = Some(row);
+    })
+    .await;
+    *seen.lock().unwrap()
+}
+
+/// The row was spent from after the save was queued: the pay is added to what is there.
+#[tokio::test]
+async fn a_late_pay_does_not_bring_spent_coin_back() {
+    if let Some(row) = late_pay(2, |_| {}).await {
+        assert_eq!(row, 3);
+    }
+}
+
+#[tokio::test]
+async fn a_pay_whose_commit_reply_is_lost_is_paid_once() {
+    if let Some(row) = late_pay(5, |f| arm(f, Cut::CommitReply)).await {
+        assert_eq!(row, 6);
+    }
+}

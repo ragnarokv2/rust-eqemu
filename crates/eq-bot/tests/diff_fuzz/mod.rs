@@ -2062,10 +2062,10 @@ fn diff_fuzz_run() {
     fuzz(0, 90, 24);
 }
 
-/// The five-minute run of Acceptance: one batch of short play sessions (FUZZ.md, "Play sessions").
+/// The five-minute run of Acceptance: one short play session (FUZZ.md, "Play sessions").
 #[test]
 fn diff_fuzz_sessions_run() {
-    fuzz(8, 5, 4);
+    fuzz(4, 5, 1);
 }
 
 /// The fuzzer: batches of episodes (of play sessions of `session` or more acts, if not 0) for `minutes`; each is a

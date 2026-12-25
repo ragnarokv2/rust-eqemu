@@ -86,7 +86,15 @@ may use it, so it was not removed.
   (zone/zone.cpp:2068).
 - `GetHateDamageTop` ignores its `other` argument (zone/hate_list.cpp:135-143).
 - api_service `account_age` / `account_creation` return 0 (zone/api_service.cpp:608).
-- `#set haste` on a bot target (zone/gm_commands/set/set_haste.cpp:30) does not save the bot's haste.
-- C++ `LinkDead()` also clears proximities and more (zone/client.cpp:718); only the guild part was compared.
-- Unverified: leaving a group may not reset a bot's follow target (zone/bot.cpp:4215-4241); the feigned-owner branch of a
-  merc (zone/attack.cpp:3217-3225); Lua `IsSitting` of a moving merc (zone/merc.cpp:3914-3921).
+- Unverified: Lua `IsSitting` of a moving merc (zone/merc.cpp:3914-3921).
+
+## Fixed from this list
+
+| What | C++ | Outcome |
+|---|---|---|
+| Leaving from the respawn window saves the bind point | zone/client.cpp:771 (`~Client`) | connected in `client_destroy` |
+| `#set haste` on a bot target saves the bot's haste | zone/gm_commands/set/set_haste.cpp:30 | connected |
+| A bot's feigning owner goes to the feign memory | zone/attack.cpp:3204 | connected |
+
+Compared and already matching: the rest of `LinkDead()` (zone/client.cpp:718), the feigned-owner branch of a merc
+(zone/attack.cpp:3217-3225, `merc_owner_joins_hate`), the bot follow reset on leaving a group (zone/bot.cpp:4215-4241).

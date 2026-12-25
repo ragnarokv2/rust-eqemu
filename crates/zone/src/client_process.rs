@@ -665,23 +665,6 @@ impl Server {
         self.trade_cancel_for(id, false).await;
         self.quest_clear_all_proximities(id);
         self.write_offline(id).await;
-        let guild_info = self.cl(id).and_then(|c| {
-            if c.is_in_a_guild() {
-                Some((c.name.clone(), c.guild_id))
-            } else {
-                None
-            }
-        });
-        if let Some((name, gid)) = guild_info {
-            self.queue_member_online(cid, false).await;
-            crate::guilds::GuildManager::send_member_update_to_world(
-                &self.world,
-                &name,
-                gid,
-                0,
-                crate::unix_now() as u32,
-            );
-        }
         // a client that zones stays a member online; one that logs out is offline
         if self.cl(id).is_some_and(|c| !c.zoning) {
             self.dz_set_member_status(cid, crate::dz_db::status::OFFLINE);
@@ -1077,6 +1060,21 @@ impl Server {
                 "Client [{}] was destroyed before reaching the connected state: {:?}",
                 String::from_utf8_lossy(&c.name),
                 c.conn_state
+            );
+        }
+        // ~Client: a member that leaves the game, not one that zones, is offline
+        if let Some((cid, name, gid)) = self
+            .cl(id)
+            .filter(|c| c.is_in_a_guild() && !c.zoning)
+            .map(|c| (c.character_id, c.name.clone(), c.guild_id))
+        {
+            self.queue_member_online(cid, false).await;
+            crate::guilds::GuildManager::send_member_update_to_world(
+                &self.world,
+                &name,
+                gid,
+                0,
+                crate::unix_now() as u32,
             );
         }
         self.client_update_who(id, 2);
@@ -1823,6 +1821,34 @@ mod zone_line_tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.name = name.to_vec();
         s.entity.add_client(c)
+    }
+
+    /// UpdateDbMemberOnline(false) is ~Client's (client.cpp:718), not OnDisconnect's: a member that zones or goes
+    /// linkdead stays online. Before, every disconnect marked it offline.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_guild_member_goes_offline_only_when_it_leaves_the_game() {
+        for (zoning, gone) in [(true, true), (false, false), (false, true)] {
+            let (mut s, _rx) = server(0, dead_db(), vec![]);
+            let (world, mut sent) = crate::servertalk::test_link();
+            s.world = world;
+            let a = connected(&mut s, b"Member");
+            let c = s.cl(a).unwrap();
+            c.guild_id = 5;
+            c.zoning = zoning;
+            s.on_disconnect(a, false).await;
+            if gone {
+                s.client_destroy(a).await;
+            }
+            let mut updates = 0;
+            while let Ok(m) = sent.try_recv() {
+                updates += usize::from(m.windows(6).any(|w| w == b"Member"));
+            }
+            assert_eq!(
+                updates,
+                usize::from(!zoning && gone),
+                "zoning {zoning} gone {gone}"
+            );
+        }
     }
 
     /// The RoF2 client sends OP_DeleteSpawn when it zones and waits for the OP_LogoutReply before it

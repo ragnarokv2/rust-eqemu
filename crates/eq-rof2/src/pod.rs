@@ -19,7 +19,13 @@ unsafe impl<T: Pod, const N: usize> Pod for [T; N] {}
 
 pub(crate) fn is_pod<T: Pod>(_: T) {}
 
-/// `Pod` for a `repr(C, packed)` struct. Compiles only if every field is listed and is `Pod`.
+/// The size of the field a `|x: Struct| x.field` names
+pub(crate) const fn field_size<S, F>(_: fn(S) -> F) -> usize {
+    core::mem::size_of::<F>()
+}
+
+/// `Pod` for a `repr(C, packed)` struct. Compiles only if every field is listed and is `Pod`,
+/// and nothing lies between them.
 macro_rules! pod {
     ($t:ident { $($f:ident),* }) => {
         const _: () = {
@@ -27,8 +33,10 @@ macro_rules! pod {
                 let $t { $($f),* } = x;
                 $($crate::pod::is_pod($f);)*
             }
+            // no padding: `bytes` would read it uninitialized
+            assert!(core::mem::size_of::<$t>() == 0 $(+ $crate::pod::field_size(|x: $t| x.$f))*);
         };
-        // SAFETY: packed, so no padding (the struct's size is asserted beside it); the fields are checked above.
+        // SAFETY: checked above: every field is Pod, and their sizes add up to the struct's, so no padding.
         unsafe impl $crate::pod::Pod for $t {}
     };
 }

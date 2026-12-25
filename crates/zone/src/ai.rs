@@ -599,28 +599,24 @@ impl Server {
         if !self.zone.as_ref().is_some_and(|z| z.can_combat) {
             return;
         }
-        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
-        // scan timers of npc_aggro NPCs start with a random delay (AI_Start)
-        for &id in &ids {
-            let rules = &self.rules;
-            let Some(z) = self.zone.as_mut() else { return };
-            if let Some(n) = self.entity.npcs.get_mut(&id)
-                && n.npc_aggro
-                && n.ai.scan_area.is_none()
-            {
+        // scan timers of npc_aggro NPCs start with a random delay (AI_Start), drawn in id order
+        let Some(z) = self.zone.as_mut() else { return };
+        for n in self.entity.npcs.values_mut() {
+            if n.npc_aggro && n.ai.scan_area.is_none() {
                 n.ai.scan_area = Some(crate::aggro::new_scan_timer(
                     z.spawns.random.as_mut(),
-                    rules,
+                    &self.rules,
                 ));
             }
         }
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
             self.ai_pass(id);
         }
     }
 
     fn ai_pass(&mut self, id: u16) {
-        let Some(n) = self.entity.npcs.get(&id) else {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
         // (a bot has Bot::AI_Process of its own: bot/ai.rs; a merc has Merc::AI_Process, merc_process.rs: the NPC-only
@@ -629,6 +625,18 @@ impl Server {
             return;
         }
         let (engaged, asleep) = (!n.combat.hate.is_empty(), n.asleep);
+        // idle with nothing to announce: only the tic timer (below) is left to ask
+        if !engaged
+            && !n.ai.engaged
+            && !n.ai.combat_event
+            && n.player_state & AGGRESSIVE == 0
+            && n.mob.combat.stun.is_active() == (n.player_state & crate::bash_stun::STUNNED != 0)
+        {
+            if !asleep && n.ai.tic.check() && n.ai.currently_fleeing {
+                self.process_flee(id);
+            }
+            return;
+        }
         if !asleep {
             self.sync_stun_state(id);
         }

@@ -1,21 +1,21 @@
 # Hand entries for rows the scan cannot decide. Columns: inventory, unit, present or excluded, a path, a text. For present the path must exist and contain the text; for excluded the path is empty and the text is the reason. `eq-ledger write` refuses an entry whose path or text is gone, or that names no row.
 inventory	unit	state	path	text
-lua-api	HateList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetHateList"
-lua-api	HateEntry.ent (property)	present	crates/eq-quest-lua/src/api.rs	h.set("ent"
-lua-api	HateEntry.damage (property)	present	crates/eq-quest-lua/src/api.rs	h.set("damage"
-lua-api	HateEntry.hate (property)	present	crates/eq-quest-lua/src/api.rs	h.set("hate"
-lua-api	HateEntry.frenzy (property)	present	crates/eq-quest-lua/src/api.rs	h.set("frenzy"
-lua-api	HateEntry.null (property)	present	crates/eq-quest-lua/src/api.rs	h.set("null"
-lua-api	HateEntry.valid (property)	present	crates/eq-quest-lua/src/api.rs	h.set("valid"
-lua-api	ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Client))
-lua-api	NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, npc_list(&l.host))
-lua-api	CorpseList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Corpse))
-lua-api	DoorList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetDoorsList"
-lua-api	ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList"
-lua-api	SpawnList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnList"
+lua-api	HateList.entries (property)	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetHateList"
+lua-api	HateEntry.ent (property)	present	crates/eq-quest-lua/src/api/ent.rs	h.set("ent"
+lua-api	HateEntry.damage (property)	present	crates/eq-quest-lua/src/api/ent.rs	h.set("damage"
+lua-api	HateEntry.hate (property)	present	crates/eq-quest-lua/src/api/ent.rs	h.set("hate"
+lua-api	HateEntry.frenzy (property)	present	crates/eq-quest-lua/src/api/ent.rs	h.set("frenzy"
+lua-api	HateEntry.null (property)	present	crates/eq-quest-lua/src/api/ent.rs	h.set("null"
+lua-api	HateEntry.valid (property)	present	crates/eq-quest-lua/src/api/ent.rs	h.set("valid"
+lua-api	ClientList.entries (property)	present	crates/eq-quest-lua/src/api/entity_list.rs	l.list(lua, l.host.entities(EntKind::Client))
+lua-api	NPCList.entries (property)	present	crates/eq-quest-lua/src/api/entity_list.rs	l.list(lua, npc_list(&l.host))
+lua-api	CorpseList.entries (property)	present	crates/eq-quest-lua/src/api/entity_list.rs	l.list(lua, l.host.entities(EntKind::Corpse))
+lua-api	DoorList.entries (property)	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetDoorsList"
+lua-api	ObjectList.entries (property)	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetObjectList"
+lua-api	SpawnList.entries (property)	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetSpawnList"
 lua-api	CorpseLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetLootList"
 dev-tools	utils/scripts/generators/repository-generator.pl	present	crates/eqdb-gen/src/main.rs	base_
-lua-api	MobList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobList"
+lua-api	MobList.entries (property)	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetMobList"
 dev-tools	utils/scripts/opcode_scripts/conf_to_oplist.pl	present	crates/eq-devtools/src/main.rs	"conf-to-oplist" =>
 dev-tools	utils/scripts/opcode_scripts/oplist_to_conf.pl	present	crates/eq-devtools/src/main.rs	"oplist-to-conf" =>
 dev-tools	utils/scripts/struct_fields.sh	present	crates/eq-devtools/src/main.rs	"struct-fields" =>
@@ -712,13 +712,13 @@ functions	zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	
 functions	zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/leadership.rs	(String::new(), 0)
 functions	zone/groups.cpp Group::DelegateMainAssist	present	crates/zone/src/group_roles.rs	/// Group::DelegateMainTank / DelegateMainAssist / DelegatePuller
 functions	zone/groups.cpp Group::DelegatePuller	present	crates/zone/src/group_roles.rs	/// Group::DelegateMainTank / DelegateMainAssist / DelegatePuller
-functions	zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAverageLevel", |_, g, ()| {
+functions	zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api/group.rs	m.add_method("GetAverageLevel", |_, g, ()| {
 functions	zone/groups.cpp Group::GetBotList	excluded		S1 bots
 functions	zone/groups.cpp Group::GetClientList	excluded		S1 bots
 functions	zone/groups.cpp Group::GetClientNameByIndex	present	crates/zone/src/adventure.rs	g.members.iter().map(|m| m.name.clone()).collect()
 functions	zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	let mut highest_level: u8 = 1;
 functions	zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	"Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
-functions	zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLowestLevel", |_, g, ()| {
+functions	zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api/group.rs	m.add_method("GetLowestLevel", |_, g, ()| {
 functions	zone/groups.cpp Group::GetMemberList	excluded		S1 bots
 functions	zone/groups.cpp Group::GetNumberNeedingHealedInGroup	excluded		S2 mercenaries
 functions	zone/groups.cpp Group::GetRawBotList	excluded		S1 bots
@@ -742,7 +742,7 @@ functions	zone/groups.cpp Group::SetGroupPullerTarget	present	crates/zone/src/gr
 functions	zone/groups.cpp Group::SetGroupTankTarget	present	crates/zone/src/group_roles.rs	/// Group::SetGroupAssistTarget / SetGroupTankTarget / SetGroupPullerTarget
 functions	zone/groups.cpp Group::SetMainAssist	present	crates/zone/src/groups.rs	group.roles.main_assist = row.assist;
 functions	zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	group.roles.puller = row.puller;
-functions	zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	// TeleportGroup(sender, zone_id, instance_id, x, y, z, h): every client member but the sender
+functions	zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api/group.rs	// TeleportGroup(sender, zone_id, instance_id, x, y, z, h): every client member but the sender
 functions	zone/groups.cpp Group::UnDelegateMainAssist	present	crates/zone/src/group_roles.rs	/// Group::UnDelegateMainTank / UnDelegateMainAssist / UnDelegatePuller
 functions	zone/groups.cpp Group::UnDelegatePuller	present	crates/zone/src/group_roles.rs	/// Group::UnDelegateMainTank / UnDelegateMainAssist / UnDelegatePuller
 functions	zone/groups.cpp Group::UpdatePlayer	present	crates/zone/src/groups.rs	pub async fn client_connect_group(&mut self, id: u16) {
@@ -755,7 +755,7 @@ functions	zone/raids.cpp Raid::CheckGroupMentor	excluded		trivial: only caches t
 functions	zone/raids.cpp Raid::ClearGroupMentor	present	crates/zone/src/leadership.rs	(String::new(), 0)
 functions	zone/raids.cpp Raid::EmptyRaidMembers	present	crates/zone/src/raids.rs	let mut raid = Raid::new(rid, "");
 functions	zone/raids.cpp Raid::FindNextRaidDelegateSlot	present	crates/zone/src/raid_roles.rs	let slot = taken.iter().position(|n| n.is_empty());
-functions	zone/raids.cpp Raid::GetClientByIndex	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByIndex", |lua, r, i: i64| {
+functions	zone/raids.cpp Raid::GetClientByIndex	present	crates/eq-quest-lua/src/api/raid.rs	m.add_method("GetClientByIndex", |lua, r, i: i64| {
 functions	zone/raids.cpp Raid::GetClientNameByIndex	present	crates/zone/src/adventure.rs	r.members.iter().map(|m| m.name.clone()).collect()
 functions	zone/raids.cpp Raid::GetGroupLeader	present	crates/zone/src/raids.rs	pub fn group_leader(&self, gid: u32) -> Option<&RaidMember> {
 functions	zone/raids.cpp Raid::GetHighestLevel	present	crates/zone/src/raids.rs	let highest = r.members.iter().map(|m| m.level).max().unwrap_or(1);
@@ -770,13 +770,13 @@ functions	zone/raids.cpp Raid::IsAssister	present	crates/zone/src/raid_roles.rs	
 functions	zone/raids.cpp Raid::IsEngaged	excluded		S1 bots
 functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	m.add_method("IsGroupLeader", |_, r, who: mlua::Value| {
 functions	zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_is_marker(&self, rid: u32, name: &str) -> bool {
-functions	zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsRaidMember", |_, r, who: Value| {
+functions	zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api/raid.rs	m.add_method("IsRaidMember", |_, r, who: Value| {
 functions	zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
 functions	zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	// a raid holds its members by name (nothing for MemberZoned to clear)
 functions	zone/raids.cpp Raid::Process	excluded		trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result
 functions	zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	fn raid_queue(&mut self, rid: u32, op: EmuOp, data: &[u8]) {
 functions	zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	pub fn new(id: u32, leader: &str) -> Self {
-functions	zone/raids.cpp Raid::RaidCount	present	crates/eq-quest-lua/src/api.rs	m.add_method("RaidCount", |_, r, ()| Ok(r.members.len()));
+functions	zone/raids.cpp Raid::RaidCount	present	crates/eq-quest-lua/src/api/raid.rs	m.add_method("RaidCount", |_, r, ()| Ok(r.members.len()));
 functions	zone/raids.cpp Raid::RaidGroupSay	present	crates/zone/src/raids.rs	pub fn send_raid_chat(
 functions	zone/raids.cpp Raid::RaidSay	present	crates/zone/src/raids.rs	pub fn send_raid_chat(
 functions	zone/raids.cpp Raid::SaveRaidLeaderAA	present	crates/zone/src/leadership.rs	async fn raid_save_aas(&self, rid: u32, gid: u32, ranks: [u32; 16]) {
@@ -818,12 +818,12 @@ functions	zone/raids.cpp Raid::~Raid	excluded		trivial: empty destructor
 functions	zone/inventory.cpp Bot::GetAugmentIDAt	excluded		S1 bots
 functions	zone/inventory.cpp Bot::GetItemIDAt	excluded		S1 bots
 functions	zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	present	crates/zone/src/barter.rs	fn barter_room_all(
-functions	zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
+functions	zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
 functions	zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/client.rs	s.equipment_tint.Slot[m].Color = if tint != 0 { tint } else { item.Color };
 functions	zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	.get(InventoryProfile::calc_slot_from_material(m as u8));
-functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| item_id_at(e, slot));
+functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| item_id_at(e, slot));
 functions	zone/inventory.cpp Client::GetItemLinkHash	excluded		no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)
-functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	fn walk<'a>(
+functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26/items.rs	fn walk<'a>(
 functions	zone/inventory.cpp Client::PutItemInInventoryWithStacking	present	crates/zone/src/barter.rs	async fn barter_give(
 functions	zone/inventory.cpp Client::SendItemLink	excluded		S4 client versions other than RoF2
 functions	zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	self.send_item_packet(id, slot, &inst, packet_type::TRADE);
@@ -1107,7 +1107,7 @@ functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGMs	present	crates/wor
 functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGuild	present	crates/world/src/zones.rs	pub fn zones_send_with_guild(
 functions	world/zonelist.cpp ZSList::SendTimeSync	present	crates/world/src/zones.rs	pub fn zones_send_time_sync(
 functions	world/zonelist.cpp ZSList::SetLockedZone	present	crates/world/src/zones.rs	pub fn set_locked_zone(
-functions	world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones.rs	&format!("Worldserver Uptime | {t}"),
+functions	world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones/messages.rs	&format!("Worldserver Uptime | {t}"),
 functions	world/zonelist.cpp ZSList::ZSList	present	crates/world/src/world.rs	locked_zones: [0; MAX_LOCKED_ZONES],
 functions	world/zonelist.cpp ZSList::getZoneServerList	present	crates/world/src/world.rs	pub zs: Vec<ZoneServer>,
 functions	world/zonelist.cpp ZSList::~ZSList	excluded		trivial: empty destructor
@@ -1117,8 +1117,8 @@ functions	world/zoneserver.cpp ZoneServer::SendGroupIDs	present	crates/world/src
 functions	world/zoneserver.cpp ZoneServer::SendKeepAlive	excluded		no caller: grep of world/ zone/ common/ for SendKeepAlive finds only the declaration and definition
 functions	world/zoneserver.cpp ZoneServer::ZoneServer	present	crates/world/src/zones.rs	pub fn zones_add(
 functions	world/zoneserver.cpp ZoneServer::~ZoneServer	present	crates/world/src/zones.rs	self.cle_remove_zs_ref(id);
-functions	zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
-functions	zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+functions	zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api/raid.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+functions	zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api/raid.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
 functions	zone/client.cpp CLIENTPACKET::CLIENTPACKET	excluded		trivial: constructor that only sets the app pointer and ack flag of the held-packet record; Rust holds (opcode, bytes) pairs in Client::pending
 functions	zone/client.cpp CLIENTPACKET::~CLIENTPACKET	excluded		trivial: destructor that only frees the held packet; the Rust (opcode, bytes) pairs in Client::pending drop themselves
 functions	zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn process_xtarget_auto_haters(
@@ -1164,14 +1164,14 @@ functions	zone/client.cpp Client::GetEXPModifier	present	crates/eq-quest-lua/src
 functions	zone/client.cpp Client::GetEXPPercentage	present	crates/zone/src/quest_mob_get.rs	"GetEXPPercentage" => {
 functions	zone/client.cpp Client::GetExpedition	present	crates/zone/src/quest_instances.rs	ExpCall::ByCharacter(cid) => {
 functions	zone/client.cpp Client::GetGroupAAs	present	crates/zone/src/leadership.rs	let all = self.entity.clients[&l].pp.leader_abilities.ranks;
-functions	zone/client.cpp Client::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetIPExemption"
-functions	zone/client.cpp Client::GetInventorySlots	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetInventorySlots"
+functions	zone/client.cpp Client::GetIPExemption	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetIPExemption"
+functions	zone/client.cpp Client::GetInventorySlots	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetInventorySlots"
 functions	zone/client.cpp Client::GetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	"GetItemCooldown" => {
-functions	zone/client.cpp Client::GetLDoNLossesTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNLossesTheme"
-functions	zone/client.cpp Client::GetLDoNPointsTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNPointsTheme"
-functions	zone/client.cpp Client::GetLDoNWinsTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNWinsTheme"
+functions	zone/client.cpp Client::GetLDoNLossesTheme	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetLDoNLossesTheme"
+functions	zone/client.cpp Client::GetLDoNPointsTheme	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetLDoNPointsTheme"
+functions	zone/client.cpp Client::GetLDoNWinsTheme	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetLDoNWinsTheme"
 functions	zone/client.cpp Client::GetLearnedDisciplines	present	crates/zone/src/quest_mob_get.rs	"GetLearnedDisciplines" => {
-functions	zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMemmedSpells"
+functions	zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetMemmedSpells"
 functions	zone/client.cpp Client::GetMoney	present	crates/zone/src/quest_mob_get.rs	"GetMoney" => {
 functions	zone/client.cpp Client::GetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	let eid = self.gm_tools.object.get(&id).copied().unwrap_or(0);
 functions	zone/client.cpp Client::GetRaidAAs	present	crates/zone/src/leadership.rs	g.copy_from_slice(&all[16..]);
@@ -1182,18 +1182,18 @@ functions	zone/client.cpp Client::GotoPlayerRaid	present	crates/zone/src/quest_g
 functions	zone/client.cpp Client::GuildBankDepositAck	present	crates/zone/src/guild_bank.rs	fn bank_deposit_ack(
 functions	zone/client.cpp Client::HasDzLockout	present	crates/zone/src/data_bucket.rs	DataCall::HasDzLockout {
 functions	zone/client.cpp Client::HasMoney	present	crates/zone/src/barter.rs	if total > b.get_carried_money() {
-functions	zone/client.cpp Client::HasRecipeLearned	present	crates/eq-quest-lua/src/api.rs	m.add_method("HasRecipeLearned"
+functions	zone/client.cpp Client::HasRecipeLearned	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("HasRecipeLearned"
 functions	zone/client.cpp Client::IncStats	present	crates/zone/src/quest_mob_get.rs	"SetStats" 
 functions	zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_refresh_client(
 functions	zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/gmcmd_rest26.rs	let enabled = c.dev_tools_enabled && c.get_gm() && self.rules.b("World:EnableDevTools");
 functions	zone/client.cpp Client::IsDraggingCorpse	present	crates/zone/src/client.rs	pub fn is_dragging_corpse(
-functions	zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api.rs	("IsEXPEnabled", crate::host::STATE_EXP_ENABLED),
+functions	zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api/ent.rs	("IsEXPEnabled", crate::host::STATE_EXP_ENABLED),
 functions	zone/client.cpp Client::IsLeadershipEXPOn	present	crates/zone/src/leadership.rs	pub(crate) fn leadership_exp_ctx(
 functions	zone/client.cpp Client::IsLockSavePosition	present	crates/zone/src/client_process.rs	if !c.lock_save_position {
 functions	zone/client.cpp Client::IsXTarget	present	crates/zone/src/xtargets.rs	pub fn has(&self, id: u16) -> bool {
 functions	zone/client.cpp Client::JoinGroupXTargets	present	crates/zone/src/xtargets.rs	fn xtarget_haters(
 functions	zone/client.cpp Client::KeyRingClear	present	crates/zone/src/data_bucket.rs	DataCall::KeyRingClear { char_id } => {
-functions	zone/client.cpp Client::KeyRingList	present	crates/eq-quest-lua/src/api.rs	m.add_method("KeyRingList"
+functions	zone/client.cpp Client::KeyRingList	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("KeyRingList"
 functions	zone/client.cpp Client::KeyRingRemove	present	crates/zone/src/data_bucket.rs	DataCall::KeyRingRemove { char_id, item_id } => {
 functions	zone/client.cpp Client::LeaveGroupXTargets	present	crates/zone/src/xtargets.rs	fn xtarget_haters(
 functions	zone/client.cpp Client::LeaveRaidXTargets	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
@@ -1205,7 +1205,7 @@ functions	zone/client.cpp Client::PlayMP3	present	crates/zone/src/quest_mob_ops.
 functions	zone/client.cpp Client::ProcessAlternateCurrencyQueue	present	crates/zone/src/alt_currency.rs	async fn ensure_alt_currency(
 functions	zone/client.cpp Client::ProcessInspectRequest	present	crates/zone/src/ops_b.rs	async fn process_inspect_request(
 functions	zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	// ZoneDatabase::SetCharacterFactionLevel(char, faction, 0, 0)
-functions	zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api.rs	client_only(e, "RemoveAlternateCurrencyValue")?;
+functions	zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api/ent.rs	client_only(e, "RemoveAlternateCurrencyValue")?;
 functions	zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	if c.xt.slots[i].id != 0 && !haters.contains(&c.xt.slots[i].id) {
 functions	zone/client.cpp Client::RemoveDynamicZoneID	excluded		trivial: only erases the id from the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
 functions	zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	db.dz_remove_character_lockouts(*cid, expedition, event)
@@ -1311,7 +1311,7 @@ functions	zone/aa.cpp Zone::GetAlternateAdvancementRank	present	crates/zone/src/
 functions	zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	SetPEQZoneFlag / ClearPEQZoneFlag
 functions	zone/zoning.cpp Client::SetPEQZoneFlag	present	crates/zone/src/data_bucket.rs	SetPEQZoneFlag / ClearPEQZoneFlag
 functions	zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	// Client::SetZoneFlag / ClearZoneFlag
-functions	zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api.rs	m.add_method("HasZoneFlag"
+functions	zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("HasZoneFlag"
 functions	zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	/// Mob::Gate: a client goes to the bind
 functions	zone/zoning.cpp NPC::Gate	present	crates/zone/src/bind_effects.rs	self.message_close_string(from, range, CHAT_SPELLS, GATES, &[&name]);
 functions	zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	// GoToDeath: to the bind point
@@ -1345,7 +1345,7 @@ functions	zone/hate_list.cpp HateList::IsEntOnHateList	present	crates/zone/src/h
 functions	zone/hate_list.cpp HateList::IsHateListEmpty	present	crates/zone/src/hate_list.rs	pub fn is_empty(&self) -> bool {
 functions	zone/hate_list.cpp HateList::RemoveEntFromHateList	present	crates/zone/src/hate_list.rs	pub fn remove(&mut self, id: u16) {
 functions	zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/hate_list.rs	pub fn clear(&mut self) {
-functions	zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetHateListCount"
+functions	zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetHateListCount"
 functions	zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	GetFilteredHateList() with no filter
 functions	zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	fn hate_random(&mut self, id: u16) -> Option<u16> {
 functions	zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	hate_list.GetSummonedPetCountOnHateList()
@@ -1496,38 +1496,38 @@ functions	zone/entity.cpp EntityList::CanAddHateForMob	present	crates/eq-quest-l
 functions	zone/entity.cpp EntityList::DeleteNPCCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, player) in [("DeleteNPCCorpses", false), ("DeletePlayerCorpses", true)] {
 functions	zone/entity.cpp EntityList::DeletePlayerCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, player) in [("DeleteNPCCorpses", false), ("DeletePlayerCorpses", true)] {
 functions	zone/entity.cpp EntityList::DoubleAggro	present	crates/eq-quest-lua/src/act_api.rs	for (name, double) in [("HalveAggro", false), ("DoubleAggro", true)] {
-functions	zone/entity.cpp EntityList::EntityList	present	crates/eq-quest-lua/src/api.rs	crate::bindings::class_lookup(lua, &["EntityList"], key)
+functions	zone/entity.cpp EntityList::EntityList	present	crates/eq-quest-lua/src/api/entity_list.rs	crate::bindings::class_lookup(lua, &["EntityList"], key)
 functions	zone/entity.cpp EntityList::Fighting	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("Fighting", |_, l, who: Option<AnyUserData>| {
-functions	zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
+functions	zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api/entity_list.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
 functions	zone/entity.cpp EntityList::GetClientByAccID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetClientByAccID", |lua, l, acct: u32| {
-functions	zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByCharID", |lua, l, cid: u32| {
-functions	zone/entity.cpp EntityList::GetClientByName	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByName", |lua, l, name: String| {
-functions	zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientList", |lua, l, ()| {
-functions	zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetCorpseList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetClientByCharID", |lua, l, cid: u32| {
+functions	zone/entity.cpp EntityList::GetClientByName	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetClientByName", |lua, l, name: String| {
+functions	zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetClientList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetCorpseList", |lua, l, ()| {
 functions	zone/entity.cpp EntityList::GetDoorsByDBID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetDoorsByDBID", |lua, l, db_id: u32| {
-functions	zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
-functions	zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetDoorsList", |lua, l, ()| {
-functions	zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetGroupByClient", |lua, l, c: Option<AnyUserData>| {
-functions	zone/entity.cpp EntityList::GetGroupByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetGroupByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api/entity_list.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
+functions	zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetDoorsList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetGroupByClient", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetGroupByID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetGroupByID", |lua, l, id: u32| {
 functions	zone/entity.cpp EntityList::GetGroupByLeaderName	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetGroupByLeaderName", |lua, l, name: String| {
 functions	zone/entity.cpp EntityList::GetGroupByMob	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetGroupByMob", |lua, l, c: Option<AnyUserData>| {
-functions	zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobByNpcTypeID", move |lua, l, id: u32| {
-functions	zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobList", |lua, l, ()| {
-functions	zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
-functions	zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
-functions	zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCList", |lua, l, ()| l.list(lua, npc_list(&l.host)));
+functions	zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetMobByNpcTypeID", move |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetMobList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
+functions	zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetNPCList", |lua, l, ()| l.list(lua, npc_list(&l.host)));
 functions	zone/entity.cpp EntityList::GetNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, in_list) in [("GetNPCsByIDs", false), ("GetNPCsByExcludedIDs", true)] {
-functions	zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectByDBID", |lua, l, db_id: u32| {
-functions	zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList", |lua, l, ()| {
-functions	zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetRaidByClient", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetObjectByDBID", |lua, l, db_id: u32| {
+functions	zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetObjectList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetRaidByClient", |lua, l, c: Option<AnyUserData>| {
 functions	zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetRaidByID", |lua, l, id: u32| {
 functions	zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/entity_list_api.rs	("GetRandomClient", false, true),
 functions	zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	("GetRandomMob", true, true),
 functions	zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	("GetRandomNPC", true, false),
-functions	zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnByID", |lua, l, id: u32| {
-functions	zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetSpawnByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("GetSpawnList", |lua, l, ()| {
 functions	zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	for (name, double) in [("HalveAggro", false), ("DoubleAggro", true)] {
-functions	zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
+functions	zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua/src/api/entity_list.rs	m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
 functions	zone/entity.cpp EntityList::RemoveFromTargets	present	crates/eq-quest-lua/src/entity_list_api.rs	("RemoveFromTargets", ListOp::RemoveFromTargets),
 functions	zone/entity.cpp EntityList::ReplaceWithTarget	present	crates/eq-quest-lua/src/entity_list_api.rs	"ReplaceWithTarget",
 functions	zone/entity.cpp EntityList::SignalAllClients	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("SignalAllClients", |_, l, signal: i32| {
@@ -1543,7 +1543,7 @@ functions	zone/entity.cpp EntityList::TrapProcess	present	crates/zone/src/traps.
 functions	zone/entity.cpp Entity::CheckCoordLosNoZLeaps	present	crates/zone/src/ai.rs	// CheckCoordLosNoZLeaps(x, y, z, rx, ry, rz, 1.0): both ends 5 up
 functions	zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	// AddLootToNPCS: not pets, chests or the untargetable, spread one at a time
 functions	zone/entity.cpp EntityList::AddToSpawnQueue	present	crates/zone/src/zone_npcs.rs	// AddToSpawnQueue
-functions	zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api.rs	// CameraEffect(duration, intensity[, client[, global]])
+functions	zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api/ent.rs	// CameraEffect(duration, intensity[, client[, global]])
 functions	zone/entity.cpp EntityList::ClearAreas	present	crates/eq-quest-lua/src/act_api.rs	ClearAreas,
 functions	zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	//! ConeDirectional; entity.cpp: GetTargetsForConeArea): from the spell's target type to the entities
 functions	zone/entity.cpp EntityList::LimitAddNPC	present	crates/zone/src/zone_npcs.rs	// LimitAddNPC (after AddNPC: it needs the entity id)
@@ -1637,11 +1637,11 @@ functions	zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacon
 functions	zone/beacon.cpp Beacon::~Beacon	excluded		a destructor
 functions	zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	pub(crate) async fn summon_horse(&mut self, id: u16, spell_id: u16) {
 functions	zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	A horse spell (spell effect 113) names a row of the `horses` table
-functions	zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
-functions	zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
-functions	zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
-functions	zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetFirstLootSlotByItemID"
-functions	zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLootItemIDBySlot"
+functions	zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api/ent.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api/ent.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api/ent.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetFirstLootSlotByItemID"
+functions	zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("GetLootItemIDBySlot"
 functions	zone/pets.cpp Mob::HasPet	present	crates/eq-quest-lua/src/get_api.rs	("HasPet", Mob, Bool),
 functions	zone/pets.cpp Mob::MakePet	present	crates/zone/src/pets.rs	`MakePet(spell_id, spell.teleport_zone)`
 functions	zone/pets.cpp Mob::SetPetID	present	crates/zone/src/pets.rs	// Depop(false), SetPetID(0)
@@ -1658,8 +1658,8 @@ functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterMaterialColor	present	cra
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterMemorizedSpell	present	crates/zone/src/spell_book.rs	"DeleteCharacterMemorizedSpell",
 functions	zone/zonedb.cpp ZoneDatabase::DeleteMerchantTemp	present	crates/zone/src/merchant.rs	"DeleteMerchantTemp",
 functions	zone/zonedb.cpp ZoneDatabase::DeleteWorldContainer	present	crates/zone/src/tradeskills.rs	// DeleteWorldContainer
-functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
-functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
+functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26/items.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
+functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
 functions	zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	present	crates/zone/src/data_bucket.rs	// ZoneDatabase::CountCharacterCorpses / GetCharacterBuriedCorpseCount
 functions	zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	present	crates/zone/src/player_corpse.rs	.inspect_err(|e| failed("GetCharacterCorpseDecayTimer", e))
 functions	zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	present	crates/zone/src/data_bucket.rs	// ZoneDatabase::GetCharacterCorpseCount / GetCharacterCorpseID(character, nth corpse)
@@ -1704,12 +1704,12 @@ functions	zone/zonedb.cpp ZoneDatabase::LoadMercenaryInfo	excluded		S2 mercenari
 functions	zone/zonedb.cpp ZoneDatabase::SaveMercenary	excluded		S2 mercenaries
 functions	zone/zonedb.cpp ZoneDatabase::SaveMercenaryBuffs	excluded		S2 mercenaries
 functions	zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded		a destructor
-functions	zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
-functions	zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26/items.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
 functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterTitleSets	present	crates/zone/src/data_bucket.rs	db.t("player_titlesets")
 functions	zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	present	crates/zone/src/quest_zone_rows.rs	"shutdown_delay" => i(&|z| z.shutdowndelay as i64, 3_600_000),
 functions	common/spdat.cpp CalculateCorruptionCounters	present	crates/zone/src/quest_spell_preds.rs	"calculate_corruption_counters" => n(counters(s, se::CORRUPTION_COUNTER)),
@@ -1797,15 +1797,15 @@ functions	common/item_instance.cpp EQ::ItemInstance::Clear	present	crates/zone/s
 functions	common/item_instance.cpp EQ::ItemInstance::ClearByFlags	present	crates/zone/src/item_instance.rs	pub fn clear_by_flags(&mut self, is_nodrop: ByFlag, is_norent: ByFlag) {
 functions	common/item_instance.cpp EQ::ItemInstance::ClearTimers	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method_mut("ClearTimers", |lua, i, ()| {
 functions	common/item_instance.cpp EQ::ItemInstance::ContainsAugmentByID	present	crates/zone/src/item_instance.rs	pub fn contains_augment_by_id(&self, item_id: u32) -> bool {
-functions	common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("CountAugmentByID", |_, i, id: u32| {
+functions	common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	present	crates/eq-quest-lua/src/api/item_inst.rs	m.add_method("CountAugmentByID", |_, i, id: u32| {
 functions	common/item_instance.cpp EQ::ItemInstance::DeleteCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method_mut("DeleteCustomData", |lua, i, k: String| {
 functions	common/item_instance.cpp EQ::ItemInstance::FirstOpenSlot	present	crates/zone/src/item_instance.rs	pub fn first_open_slot(&self) -> u8 {
 functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentEvolveUniqueID	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetAugmentEvolveUniqueID", |_, i, slot: usize| {
-functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentIDs", |lua, i, ()| {
-functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentItemID", |_, i, slot: usize| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	present	crates/eq-quest-lua/src/api/item_inst.rs	m.add_method("GetAugmentIDs", |lua, i, ()| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	present	crates/eq-quest-lua/src/api/item_inst.rs	m.add_method("GetAugmentItemID", |_, i, slot: usize| {
 functions	common/item_instance.cpp EQ::ItemInstance::GetCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetCustomData", |_, i, key: String| {
 functions	common/item_instance.cpp EQ::ItemInstance::GetCustomDataString	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetCustomDataString", |_, i, ()| {
-functions	common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemID", |_, i, ()| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api/item_inst.rs	m.add_method("GetItemID", |_, i, ()| {
 functions	common/item_instance.cpp EQ::ItemInstance::GetTotalItemCount	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetTotalItemCount", |_, i, ()| {
 functions	common/item_instance.cpp EQ::ItemInstance::IsAmmo	present	crates/zone/src/item_instance.rs	pub fn is_ammo(&self) -> bool {
 functions	common/item_instance.cpp EQ::ItemInstance::IsAugmentable	present	crates/zone/src/item_instance.rs	pub fn is_augmentable(&self) -> bool {
@@ -1995,9 +1995,9 @@ functions	zone/questmgr.cpp QuestManager::AssignRaidToInstance	present	crates/eq
 functions	zone/questmgr.cpp QuestManager::AssignToInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("assign_to_instance", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::AssignToInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("assign_to_instance_by_char_id", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::CheckInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("check_instance_by_char_id", |inn, a, arg| {
-functions	zone/questmgr.cpp QuestManager::CreateDoor	present	crates/eq-quest-lua/src/api.rs	def!("create_door", |_l,
-functions	zone/questmgr.cpp QuestManager::CreateGroundObject	present	crates/eq-quest-lua/src/api.rs	def!("create_ground_object", |_l,
-functions	zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	present	crates/eq-quest-lua/src/api.rs	def!("create_ground_object_from_model", |_l,
+functions	zone/questmgr.cpp QuestManager::CreateDoor	present	crates/eq-quest-lua/src/api/eq.rs	def!("create_door", |_l,
+functions	zone/questmgr.cpp QuestManager::CreateGroundObject	present	crates/eq-quest-lua/src/api/eq.rs	def!("create_ground_object", |_l,
+functions	zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	present	crates/eq-quest-lua/src/api/eq.rs	def!("create_ground_object_from_model", |_l,
 functions	zone/questmgr.cpp QuestManager::CreateInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("create_instance", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::DestroyInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("destroy_instance", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::DisableRecipe	present	crates/eq-quest-lua/src/recipe_api.rs	("disable_recipe", "recipe_disable"),
@@ -2007,20 +2007,20 @@ functions	zone/questmgr.cpp QuestManager::FlagInstanceByGroupLeader	present	crat
 functions	zone/questmgr.cpp QuestManager::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	function eq.flag_instance_by_raid_leader(zone_id, version)
 functions	zone/questmgr.cpp QuestManager::GetAAEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("get_aa_exp_modifier_by_char_id", true),
 functions	zone/questmgr.cpp QuestManager::GetEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("get_exp_modifier_by_char_id", false),
-functions	zone/questmgr.cpp QuestManager::GetEncounter	present	crates/eq-quest-lua/src/api.rs	def!("get_encounter", |_l, inn, _a: ()| Ok(
+functions	zone/questmgr.cpp QuestManager::GetEncounter	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_encounter", |_l, inn, _a: ()| Ok(
 functions	zone/questmgr.cpp QuestManager::GetInstanceID	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_id", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::GetInstanceIDByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_id_by_char_id", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::GetInstanceTimer	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_timer", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::GetInstanceTimerByID	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_timer_by_id", |inn, a, arg| {
-functions	zone/questmgr.cpp QuestManager::GetPausedTimers	present	crates/eq-quest-lua/src/api.rs	def!("get_paused_timers", |l, inn, a: Option<AnyUserData>| {
+functions	zone/questmgr.cpp QuestManager::GetPausedTimers	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_paused_timers", |l, inn, a: Option<AnyUserData>| {
 functions	zone/questmgr.cpp QuestManager::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recipe_api.rs	("get_recipe_made_count", "recipe_made"),
-functions	zone/questmgr.cpp QuestManager::GetTimers	present	crates/eq-quest-lua/src/api.rs	def!("get_timers", |l, inn, a: Option<AnyUserData>| {
-functions	zone/questmgr.cpp QuestManager::GetZoneID	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_id", |_l, inn, _a: ()| Ok(inn.host.zone_ids().0));
-functions	zone/questmgr.cpp QuestManager::GetZoneLongName	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_long_name", |_l, inn, _a: ()| Ok(inn
-functions	zone/questmgr.cpp QuestManager::GetZoneLongNameByID	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_long_name_by_id", |_l, inn, a: u32| Ok(inn
-functions	zone/questmgr.cpp QuestManager::GetZoneShortName	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_short_name", |_l, inn, _a: ()| Ok(inn
+functions	zone/questmgr.cpp QuestManager::GetTimers	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_timers", |l, inn, a: Option<AnyUserData>| {
+functions	zone/questmgr.cpp QuestManager::GetZoneID	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_zone_id", |_l, inn, _a: ()| Ok(inn.host.zone_ids().0));
+functions	zone/questmgr.cpp QuestManager::GetZoneLongName	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_zone_long_name", |_l, inn, _a: ()| Ok(inn
+functions	zone/questmgr.cpp QuestManager::GetZoneLongNameByID	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_zone_long_name_by_id", |_l, inn, a: u32| Ok(inn
+functions	zone/questmgr.cpp QuestManager::GetZoneShortName	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_zone_short_name", |_l, inn, _a: ()| Ok(inn
 functions	zone/questmgr.cpp QuestManager::HasRecipeLearned	present	crates/eq-quest-lua/src/recipe_api.rs	("has_recipe_learned", "recipe_learned"),
-functions	zone/questmgr.cpp QuestManager::ModifyNPCStat	present	crates/eq-quest-lua/src/api.rs	def!("modify_npc_stat", |_l, inn, a: (String, String)| {
+functions	zone/questmgr.cpp QuestManager::ModifyNPCStat	present	crates/eq-quest-lua/src/api/eq.rs	def!("modify_npc_stat", |_l, inn, a: (String, String)| {
 functions	zone/questmgr.cpp QuestManager::RemoveAllFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("remove_all_from_instance", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::RemoveFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("remove_from_instance", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::RemoveFromInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("remove_from_instance_by_char_id", |inn, a, arg| {
@@ -2031,30 +2031,30 @@ functions	zone/questmgr.cpp QuestManager::SpawnGrid	present	crates/eq-quest-lua/
 functions	zone/questmgr.cpp QuestManager::UpdateInstanceTimer	present	crates/eq-quest-lua/src/instance_api.rs	def!("update_instance_timer", |inn, a, arg| {
 functions	zone/questmgr.cpp QuestManager::ZoneGroup	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, scope) in [("zone", 0u8), ("zone_group", 1), ("zone_raid", 2)] {
 functions	zone/questmgr.cpp QuestManager::ZoneRaid	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, scope) in [("zone", 0u8), ("zone_group", 1), ("zone_raid", 2)] {
-functions	zone/questmgr.cpp QuestManager::activespeakactivity	present	crates/eq-quest-lua/src/api.rs	def!("active_speak_activity", |_l, inn, task: i32| speak(
+functions	zone/questmgr.cpp QuestManager::activespeakactivity	present	crates/eq-quest-lua/src/api/eq.rs	def!("active_speak_activity", |_l, inn, task: i32| speak(
 functions	zone/questmgr.cpp QuestManager::activetasksinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("active_tasks_in_set", "ActiveTasksInSet", true);
-functions	zone/questmgr.cpp QuestManager::addldonloss	present	crates/eq-quest-lua/src/api.rs	("add_ldon_loss", false, false),
-functions	zone/questmgr.cpp QuestManager::addldonpoints	present	crates/eq-quest-lua/src/api.rs	def!("add_ldon_points", |_l, inn, a: (u32, i32)| {
-functions	zone/questmgr.cpp QuestManager::addldonwin	present	crates/eq-quest-lua/src/api.rs	("add_ldon_win", true, false),
+functions	zone/questmgr.cpp QuestManager::addldonloss	present	crates/eq-quest-lua/src/api/eq.rs	("add_ldon_loss", false, false),
+functions	zone/questmgr.cpp QuestManager::addldonpoints	present	crates/eq-quest-lua/src/api/eq.rs	def!("add_ldon_points", |_l, inn, a: (u32, i32)| {
+functions	zone/questmgr.cpp QuestManager::addldonwin	present	crates/eq-quest-lua/src/api/eq.rs	("add_ldon_win", true, false),
 functions	zone/questmgr.cpp QuestManager::aretaskscompleted	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("are_tasks_completed", |_, i, a| {
-functions	zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	def!("attack", |_l, inn, a: String| {
-functions	zone/questmgr.cpp QuestManager::clear_proximity	present	crates/eq-quest-lua/src/api.rs	def!("clear_proximity", |_l, inn, _a: ()| {
+functions	zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api/eq.rs	def!("attack", |_l, inn, a: String| {
+functions	zone/questmgr.cpp QuestManager::clear_proximity	present	crates/eq-quest-lua/src/api/eq.rs	def!("clear_proximity", |_l, inn, _a: ()| {
 functions	zone/questmgr.cpp QuestManager::completedtasksinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("completed_tasks_in_set", "CompletedTasksInSet", true);
-functions	zone/questmgr.cpp QuestManager::depop	present	crates/eq-quest-lua/src/api.rs	def!("depop", |_l, inn, a: Variadic<Value>| {
-functions	zone/questmgr.cpp QuestManager::depop_withtimer	present	crates/eq-quest-lua/src/api.rs	def!("depop_with_timer", |_l, inn, a: Variadic<Value>| {
-functions	zone/questmgr.cpp QuestManager::depopall	present	crates/eq-quest-lua/src/api.rs	def!("depop_all", |_l, inn, a: Variadic<Value>| {
-functions	zone/questmgr.cpp QuestManager::depopzone	present	crates/eq-quest-lua/src/api.rs	def!("depop_zone", |_l, inn, start: Option<bool>| {
-functions	zone/questmgr.cpp QuestManager::disable_proximity_say	present	crates/eq-quest-lua/src/api.rs	("disable_proximity_say", false),
-functions	zone/questmgr.cpp QuestManager::disable_spawn2	present	crates/eq-quest-lua/src/api.rs	def!("disable_spawn2", |_l, inn, id: u32| {
-functions	zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api.rs	("enable_proximity_say", true),
-functions	zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/eq-quest-lua/src/api.rs	def!("enable_spawn2", |_l, inn, id: u32| {
+functions	zone/questmgr.cpp QuestManager::depop	present	crates/eq-quest-lua/src/api/eq.rs	def!("depop", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::depop_withtimer	present	crates/eq-quest-lua/src/api/eq.rs	def!("depop_with_timer", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::depopall	present	crates/eq-quest-lua/src/api/eq.rs	def!("depop_all", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::depopzone	present	crates/eq-quest-lua/src/api/eq.rs	def!("depop_zone", |_l, inn, start: Option<bool>| {
+functions	zone/questmgr.cpp QuestManager::disable_proximity_say	present	crates/eq-quest-lua/src/api/eq.rs	("disable_proximity_say", false),
+functions	zone/questmgr.cpp QuestManager::disable_spawn2	present	crates/eq-quest-lua/src/api/eq.rs	def!("disable_spawn2", |_l, inn, id: u32| {
+functions	zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api/eq.rs	("enable_proximity_say", true),
+functions	zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/eq-quest-lua/src/api/eq.rs	def!("enable_spawn2", |_l, inn, id: u32| {
 functions	zone/questmgr.cpp QuestManager::enabledtaskcount	present	crates/eq-quest-lua/src/task_api.rs	set_get!("enabled_task_count", "EnabledTaskCount", true);
-functions	zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api.rs	def!("enable_title", |_l, inn, set: i32| {
-functions	zone/questmgr.cpp QuestManager::follow	present	crates/eq-quest-lua/src/api.rs	def!("follow", |_l, inn, a: (u32, Option<i32>)| {
-functions	zone/questmgr.cpp QuestManager::get_spawn_condition	present	crates/eq-quest-lua/src/api.rs	def!("get_spawn_condition", |_l, inn, a: (String, u32, u16)| {
+functions	zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api/eq.rs	def!("enable_title", |_l, inn, set: i32| {
+functions	zone/questmgr.cpp QuestManager::follow	present	crates/eq-quest-lua/src/api/eq.rs	def!("follow", |_l, inn, a: (u32, Option<i32>)| {
+functions	zone/questmgr.cpp QuestManager::get_spawn_condition	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_spawn_condition", |_l, inn, a: (String, u32, u16)| {
 functions	zone/questmgr.cpp QuestManager::getbodytypename	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_body_type_name", "body_type_name", false),
 functions	zone/questmgr.cpp QuestManager::getcharnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_char_name_by_id", "char_name", false),
-functions	zone/questmgr.cpp QuestManager::getclassname	present	crates/eq-quest-lua/src/api.rs	def!("get_class_name", |_l, inn, a: (u8, Option<u8>)| {
+functions	zone/questmgr.cpp QuestManager::getclassname	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_class_name", |_l, inn, a: (u8, Option<u8>)| {
 functions	zone/questmgr.cpp QuestManager::getcleannpcnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_clean_npc_name_by_id", "clean_npc_name", false),
 functions	zone/questmgr.cpp QuestManager::getcurrencyid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_currency_id", |i, item: u32| {
 functions	zone/questmgr.cpp QuestManager::getcurrencyitemid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_currency_item_id", |i, currency: u32| {
@@ -2063,51 +2063,51 @@ functions	zone/questmgr.cpp QuestManager::getgroupidbycharid	present	crates/eq-q
 functions	zone/questmgr.cpp QuestManager::getguildidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_guild_id_by_char_id", "guild_id", true),
 functions	zone/questmgr.cpp QuestManager::getguildnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_guild_name_by_id", "guild_name", false),
 functions	zone/questmgr.cpp QuestManager::getinventoryslotname	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_inventory_slot_name", |i, slot: i32| {
-functions	zone/questmgr.cpp QuestManager::getitemname	present	crates/eq-quest-lua/src/api.rs	def!("get_item_name", |_l, inn, id: u32| {
-functions	zone/questmgr.cpp QuestManager::getitemstat	present	crates/eq-quest-lua/src/api.rs	def!("get_item_stat", |_l, inn, a: (u32, String)| {
+functions	zone/questmgr.cpp QuestManager::getitemname	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_item_name", |_l, inn, id: u32| {
+functions	zone/questmgr.cpp QuestManager::getitemstat	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_item_stat", |_l, inn, a: (u32, String)| {
 functions	zone/questmgr.cpp QuestManager::getlanguagename	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_language_name", "language_name", false),
 functions	zone/questmgr.cpp QuestManager::getldonthemename	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_ldon_theme_name", "ldon_theme_name", false),
 functions	zone/questmgr.cpp QuestManager::getnpcnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_npc_name_by_id", "npc_name", false),
-functions	zone/questmgr.cpp QuestManager::getplayerburiedcorpsecount	present	crates/eq-quest-lua/src/api.rs	("get_player_buried_corpse_count", true),
-functions	zone/questmgr.cpp QuestManager::getplayercorpsecount	present	crates/eq-quest-lua/src/api.rs	("get_player_corpse_count", false),
+functions	zone/questmgr.cpp QuestManager::getplayerburiedcorpsecount	present	crates/eq-quest-lua/src/api/eq.rs	("get_player_buried_corpse_count", true),
+functions	zone/questmgr.cpp QuestManager::getplayercorpsecount	present	crates/eq-quest-lua/src/api/eq.rs	("get_player_corpse_count", false),
 functions	zone/questmgr.cpp QuestManager::getplayercorpsecountbyzoneid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_player_corpse_count_by_zone_id", |i, a: (u32, u32)| {
-functions	zone/questmgr.cpp QuestManager::getracename	present	crates/eq-quest-lua/src/api.rs	def!("get_race_name", |_l, inn, a: u16| Ok(inn.host.race_name(a)));
+functions	zone/questmgr.cpp QuestManager::getracename	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_race_name", |_l, inn, a: u16| Ok(inn.host.race_name(a)));
 functions	zone/questmgr.cpp QuestManager::getraididbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_raid_id_by_char_id", "raid_id", true),
 functions	zone/questmgr.cpp QuestManager::getskillname	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_skill_name", "skill_name", false),
-functions	zone/questmgr.cpp QuestManager::getspellname	present	crates/eq-quest-lua/src/api.rs	def!("get_spell_name", |_l, inn, a: u32| {
+functions	zone/questmgr.cpp QuestManager::getspellname	present	crates/eq-quest-lua/src/api/eq.rs	def!("get_spell_name", |_l, inn, a: u32| {
 functions	zone/questmgr.cpp QuestManager::gettaskactivitydonecount	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("get_task_activity_done_count", |_, i, a| {
 functions	zone/questmgr.cpp QuestManager::gettaskname	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("get_task_name", |lua, i, a| {
-functions	zone/questmgr.cpp QuestManager::hastimer	present	crates/eq-quest-lua/src/api.rs	def!("has_timer", |_l, inn, a: String| {
+functions	zone/questmgr.cpp QuestManager::hastimer	present	crates/eq-quest-lua/src/api/eq.rs	def!("has_timer", |_l, inn, a: String| {
 functions	zone/questmgr.cpp QuestManager::isdisctome	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("is_disc_tome", |i, item: u32| {
-functions	zone/questmgr.cpp QuestManager::isdooropen	present	crates/eq-quest-lua/src/api.rs	def!("is_door_open", |_l, inn, door_id: u32| {
-functions	zone/questmgr.cpp QuestManager::istaskactivityactive	present	crates/eq-quest-lua/src/api.rs	def!("is_task_activity_active", |_l, inn, a: (i64, i64)| {
+functions	zone/questmgr.cpp QuestManager::isdooropen	present	crates/eq-quest-lua/src/api/eq.rs	def!("is_door_open", |_l, inn, door_id: u32| {
+functions	zone/questmgr.cpp QuestManager::istaskactivityactive	present	crates/eq-quest-lua/src/api/eq.rs	def!("is_task_activity_active", |_l, inn, a: (i64, i64)| {
 functions	zone/questmgr.cpp QuestManager::istaskappropriate	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("is_task_appropriate", |_, i, a| {
 functions	zone/questmgr.cpp QuestManager::istaskcompleted	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("is_task_completed", |_, i, a| {
-functions	zone/questmgr.cpp QuestManager::itemlink	present	crates/eq-quest-lua/src/api.rs	def!("item_link", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::itemlink	present	crates/eq-quest-lua/src/api/eq.rs	def!("item_link", |_l, inn, a: Variadic<Value>| {
 functions	zone/questmgr.cpp QuestManager::lasttaskinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("last_task_in_set", "LastTaskInSet", false);
 functions	zone/questmgr.cpp QuestManager::nexttaskinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("next_task_in_set", "NextTaskInSet", false);
-functions	zone/questmgr.cpp QuestManager::removeldonloss	present	crates/eq-quest-lua/src/api.rs	("remove_ldon_loss", false, true),
-functions	zone/questmgr.cpp QuestManager::removeldonwin	present	crates/eq-quest-lua/src/api.rs	("remove_ldon_win", true, true),
-functions	zone/questmgr.cpp QuestManager::repopzone	present	crates/eq-quest-lua/src/api.rs	def!("repop_zone", |_l, inn, forced: Option<bool>| {
+functions	zone/questmgr.cpp QuestManager::removeldonloss	present	crates/eq-quest-lua/src/api/eq.rs	("remove_ldon_loss", false, true),
+functions	zone/questmgr.cpp QuestManager::removeldonwin	present	crates/eq-quest-lua/src/api/eq.rs	("remove_ldon_win", true, true),
+functions	zone/questmgr.cpp QuestManager::repopzone	present	crates/eq-quest-lua/src/api/eq.rs	def!("repop_zone", |_l, inn, forced: Option<bool>| {
 functions	zone/questmgr.cpp QuestManager::resettaskactivity	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("reset_task_activity", |_, i, a| {
 functions	zone/questmgr.cpp QuestManager::scribespells	present	crates/eq-quest-lua/src/bindings.rs	function eq.scribe_spells(max_level, min_level)
 functions	zone/questmgr.cpp QuestManager::set_proximity_range	present	crates/eq-quest-lua/src/bindings.rs	function eq.set_proximity_range(x_range, y_range, z_range, enable_say)
-functions	zone/questmgr.cpp QuestManager::setnexthpevent	present	crates/eq-quest-lua/src/api.rs	("set_next_hp_event", false),
-functions	zone/questmgr.cpp QuestManager::setnextinchpevent	present	crates/eq-quest-lua/src/api.rs	("set_next_inc_hp_event", true),
+functions	zone/questmgr.cpp QuestManager::setnexthpevent	present	crates/eq-quest-lua/src/api/eq.rs	("set_next_hp_event", false),
+functions	zone/questmgr.cpp QuestManager::setnextinchpevent	present	crates/eq-quest-lua/src/api/eq.rs	("set_next_inc_hp_event", true),
 functions	zone/questmgr.cpp QuestManager::setsky	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "rain"), ("set_sky", "sky")] {
-functions	zone/questmgr.cpp QuestManager::settime	present	crates/eq-quest-lua/src/api.rs	def!("set_time", |_l, inn, a: (i64, i64, Option<bool>)| {
-functions	zone/questmgr.cpp QuestManager::signal	present	crates/eq-quest-lua/src/api.rs	def!("signal", |_l, inn, a: (u32, i32, Option<i32>)| {
+functions	zone/questmgr.cpp QuestManager::settime	present	crates/eq-quest-lua/src/api/eq.rs	def!("set_time", |_l, inn, a: (i64, i64, Option<bool>)| {
+functions	zone/questmgr.cpp QuestManager::signal	present	crates/eq-quest-lua/src/api/eq.rs	def!("signal", |_l, inn, a: (u32, i32, Option<i32>)| {
 functions	zone/questmgr.cpp QuestManager::snow	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "rain"), ("set_sky", "sky")] {
-functions	zone/questmgr.cpp QuestManager::spawn_condition	present	crates/eq-quest-lua/src/api.rs	def!("spawn_condition", |_l, inn, a: (String, u32, u16, i16)| {
-functions	zone/questmgr.cpp QuestManager::start	present	crates/eq-quest-lua/src/api.rs	def!("start", |_l, inn, grid: i32| {
-functions	zone/questmgr.cpp QuestManager::stop	present	crates/eq-quest-lua/src/api.rs	def!("stop", |_l, inn, _a: ()| {
-functions	zone/questmgr.cpp QuestManager::stopalltimers	present	crates/eq-quest-lua/src/api.rs	def!("stop_all_timers", |_l, inn, _a: Variadic<Value>| {
-functions	zone/questmgr.cpp QuestManager::summonburiedplayercorpse	present	crates/eq-quest-lua/src/api.rs	def!("summon_buried_player_corpse", |_l,
+functions	zone/questmgr.cpp QuestManager::spawn_condition	present	crates/eq-quest-lua/src/api/eq.rs	def!("spawn_condition", |_l, inn, a: (String, u32, u16, i16)| {
+functions	zone/questmgr.cpp QuestManager::start	present	crates/eq-quest-lua/src/api/eq.rs	def!("start", |_l, inn, grid: i32| {
+functions	zone/questmgr.cpp QuestManager::stop	present	crates/eq-quest-lua/src/api/eq.rs	def!("stop", |_l, inn, _a: ()| {
+functions	zone/questmgr.cpp QuestManager::stopalltimers	present	crates/eq-quest-lua/src/api/eq.rs	def!("stop_all_timers", |_l, inn, _a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::summonburiedplayercorpse	present	crates/eq-quest-lua/src/api/eq.rs	def!("summon_buried_player_corpse", |_l,
 functions	zone/questmgr.cpp QuestManager::tasksetselector	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("task_set_selector", |_, i, a| {
 functions	zone/questmgr.cpp QuestManager::tasktimeleft	present	crates/eq-quest-lua/src/task_api.rs	set_get!("task_time_left", "TaskTimeLeft", true);
-functions	zone/questmgr.cpp QuestManager::toggle_spawn_event	present	crates/eq-quest-lua/src/api.rs	def!("toggle_spawn_event", |_l,
+functions	zone/questmgr.cpp QuestManager::toggle_spawn_event	present	crates/eq-quest-lua/src/api/eq.rs	def!("toggle_spawn_event", |_l,
 functions	zone/questmgr.cpp QuestManager::uncompletetask	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("uncomplete_task", |_, i, a| {
-functions	zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api.rs	for (name, unique) in [("spawn2", false), ("unique_spawn", true)] {
+functions	zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api/eq.rs	for (name, unique) in [("spawn2", false), ("unique_spawn", true)] {
 functions	zone/cli/tests/cli_databuckets.cpp ZoneCLI::TestDataBuckets	excluded		upstream CLI test commands of the zone binary; the port has its own tests
 functions	zone/cli/tests/cli_npc_handins.cpp RunSerializedTest	excluded		upstream CLI test commands of the zone binary; the port has its own tests
 functions	zone/cli/tests/cli_npc_handins.cpp SerializeHandin	excluded		upstream CLI test commands of the zone binary; the port has its own tests
@@ -2216,67 +2216,67 @@ functions	zone/lua_parser_events.cpp handle_bot_timer_pause_resume_start	exclude
 functions	zone/lua_parser_events.cpp handle_bot_timer_stop	excluded		S1 bots
 functions	zone/lua_parser_events.cpp handle_bot_trade	excluded		S1 bots
 functions	zone/lua_parser_events.cpp handle_bot_use_skill	excluded		S1 bots
-functions	zone/lua_parser_events.cpp handle_encounter_load	present	crates/eq-quest-lua/src/lib.rs	fn ensure_encounter(&self, name: &str) -> bool {
-functions	zone/lua_parser_events.cpp handle_encounter_null	present	crates/eq-quest-lua/src/lib.rs	fn ensure_encounter(&self, name: &str) -> bool {
-functions	zone/lua_parser_events.cpp handle_encounter_timer	present	crates/eq-quest-lua/src/lib.rs	fn ensure_encounter(&self, name: &str) -> bool {
-functions	zone/lua_parser_events.cpp handle_encounter_unload	present	crates/eq-quest-lua/src/lib.rs	fn ensure_encounter(&self, name: &str) -> bool {
-functions	zone/lua_parser_events.cpp handle_item_augment_insert	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_item_augment_remove	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_item_click	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_item_equip	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_item_null	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_item_timer	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_item_timer_pause_resume_start	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_item_timer_stop	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
-functions	zone/lua_parser_events.cpp handle_npc_cast	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_event_hp	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_event_trade	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_hate	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_null	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_pet_command	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_popup	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_signal	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_single_client	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_task_accepted	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_timer	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_timer_stop	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_npc_waypoint	present	crates/eq-quest-lua/src/lib.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
-functions	zone/lua_parser_events.cpp handle_player_aa_buy	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_aa_exp_gain	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_aa_gain	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_aa_loss	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_augment_remove	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_encounter_load	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_encounter(&self, name: &str) -> bool {
+functions	zone/lua_parser_events.cpp handle_encounter_null	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_encounter(&self, name: &str) -> bool {
+functions	zone/lua_parser_events.cpp handle_encounter_timer	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_encounter(&self, name: &str) -> bool {
+functions	zone/lua_parser_events.cpp handle_encounter_unload	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_encounter(&self, name: &str) -> bool {
+functions	zone/lua_parser_events.cpp handle_item_augment_insert	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_item_augment_remove	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_item_click	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_item_equip	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_item_null	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_item_timer	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_item_timer_pause_resume_start	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_item_timer_stop	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
+functions	zone/lua_parser_events.cpp handle_npc_cast	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_event_hp	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_event_trade	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_hate	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_null	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_pet_command	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_popup	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_signal	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_single_client	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_task_accepted	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_timer	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_timer_stop	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_npc_waypoint	present	crates/eq-quest-lua/src/args.rs	fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+functions	zone/lua_parser_events.cpp handle_player_aa_buy	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_aa_exp_gain	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_aa_gain	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_aa_loss	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_augment_remove	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
 functions	zone/lua_parser_events.cpp handle_player_bot_command	excluded		S1 bots
 functions	zone/lua_parser_events.cpp handle_player_bot_create	excluded		S1 bots
-functions	zone/lua_parser_events.cpp handle_player_click_door	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_consider_corpse	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_discover_item	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_duel_loss	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_duel_win	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_environmental_damage	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_exp_gain	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_feign	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_gm_command	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_inspect	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_ldon_points_gain_loss	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_level_down	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_loot	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_null	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_pet_command	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_popup_response	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_say	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_signal	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_target_change	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_task_accepted	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_task_fail	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_task_stage_complete	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_task_update	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_timer	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_timer_pause_resume_start	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_timer_stop	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_player_warp	present	crates/eq-quest-lua/src/lib.rs	fn fill_player_args(
-functions	zone/lua_parser_events.cpp handle_spell_null	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
-functions	zone/lua_parser_events.cpp handle_translocate_finish	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+functions	zone/lua_parser_events.cpp handle_player_click_door	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_consider_corpse	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_discover_item	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_duel_loss	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_duel_win	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_environmental_damage	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_exp_gain	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_feign	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_gm_command	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_inspect	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_ldon_points_gain_loss	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_level_down	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_loot	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_null	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_pet_command	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_popup_response	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_say	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_signal	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_target_change	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_task_accepted	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_task_fail	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_task_stage_complete	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_task_update	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_timer	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_timer_pause_resume_start	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_timer_stop	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_player_warp	present	crates/eq-quest-lua/src/args.rs	fn fill_player_args(
+functions	zone/lua_parser_events.cpp handle_spell_null	present	crates/eq-quest-lua/src/dispatch.rs	pub(super) fn event_spell(
+functions	zone/lua_parser_events.cpp handle_translocate_finish	present	crates/eq-quest-lua/src/dispatch.rs	pub(super) fn event_spell(
 functions	zone/lua_parser_events.cpp handle_zone_click_door	present	crates/eq-quest-lua/src/zone_events.rs	fn fill_zone_args(
 functions	zone/lua_parser_events.cpp handle_zone_click_object	present	crates/eq-quest-lua/src/zone_events.rs	fn fill_zone_args(
 functions	zone/lua_parser_events.cpp handle_zone_death	present	crates/eq-quest-lua/src/zone_events.rs	fn fill_zone_args(
@@ -2292,55 +2292,55 @@ functions	zone/lua_parser_events.cpp handle_zone_timer	present	crates/eq-quest-l
 functions	zone/lua_parser_events.cpp handle_zone_timer_stop	present	crates/eq-quest-lua/src/zone_events.rs	fn fill_zone_args(
 functions	zone/lua_parser.cpp LuaParser::BotHasQuestSub	excluded		S1 bots
 functions	zone/lua_parser.cpp LuaParser::DispatchEventBot	excluded		S1 bots
-functions	zone/lua_parser.cpp LuaParser::DispatchEventItem	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
+functions	zone/lua_parser.cpp LuaParser::DispatchEventItem	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
 functions	zone/lua_parser.cpp LuaParser::DispatchEventMerc	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::DispatchEventNPC	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
-functions	zone/lua_parser.cpp LuaParser::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
-functions	zone/lua_parser.cpp LuaParser::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::DispatchEventNPC	present	crates/eq-quest-lua/src/dispatch.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::DispatchEventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::DispatchEventSpell	present	crates/eq-quest-lua/src/dispatch.rs	pub(super) fn event_spell(
 functions	zone/lua_parser.cpp LuaParser::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
-functions	zone/lua_parser.cpp LuaParser::EncounterHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::EncounterHasQuestSub	present	crates/eq-quest-lua/src/scripts.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
 functions	zone/lua_parser.cpp LuaParser::EventBot	excluded		S1 bots
-functions	zone/lua_parser.cpp LuaParser::EventEncounter	present	crates/eq-quest-lua/src/lib.rs	fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventEncounter	present	crates/eq-quest-lua/src/engine.rs	fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
 functions	zone/lua_parser.cpp LuaParser::EventGlobalBot	excluded		S1 bots
 functions	zone/lua_parser.cpp LuaParser::EventGlobalMerc	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::EventGlobalNPC	present	crates/eq-quest-lua/src/lib.rs	fn event_npc_global(&self, a: &NpcArgs) -> i32 {
-functions	zone/lua_parser.cpp LuaParser::EventGlobalPlayer	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventGlobalNPC	present	crates/eq-quest-lua/src/dispatch.rs	fn event_npc_global(&self, a: &NpcArgs) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventGlobalPlayer	present	crates/eq-quest-lua/src/dispatch.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
 functions	zone/lua_parser.cpp LuaParser::EventGlobalZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
 functions	zone/lua_parser.cpp LuaParser::EventMerc	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::EventNPC	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
-functions	zone/lua_parser.cpp LuaParser::EventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventNPC	present	crates/eq-quest-lua/src/dispatch.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
 functions	zone/lua_parser.cpp LuaParser::GlobalBotHasQuestSub	excluded		S1 bots
 functions	zone/lua_parser.cpp LuaParser::GlobalMercHasQuestSub	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::GlobalPlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
-functions	zone/lua_parser.cpp LuaParser::GlobalZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
-functions	zone/lua_parser.cpp LuaParser::HasFunction	present	crates/eq-quest-lua/src/lib.rs	fn has_function(&self, sub: &str, package: &str) -> bool {
-functions	zone/lua_parser.cpp LuaParser::HasGlobalQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
-functions	zone/lua_parser.cpp LuaParser::ItemHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn item_has_sub(&self, item_id: u32, script: &str, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::GlobalPlayerHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::GlobalZoneHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::HasFunction	present	crates/eq-quest-lua/src/scripts.rs	fn has_function(&self, sub: &str, package: &str) -> bool {
+functions	zone/lua_parser.cpp LuaParser::HasGlobalQuestSub	present	crates/eq-quest-lua/src/engine.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::ItemHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	pub fn item_has_sub(&self, item_id: u32, script: &str, event: Event) -> bool {
 functions	zone/lua_parser.cpp LuaParser::LoadBotScript	excluded		S1 bots
-functions	zone/lua_parser.cpp LuaParser::LoadEncounterScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_encounter(&self, name: &str) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadEncounterScript	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_encounter(&self, name: &str) -> bool {
 functions	zone/lua_parser.cpp LuaParser::LoadGlobalBotScript	excluded		S1 bots
 functions	zone/lua_parser.cpp LuaParser::LoadGlobalMercScript	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::LoadGlobalNPCScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_global_npc(&self) -> bool {
-functions	zone/lua_parser.cpp LuaParser::LoadGlobalPlayerScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_player(&self, pkg: PlayerPkg) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadGlobalNPCScript	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_global_npc(&self) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadGlobalPlayerScript	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_player(&self, pkg: PlayerPkg) -> bool {
 functions	zone/lua_parser.cpp LuaParser::LoadGlobalZoneScript	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
-functions	zone/lua_parser.cpp LuaParser::LoadItemScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_item(&self, item_id: u32, script: &str) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadItemScript	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_item(&self, item_id: u32, script: &str) -> bool {
 functions	zone/lua_parser.cpp LuaParser::LoadMercScript	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::LoadNPCScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_npc(&self, npc_type_id: u32) -> bool {
-functions	zone/lua_parser.cpp LuaParser::LoadPlayerScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_player(&self, pkg: PlayerPkg) -> bool {
-functions	zone/lua_parser.cpp LuaParser::LoadSpellScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_spell(&self, spell_id: u32) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadNPCScript	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_npc(&self, npc_type_id: u32) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadPlayerScript	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_player(&self, pkg: PlayerPkg) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadSpellScript	present	crates/eq-quest-lua/src/scripts.rs	fn ensure_spell(&self, spell_id: u32) -> bool {
 functions	zone/lua_parser.cpp LuaParser::LoadZoneScript	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
-functions	zone/lua_parser.cpp LuaParser::LuaParser	present	crates/eq-quest-lua/src/lib.rs	pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
+functions	zone/lua_parser.cpp LuaParser::LuaParser	present	crates/eq-quest-lua/src/engine.rs	pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
 functions	zone/lua_parser.cpp LuaParser::MercHasQuestSub	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
-functions	zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	pub fn unload_encounter(&self, name: &str, info: Option<&str>) {
-functions	zone/lua_parser.cpp LuaParser::SpellHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn spell_has_sub(&self, spell_id: u32, event: Event) -> bool {
-functions	zone/lua_parser.cpp LuaParser::ZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/engine.rs	pub fn unload_encounter(&self, name: &str, info: Option<&str>) {
+functions	zone/lua_parser.cpp LuaParser::SpellHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	pub fn spell_has_sub(&self, spell_id: u32, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::ZoneHasQuestSub	present	crates/eq-quest-lua/src/engine.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
 functions	zone/lua_parser.cpp LuaParser::_EventBot	excluded		S1 bots
-functions	zone/lua_parser.cpp LuaParser::_EventEncounter	present	crates/eq-quest-lua/src/lib.rs	fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
-functions	zone/lua_parser.cpp LuaParser::_EventItem	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
+functions	zone/lua_parser.cpp LuaParser::_EventEncounter	present	crates/eq-quest-lua/src/engine.rs	fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::_EventItem	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
 functions	zone/lua_parser.cpp LuaParser::_EventMerc	excluded		S2 mercenaries
-functions	zone/lua_parser.cpp LuaParser::_EventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
-functions	zone/lua_parser.cpp LuaParser::_EventSpell	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::_EventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::_EventSpell	present	crates/eq-quest-lua/src/dispatch.rs	pub(super) fn event_spell(
 functions	zone/lua_parser.cpp LuaParser::_EventZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
 functions	zone/lua_parser.cpp LuaParser::~LuaParser	excluded		a destructor
 functions	zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	excluded		S1 bots
@@ -2348,11 +2348,11 @@ functions	zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub
 functions	zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubLocal	excluded		S1 bots
 functions	zone/quest_parser_collection.cpp QuestParserCollection::ClearInterfaces	excluded		S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only
 functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventBot	excluded		S1 bots
-functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventItem	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventItem	present	crates/eq-quest-lua/src/dispatch.rs	    pub(super) fn event_item(
 functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventMerc	excluded		S2 mercenaries
-functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventNPC	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventNPC	present	crates/eq-quest-lua/src/dispatch.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventPlayer	present	crates/eq-quest-lua/src/dispatch.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventSpell	present	crates/eq-quest-lua/src/dispatch.rs	pub(super) fn event_spell(
 functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
 functions	zone/quest_parser_collection.cpp QuestParserCollection::EventBot	excluded		S1 bots
 functions	zone/quest_parser_collection.cpp QuestParserCollection::EventBotGlobal	excluded		S1 bots
@@ -2363,45 +2363,45 @@ functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	excl
 functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMercGlobal	excluded		S2 mercenaries
 functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMercLocal	excluded		S2 mercenaries
 functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMercNPC	excluded		S2 mercenaries
-functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMob	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::EventNPCGlobal	present	crates/eq-quest-lua/src/lib.rs	fn event_npc_global(&self, a: &NpcArgs) -> i32 {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::EventNPCLocal	present	crates/eq-quest-lua/src/lib.rs	fn event_npc_local(&self, a: &NpcArgs) -> i32 {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerGlobal	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerLocal	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMob	present	crates/eq-quest-lua/src/dispatch.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventNPCGlobal	present	crates/eq-quest-lua/src/dispatch.rs	fn event_npc_global(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventNPCLocal	present	crates/eq-quest-lua/src/dispatch.rs	fn event_npc_local(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerGlobal	present	crates/eq-quest-lua/src/dispatch.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerLocal	present	crates/eq-quest-lua/src/dispatch.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::EventZoneGlobal	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
 functions	zone/quest_parser_collection.cpp QuestParserCollection::EventZoneLocal	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetErrors	present	crates/eq-quest-lua/src/lib.rs	pub fn errors(&self) -> Vec<String> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetErrors	present	crates/eq-quest-lua/src/engine.rs	pub fn errors(&self) -> Vec<String> {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByBotQuest	excluded		S1 bots
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByEncounterQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_encounter_script(&self, name: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByEncounterQuest	present	crates/eq-quest-lua/src/scripts.rs	fn find_encounter_script(&self, name: &str) -> Option<PathBuf> {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalBotQuest	excluded		S1 bots
 functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalMercQuest	excluded		S2 mercenaries
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalNPCQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_global(&self, file: &str) -> Option<PathBuf> {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalPlayerQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_global(&self, file: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalNPCQuest	present	crates/eq-quest-lua/src/scripts.rs	fn find_global(&self, file: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalPlayerQuest	present	crates/eq-quest-lua/src/scripts.rs	fn find_global(&self, file: &str) -> Option<PathBuf> {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalZoneQuest	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByItemQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_item_script(&self, script: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByItemQuest	present	crates/eq-quest-lua/src/scripts.rs	fn find_item_script(&self, script: &str) -> Option<PathBuf> {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByMercQuest	excluded		S2 mercenaries
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByNPCQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_npc_script(&self, npc_id: u32) -> Option<PathBuf> {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByPlayerQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_player_script(&self) -> Option<PathBuf> {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIBySpellQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_spell_script(&self, spell_id: u32) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByNPCQuest	present	crates/eq-quest-lua/src/scripts.rs	fn find_npc_script(&self, npc_id: u32) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByPlayerQuest	present	crates/eq-quest-lua/src/scripts.rs	fn find_player_script(&self) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIBySpellQuest	present	crates/eq-quest-lua/src/scripts.rs	fn find_spell_script(&self, spell_id: u32) -> Option<PathBuf> {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByZoneQuest	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::HasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::ItemHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::HasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubGlobal	present	crates/eq-quest-lua/src/engine.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubLocal	present	crates/eq-quest-lua/src/engine.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::ItemHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::LoadPerlEventExportSettings	excluded		S3 Perl
 functions	zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	excluded		S2 mercenaries
 functions	zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubGlobal	excluded		S2 mercenaries
 functions	zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubLocal	excluded		S2 mercenaries
-functions	zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::QuestParserCollection	present	crates/eq-quest-lua/src/lib.rs	pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubGlobal	present	crates/eq-quest-lua/src/engine.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubLocal	present	crates/eq-quest-lua/src/engine.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::QuestParserCollection	present	crates/eq-quest-lua/src/engine.rs	pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::RegisterQuestInterface	excluded		S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only
-functions	zone/quest_parser_collection.cpp QuestParserCollection::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	pub fn unload_encounter(&self, name: &str, info: Option<&str>) {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::SpellHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
-functions	zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::RemoveEncounter	present	crates/eq-quest-lua/src/engine.rs	pub fn unload_encounter(&self, name: &str, info: Option<&str>) {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::SpellHasEncounterSub	present	crates/eq-quest-lua/src/scripts.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubGlobal	present	crates/eq-quest-lua/src/engine.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubLocal	present	crates/eq-quest-lua/src/engine.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
 functions	zone/quest_parser_collection.cpp QuestParserCollection::~QuestParserCollection	excluded		a destructor
 functions	zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	present	crates/zone/src/quest_dz_lockouts.rs	AddClientsLockout
 functions	zone/dynamic_zone.cpp DynamicZone::CacheNewDynamicZone	present	crates/zone/src/dz.rs	pub async fn dz_reload(&mut self, dz_id: u32) {
@@ -2471,12 +2471,12 @@ functions	common/dynamic_zone_lockout.cpp DzLockout::IsSame	present	crates/zone/
 functions	zone/questmgr.cpp QuestManager::CrossZoneSignal	present	crates/eq-quest-lua/src/cz_api.rs	"cross_zone_signal_npc_by_npctype_id"
 functions	zone/questmgr.cpp QuestManager::EndCurrentDzTask	present	crates/eq-quest-lua/src/eq_world_api.rs	"end_dz_task"
 functions	zone/questmgr.cpp QuestManager::GetAutoLoginCharacterNameByAccountID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"get_auto_login_character_name_by_account_id"
-functions	zone/questmgr.cpp QuestManager::GetQuestSpell	present	crates/eq-quest-lua/src/api.rs	"get_quest_spell"
+functions	zone/questmgr.cpp QuestManager::GetQuestSpell	present	crates/eq-quest-lua/src/api/eq.rs	"get_quest_spell"
 functions	zone/questmgr.cpp QuestManager::SetGuild	present	crates/eq-quest-lua/src/eq_world_api.rs	"set_guild"
 functions	zone/questmgr.cpp QuestManager::assigntask	present	crates/eq-quest-lua/src/bindings.rs	"assign_task"
 functions	zone/questmgr.cpp QuestManager::attacknpctype	present	crates/eq-quest-lua/src/eq_misc.rs	"attack_npc_type"
 functions	zone/questmgr.cpp QuestManager::clearspawntimers	present	crates/eq-quest-lua/src/data_api.rs	"clear_spawn_timers"
-functions	zone/questmgr.cpp QuestManager::delglobal	present	crates/eq-quest-lua/src/api.rs	"delete_global"
+functions	zone/questmgr.cpp QuestManager::delglobal	present	crates/eq-quest-lua/src/api/eq.rs	"delete_global"
 functions	zone/questmgr.cpp QuestManager::disabletask	present	crates/eq-quest-lua/src/task_api.rs	"disable_task"
 functions	zone/questmgr.cpp QuestManager::enabletask	present	crates/eq-quest-lua/src/task_api.rs	"enable_task"
 functions	zone/questmgr.cpp QuestManager::getcharidbyname	present	crates/eq-quest-lua/src/name_lookup_api.rs	"get_char_id_by_name"
@@ -2487,20 +2487,20 @@ functions	zone/questmgr.cpp QuestManager::getgendername	present	crates/eq-quest-
 functions	zone/questmgr.cpp QuestManager::gethexcolorcode	present	crates/eq-quest-lua/src/name_lookup_api.rs	"get_hex_color_code"
 functions	zone/questmgr.cpp QuestManager::getitemcomment	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"get_item_comment"
 functions	zone/questmgr.cpp QuestManager::getitemlore	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"get_item_lore"
-functions	zone/questmgr.cpp QuestManager::getremainingtimeMS	present	crates/eq-quest-lua/src/api.rs	"get_remaining_time"
+functions	zone/questmgr.cpp QuestManager::getremainingtimeMS	present	crates/eq-quest-lua/src/api/eq.rs	"get_remaining_time"
 functions	zone/questmgr.cpp QuestManager::getspellstat	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_spell_stat"
-functions	zone/questmgr.cpp QuestManager::gettimerdurationMS	present	crates/eq-quest-lua/src/api.rs	"get_timer_duration"
+functions	zone/questmgr.cpp QuestManager::gettimerdurationMS	present	crates/eq-quest-lua/src/api/eq.rs	"get_timer_duration"
 functions	zone/questmgr.cpp QuestManager::ispausedtimer	present	crates/eq-quest-lua/src/bindings.rs	"is_paused_timer"
 functions	zone/questmgr.cpp QuestManager::marquee	present	crates/eq-quest-lua/src/cz_api.rs	"marquee"
-functions	zone/questmgr.cpp QuestManager::sfollow	present	crates/eq-quest-lua/src/api.rs	"stop_follow"
+functions	zone/questmgr.cpp QuestManager::sfollow	present	crates/eq-quest-lua/src/api/eq.rs	"stop_follow"
 functions	zone/questmgr.cpp QuestManager::stoptimer	present	crates/eq-quest-lua/src/bindings.rs	"stop_timer"
 functions	zone/questmgr.cpp QuestManager::targlobal	present	crates/eq-quest-lua/src/eq_misc.rs	"target_global"
 functions	zone/questmgr.cpp QuestManager::taskselector	present	crates/eq-quest-lua/src/bindings.rs	"task_selector"
-functions	zone/questmgr.cpp QuestManager::updatetaskactivity	present	crates/eq-quest-lua/src/api.rs	"update_task_activity"
-functions	zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api.rs	"item_link"
-functions	zone/questmgr.cpp QuestManager::we	present	crates/eq-quest-lua/src/api.rs	"world_emote"
+functions	zone/questmgr.cpp QuestManager::updatetaskactivity	present	crates/eq-quest-lua/src/api/eq.rs	"update_task_activity"
+functions	zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api/eq.rs	"item_link"
+functions	zone/questmgr.cpp QuestManager::we	present	crates/eq-quest-lua/src/api/eq.rs	"world_emote"
 functions	zone/questmgr.cpp QuestManager::whisper	present	crates/eq-quest-lua/src/eq_world_api.rs	"whisper"
-functions	zone/questmgr.cpp QuestManager::ze	present	crates/eq-quest-lua/src/api.rs	"zone_emote"
+functions	zone/questmgr.cpp QuestManager::ze	present	crates/eq-quest-lua/src/api/eq.rs	"zone_emote"
 functions	zone/questmgr.cpp QuestManager::CrossZoneDialogueWindow	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
 functions	zone/questmgr.cpp QuestManager::CrossZoneLDoNUpdate	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
 functions	zone/questmgr.cpp QuestManager::CrossZoneMarquee	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
@@ -2520,7 +2520,7 @@ functions	zone/questmgr.cpp QuestManager::WorldWideSpell	present	crates/eq-quest
 functions	zone/questmgr.cpp QuestManager::WorldWideTaskUpdate	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
 functions	zone/questmgr.cpp QuestManager::StartQuest	present	crates/eq-quest-lua/src/lib.rs	/// `RunningQuest` (quest_manager.StartQuest / EndQuest): who the running script belongs to.
 functions	zone/questmgr.cpp QuestManager::EndQuest	present	crates/eq-quest-lua/src/lib.rs	/// `RunningQuest` (quest_manager.StartQuest / EndQuest): who the running script belongs to.
-functions	zone/questmgr.cpp QuestManager::ClearAllTimers	present	crates/eq-quest-lua/src/lib.rs	st.timers.clear();
+functions	zone/questmgr.cpp QuestManager::ClearAllTimers	present	crates/eq-quest-lua/src/scripts.rs	st.timers.clear();
 functions	zone/questmgr.cpp QuestManager::settimer	present	crates/eq-quest-lua/src/bindings.rs	"set_timer",
 functions	zone/questmgr.cpp QuestManager::QGVarDuration	present	crates/zone/src/data_bucket.rs	/// Mob::QGVarDuration: seconds, None = forever ("F")
 functions	zone/questmgr.cpp QuestManager::InsertQuestGlobal	present	crates/zone/src/data_bucket.rs	// Mob::InsertQuestGlobal: REPLACE INTO quest_globals, expdate now + duration or NULL
@@ -2597,7 +2597,7 @@ functions	zone/questmgr.cpp QuestManager::write	excluded		only Perl calls it (th
 functions	zone/entity.cpp EntityList::AddClient	present	crates/zone/src/entity.rs	pub fn add_client(&mut self, mut c: Client) -> u16 {
 functions	zone/entity.cpp EntityList::Save	present	crates/zone/src/entity.rs	pub async fn save_all(&mut self) {
 functions	zone/entity.cpp EntityList::Process	present	crates/zone/src/lib.rs	// entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
-functions	zone/entity.cpp EntityList::IsNPCSpawned	present	crates/eq-quest-lua/src/api.rs	def!("is_npc_spawned", |_l, inn, a: mlua::Table| {
+functions	zone/entity.cpp EntityList::IsNPCSpawned	present	crates/eq-quest-lua/src/api/eq.rs	def!("is_npc_spawned", |_l, inn, a: mlua::Table| {
 functions	zone/entity.cpp EntityList::LimitRemoveNPC	present	crates/zone/src/entity.rs	self.npcs.limits.remove(&id);
 functions	zone/entity.cpp EntityList::ListNPCCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
 functions	zone/entity.cpp EntityList::ListPlayerCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
@@ -2606,7 +2606,7 @@ functions	zone/entity.cpp EntityList::SaveAllClientsTaskState	present	crates/zon
 functions	zone/entity.cpp EntityList::RemoveFromXTargets	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {
 functions	zone/entity.cpp EntityList::RemoveFromAutoXTargets	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {
 functions	zone/entity.cpp EntityList::RemoveProximity	present	crates/zone/src/quest_prox.rs	pub(crate) fn quest_prox_removed(&mut self, id: u16) {
-functions	zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api.rs	def!("set_proximity", |_l, inn, a: Variadic<Value>| {
+functions	zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api/eq.rs	def!("set_proximity", |_l, inn, a: Variadic<Value>| {
 functions	zone/entity.cpp EntityList::RestoreCorpse	present	crates/zone/src/zone_state.rs	async fn restore_state_corpse(&mut self, s: &ZoneStateSpawns) {
 functions	zone/entity.cpp EntityList::SendZoneSpawns	present	crates/zone/src/client_packet.rs	pub(crate) fn send_zone_spawns_bulk(&mut self, id: u16) {
 functions	zone/entity.cpp EntityList::SendZoneCorpsesBulk	present	crates/zone/src/client_packet.rs	.chain(self.entity.corpses.keys())
@@ -2628,7 +2628,7 @@ functions	zone/entity.cpp EntityList::GetFilteredEntityList	excluded		nothing up
 functions	zone/entity.cpp EntityList::GetGroupByMobName	excluded		only bots call it (bots are not ported)
 functions	zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	excluded		only mercenaries call it (mercenaries are not ported)
 functions	zone/entity.cpp EntityList::AggroZone	present	crates/zone/src/gmcmd_rest.rs	fn cmd_aggrozone(&mut self, id: u16, sep: &Sep) {
-functions	zone/entity.cpp EntityList::DepopAll	present	crates/eq-quest-lua/src/api.rs	def!("depop_all", |_l, inn, a: Variadic<Value>| {
+functions	zone/entity.cpp EntityList::DepopAll	present	crates/eq-quest-lua/src/api/eq.rs	def!("depop_all", |_l, inn, a: Variadic<Value>| {
 functions	zone/entity.cpp EntityList::GetClosestCorpse	present	crates/zone/src/spell_corpse.rs	pub(crate) fn locate_corpse(&mut self, id: u16) {
 functions	zone/entity.cpp EntityList::GetClosestMobByBodyType	present	crates/zone/src/spell_corpse.rs	pub(crate) fn sense_effect(&mut self, target: u16, effect: i32) {
 functions	zone/entity.cpp EntityList::GetCorpseByDBID	present	crates/zone/src/player_corpse.rs	.find(|(_, c)| c.player.as_ref().is_some_and(|p| p.db_id == corpse_id))
@@ -2651,30 +2651,30 @@ functions	zone/entity.cpp EntityList::GroupProcess	excluded		a no-op upstream: t
 functions	zone/entity.cpp EntityList::RaidProcess	excluded		a no-op upstream: the result of Raid::Process is ignored
 functions	ucs/chatchannel.cpp ChatChannel::HasVoice	present	crates/ucs/src/ucs.rs	fn has_voice(&self, n: &[u8]) -> bool {
 functions	ucs/chatchannel.cpp ChatChannel::IsModerator	present	crates/ucs/src/ucs.rs	fn is_moderator(&self, n: &[u8]) -> bool {
-functions	ucs/chatchannel.cpp ChatChannel::MemberCount	present	crates/ucs/src/ucs.rs	pub fn member_count(&self, ch: u64, status: i32) -> i32 {
-functions	ucs/chatchannel.cpp ChatChannel::SendOPList	present	crates/ucs/src/ucs.rs	fn send_op_list(&mut self, ch: u64, id: u64) {
-functions	ucs/chatchannel.cpp ChatChannel::SetModerated	present	crates/ucs/src/ucs.rs	fn set_moderated(&mut self, ch: u64, on: bool) {
-functions	ucs/chatchannel.cpp ChatChannelList::CreateChannel	present	crates/ucs/src/ucs.rs	pub async fn create_channel(
-functions	ucs/chatchannel.cpp ChatChannelList::FindChannel	present	crates/ucs/src/ucs.rs	pub fn find_channel(&self, name: &[u8]) -> Option<u64> {
-functions	ucs/chatchannel.cpp ChatChannelList::RemoveChannel	present	crates/ucs/src/ucs.rs	fn remove_channel(&mut self, ch: u64) {
-functions	ucs/clientlist.cpp Client::AddToChannelList	present	crates/ucs/src/ucs.rs	fn add_to_channel_list(&mut self, id: u64, ch: u64) {
-functions	ucs/clientlist.cpp Client::ChannelCount	present	crates/ucs/src/ucs.rs	fn channel_count(&self, id: u64) -> usize {
-functions	ucs/clientlist.cpp Client::ChannelGrantModerator	present	crates/ucs/src/ucs.rs	async fn channel_grant_moderator(&mut self, id: u64, s: &[u8]) {
-functions	ucs/clientlist.cpp Client::ChannelGrantVoice	present	crates/ucs/src/ucs.rs	async fn channel_grant_voice(&mut self, id: u64, s: &[u8]) {
-functions	ucs/clientlist.cpp Client::ChannelInvite	present	crates/ucs/src/ucs.rs	fn channel_invite(&mut self, id: u64, s: &[u8]) {
-functions	ucs/clientlist.cpp Client::ChannelKick	present	crates/ucs/src/ucs.rs	async fn channel_kick(&mut self, id: u64, s: &[u8]) {
-functions	ucs/clientlist.cpp Client::ChannelModerate	present	crates/ucs/src/ucs.rs	fn channel_moderate(&mut self, id: u64, s: &[u8]) {
-functions	ucs/clientlist.cpp Client::LeaveAllChannels	present	crates/ucs/src/ucs.rs	pub async fn leave_all_channels(&mut self, id: u64, send_list: bool, directed: bool) {
-functions	ucs/clientlist.cpp Client::OPList	present	crates/ucs/src/ucs.rs	fn op_list(&mut self, id: u64, s: &[u8]) {
-functions	ucs/clientlist.cpp Client::ProcessChannelList	present	crates/ucs/src/ucs.rs	fn process_channel_list(&mut self, id: u64, input: &[u8]) {
-functions	ucs/clientlist.cpp Client::RemoveFromChannelList	present	crates/ucs/src/ucs.rs	fn remove_from_channel_list(&mut self, id: u64, ch: u64) {
-functions	ucs/clientlist.cpp Client::SendChannelList	present	crates/ucs/src/ucs.rs	pub fn send_channel_list(&mut self, id: u64) {
-functions	ucs/clientlist.cpp Client::SendFriends	present	crates/ucs/src/ucs.rs	async fn send_friends(&mut self, id: u64) {
-functions	ucs/clientlist.cpp Client::SendHelp	present	crates/ucs/src/ucs.rs	fn send_help(&mut self, id: u64) {
-functions	ucs/clientlist.cpp Client::SendUptime	present	crates/ucs/src/ucs.rs	fn send_uptime(&mut self, id: u64) {
+functions	ucs/chatchannel.cpp ChatChannel::MemberCount	present	crates/ucs/src/ucs/channels.rs	pub fn member_count(&self, ch: u64, status: i32) -> i32 {
+functions	ucs/chatchannel.cpp ChatChannel::SendOPList	present	crates/ucs/src/ucs/channels.rs	fn send_op_list(&mut self, ch: u64, id: u64) {
+functions	ucs/chatchannel.cpp ChatChannel::SetModerated	present	crates/ucs/src/ucs/channels.rs	fn set_moderated(&mut self, ch: u64, on: bool) {
+functions	ucs/chatchannel.cpp ChatChannelList::CreateChannel	present	crates/ucs/src/ucs/channels.rs	pub async fn create_channel(
+functions	ucs/chatchannel.cpp ChatChannelList::FindChannel	present	crates/ucs/src/ucs/channels.rs	pub fn find_channel(&self, name: &[u8]) -> Option<u64> {
+functions	ucs/chatchannel.cpp ChatChannelList::RemoveChannel	present	crates/ucs/src/ucs/channels.rs	fn remove_channel(&mut self, ch: u64) {
+functions	ucs/clientlist.cpp Client::AddToChannelList	present	crates/ucs/src/ucs/client.rs	fn add_to_channel_list(&mut self, id: u64, ch: u64) {
+functions	ucs/clientlist.cpp Client::ChannelCount	present	crates/ucs/src/ucs/client.rs	fn channel_count(&self, id: u64) -> usize {
+functions	ucs/clientlist.cpp Client::ChannelGrantModerator	present	crates/ucs/src/ucs/client.rs	async fn channel_grant_moderator(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelGrantVoice	present	crates/ucs/src/ucs/client.rs	async fn channel_grant_voice(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelInvite	present	crates/ucs/src/ucs/client.rs	fn channel_invite(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelKick	present	crates/ucs/src/ucs/client.rs	async fn channel_kick(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelModerate	present	crates/ucs/src/ucs/client.rs	fn channel_moderate(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::LeaveAllChannels	present	crates/ucs/src/ucs/client.rs	pub async fn leave_all_channels(&mut self, id: u64, send_list: bool, directed: bool) {
+functions	ucs/clientlist.cpp Client::OPList	present	crates/ucs/src/ucs/client.rs	fn op_list(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ProcessChannelList	present	crates/ucs/src/ucs/client.rs	fn process_channel_list(&mut self, id: u64, input: &[u8]) {
+functions	ucs/clientlist.cpp Client::RemoveFromChannelList	present	crates/ucs/src/ucs/client.rs	fn remove_from_channel_list(&mut self, id: u64, ch: u64) {
+functions	ucs/clientlist.cpp Client::SendChannelList	present	crates/ucs/src/ucs/client.rs	pub fn send_channel_list(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendFriends	present	crates/ucs/src/ucs/client.rs	async fn send_friends(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendHelp	present	crates/ucs/src/ucs/client.rs	fn send_help(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendUptime	present	crates/ucs/src/ucs/client.rs	fn send_uptime(&mut self, id: u64) {
 functions	ucs/clientlist.cpp Client::SetConnectionType	present	crates/ucs/src/ucs.rs	fn set_connection_type(&mut self, c: u8) {
-functions	ucs/clientlist.cpp Client::ToggleAnnounce	present	crates/ucs/src/ucs.rs	fn toggle_announce(&mut self, id: u64, state: &[u8]) {
-functions	ucs/clientlist.cpp Client::ToggleInvites	present	crates/ucs/src/ucs.rs	fn toggle_invites(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::ToggleAnnounce	present	crates/ucs/src/ucs/client.rs	fn toggle_announce(&mut self, id: u64, state: &[u8]) {
+functions	ucs/clientlist.cpp Client::ToggleInvites	present	crates/ucs/src/ucs/client.rs	fn toggle_invites(&mut self, id: u64) {
 functions	ucs/database.cpp UCSDatabase::AddFriendOrIgnore	present	crates/ucs/src/db.rs	pub async fn add_friend_or_ignore(&self, char_id: i32, kind: i32, name: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::CurrentPlayerChannelCount	present	crates/ucs/src/db.rs	pub async fn current_player_channel_count(&self, owner: &[u8]) -> i32 {
 functions	ucs/database.cpp UCSDatabase::CurrentPlayerChannels	present	crates/ucs/src/db.rs	pub async fn current_player_channels(&self, owner: &[u8]) -> Vec<B> {
@@ -2685,31 +2685,31 @@ functions	ucs/database.cpp UCSDatabase::FindCharacter	present	crates/ucs/src/db.
 functions	ucs/database.cpp UCSDatabase::GetVariable	present	crates/ucs/src/db.rs	pub async fn get_variable(&self, name: &str) -> Option<String> {
 functions	ucs/database.cpp UCSDatabase::RemoveFriendOrIgnore	present	crates/ucs/src/db.rs	pub async fn remove_friend_or_ignore(&self, char_id: i32, kind: i32, name: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::SaveChatChannel	present	crates/ucs/src/db.rs	pub async fn save_chat_channel(
-functions	ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs.rs	async fn send_body(&mut self, id: u64, msg: i32) {
-functions	ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs.rs	async fn send_headers(&mut self, id: u64) {
+functions	ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs/mail.rs	async fn send_body(&mut self, id: u64, msg: i32) {
+functions	ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs/mail.rs	async fn send_headers(&mut self, id: u64) {
 functions	ucs/database.cpp UCSDatabase::SetChannelOwner	present	crates/ucs/src/db.rs	pub async fn set_channel_owner(&self, name: &[u8], owner: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::SetChannelPassword	present	crates/ucs/src/db.rs	pub async fn set_channel_password(&self, name: &[u8], password: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, msg_ids: &[i32], status: i32, owners: &[i32]) {
 functions	ucs/database.cpp UCSDatabase::VerifyMailKey	present	crates/ucs/src/db.rs	pub async fn verify_mail_key(&self, name: &[u8], ip: u32, key: &[u8], ip_check: bool) -> bool {
-functions	ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs.rs	async fn set_channel_owner(&mut self, id: u64, s: &[u8]) {
-functions	ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs.rs	fn online(&self, name: &[u8]) -> Option<u64> {
-functions	ucs/chatchannel.cpp ChatChannel::ChatChannel	present	crates/ucs/src/ucs.rs	delete_timer: Timer::new(0, self.now),
-functions	ucs/chatchannel.cpp ChatChannel::~ChatChannel	present	crates/ucs/src/ucs.rs	fn remove_channel(&mut self, ch: u64) {
+functions	ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs/client.rs	async fn set_channel_owner(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs/client.rs	fn online(&self, name: &[u8]) -> Option<u64> {
+functions	ucs/chatchannel.cpp ChatChannel::ChatChannel	present	crates/ucs/src/ucs/channels.rs	delete_timer: Timer::new(0, self.now),
+functions	ucs/chatchannel.cpp ChatChannel::~ChatChannel	present	crates/ucs/src/ucs/channels.rs	fn remove_channel(&mut self, ch: u64) {
 functions	ucs/chatchannel.cpp ChatChannel::GetOwnerName	present	crates/ucs/src/ucs.rs	fn is_owner(&self, n: &[u8]) -> bool {
-functions	ucs/chatchannel.cpp ChatChannel::IsClientInChannel	present	crates/ucs/src/ucs.rs	fn in_channel(&self, ch: u64, id: u64) -> bool {
-functions	ucs/chatchannel.cpp ChatChannel::IsInvitee	present	crates/ucs/src/ucs.rs	if c.invitees.contains(&owner) {
-functions	ucs/chatchannel.cpp ChatChannel::AddInvitee	present	crates/ucs/src/ucs.rs	add_unique(&mut c.invitees, &invitee);
-functions	ucs/chatchannel.cpp ChatChannel::RemoveInvitee	present	crates/ucs/src/ucs.rs	remove_one(&mut c.invitees, &owner);
-functions	ucs/chatchannel.cpp ChatChannel::AddModerator	present	crates/ucs/src/ucs.rs	add_unique(&mut c.moderators, &who);
-functions	ucs/chatchannel.cpp ChatChannel::RemoveModerator	present	crates/ucs/src/ucs.rs	remove_one(&mut c.moderators, &who);
-functions	ucs/chatchannel.cpp ChatChannel::AddVoice	present	crates/ucs/src/ucs.rs	add_unique(&mut c.voiced, &who);
-functions	ucs/chatchannel.cpp ChatChannel::RemoveVoice	present	crates/ucs/src/ucs.rs	remove_one(&mut c.voiced, &who);
-functions	ucs/chatchannel.cpp ChatChannel::SetPermanent	present	crates/ucs/src/ucs.rs	self.chm(ch)?.permanent = false;
-functions	ucs/chatchannel.cpp ChatChannel::SetTemporary	present	crates/ucs/src/ucs.rs	let (now, delete_minutes) = (self.now, self.rules.delete_timer);
+functions	ucs/chatchannel.cpp ChatChannel::IsClientInChannel	present	crates/ucs/src/ucs/channels.rs	fn in_channel(&self, ch: u64, id: u64) -> bool {
+functions	ucs/chatchannel.cpp ChatChannel::IsInvitee	present	crates/ucs/src/ucs/channels.rs	if c.invitees.contains(&owner) {
+functions	ucs/chatchannel.cpp ChatChannel::AddInvitee	present	crates/ucs/src/ucs/client.rs	add_unique(&mut c.invitees, &invitee);
+functions	ucs/chatchannel.cpp ChatChannel::RemoveInvitee	present	crates/ucs/src/ucs/channels.rs	remove_one(&mut c.invitees, &owner);
+functions	ucs/chatchannel.cpp ChatChannel::AddModerator	present	crates/ucs/src/ucs/client.rs	add_unique(&mut c.moderators, &who);
+functions	ucs/chatchannel.cpp ChatChannel::RemoveModerator	present	crates/ucs/src/ucs/client.rs	remove_one(&mut c.moderators, &who);
+functions	ucs/chatchannel.cpp ChatChannel::AddVoice	present	crates/ucs/src/ucs/client.rs	add_unique(&mut c.voiced, &who);
+functions	ucs/chatchannel.cpp ChatChannel::RemoveVoice	present	crates/ucs/src/ucs/client.rs	remove_one(&mut c.voiced, &who);
+functions	ucs/chatchannel.cpp ChatChannel::SetPermanent	present	crates/ucs/src/ucs/channels.rs	self.chm(ch)?.permanent = false;
+functions	ucs/chatchannel.cpp ChatChannel::SetTemporary	present	crates/ucs/src/ucs/channels.rs	let (now, delete_minutes) = (self.now, self.rules.delete_timer);
 functions	ucs/chatchannel.cpp ChatChannelList::AddToChannelBlockList	present	crates/ucs/src/ucs.rs	pub blocked: Vec<B>,
-functions	ucs/chatchannel.cpp ChatChannelList::IsOnChannelBlockList	present	crates/ucs/src/ucs.rs	pub fn is_blocked(&self, name: &[u8]) -> bool {
+functions	ucs/chatchannel.cpp ChatChannelList::IsOnChannelBlockList	present	crates/ucs/src/ucs/channels.rs	pub fn is_blocked(&self, name: &[u8]) -> bool {
 functions	ucs/chatchannel.cpp ChatChannelList::AddToFilteredNames	present	crates/ucs/src/ucs.rs	pub filtered: Vec<B>,
-functions	ucs/chatchannel.cpp ChatChannelList::IsOnFilteredNameList	present	crates/ucs/src/ucs.rs	fn passes_name_filter(&self, name: &[u8]) -> bool {
+functions	ucs/chatchannel.cpp ChatChannelList::IsOnFilteredNameList	present	crates/ucs/src/ucs/channels.rs	fn passes_name_filter(&self, name: &[u8]) -> bool {
 functions	ucs/chatchannel.cpp ChatChannelList::RemoveAllChannels	excluded		shutdown teardown: the channel list is dropped with Ucs
 functions	ucs/chatchannel.cpp ServerToClient45SayLink	present	crates/ucs/src/text.rs	pub fn server_to_client_links(f: LinkFormat, m: &[u8]) -> B {
 functions	ucs/chatchannel.cpp ServerToClient50SayLink	present	crates/ucs/src/text.rs	pub fn server_to_client_links(f: LinkFormat, m: &[u8]) -> B {
@@ -2720,24 +2720,24 @@ functions	ucs/worldserver.cpp Client55ToServerSayLink	present	crates/ucs/src/tex
 functions	ucs/worldserver.cpp WorldServer::ProcessMessage	present	crates/ucs/src/lib.rs	async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
 functions	ucs/worldserver.cpp WorldServer::WorldServer	present	crates/ucs/src/servertalk.rs	pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16, Vec<u8>)>) {
 functions	ucs/worldserver.cpp WorldServer::~WorldServer	excluded		teardown: the connection task ends with the process
-functions	ucs/clientlist.cpp Client::AddCharacter	present	crates/ucs/src/ucs.rs	c.chars = chars;
-functions	ucs/clientlist.cpp Client::AnnounceJoin	present	crates/ucs/src/ucs.rs	mc.send(OP_CHANNEL_ANNOUNCE_JOIN, pkt_announce(&cname, &name));
-functions	ucs/clientlist.cpp Client::AnnounceLeave	present	crates/ucs/src/ucs.rs	mc.send(OP_CHANNEL_ANNOUNCE_LEAVE, pkt_announce(&cname, &name));
-functions	ucs/clientlist.cpp Client::ChangeMailBox	present	crates/ucs/src/ucs.rs	fn change_mailbox(&mut self, id: u64, n: i32) {
-functions	ucs/clientlist.cpp Client::ChannelSlotName	present	crates/ucs/src/ucs.rs	pub fn slot_name(&self, id: u64, slot: i32) -> B {
+functions	ucs/clientlist.cpp Client::AddCharacter	present	crates/ucs/src/ucs/clientlist.rs	c.chars = chars;
+functions	ucs/clientlist.cpp Client::AnnounceJoin	present	crates/ucs/src/ucs/channels.rs	mc.send(OP_CHANNEL_ANNOUNCE_JOIN, pkt_announce(&cname, &name));
+functions	ucs/clientlist.cpp Client::AnnounceLeave	present	crates/ucs/src/ucs/channels.rs	mc.send(OP_CHANNEL_ANNOUNCE_LEAVE, pkt_announce(&cname, &name));
+functions	ucs/clientlist.cpp Client::ChangeMailBox	present	crates/ucs/src/ucs/client.rs	fn change_mailbox(&mut self, id: u64, n: i32) {
+functions	ucs/clientlist.cpp Client::ChannelSlotName	present	crates/ucs/src/ucs/client.rs	pub fn slot_name(&self, id: u64, slot: i32) -> B {
 functions	ucs/clientlist.cpp Client::CloseConnection	present	crates/ucs/src/ucs.rs	pub async fn delete_client(&mut self, id: u64) {
 functions	ucs/clientlist.cpp Client::GeneralChannelMessage	present	crates/ucs/src/ucs.rs	pub fn general(&mut self, id: u64, m: &[u8]) {
 functions	ucs/clientlist.cpp Client::GetCharID	present	crates/ucs/src/ucs.rs	fn char_id(&self) -> i32 {
 functions	ucs/clientlist.cpp Client::GetMailBoxNumber	present	crates/ucs/src/ucs.rs	fn mailbox_number_of(&self, name: &[u8]) -> i32 {
 functions	ucs/clientlist.cpp Client::MailBoxName	present	crates/ucs/src/ucs.rs	pub fn mailbox_name(&self) -> B {
-functions	ucs/clientlist.cpp Client::SendKeepAlive	present	crates/ucs/src/ucs.rs	pub fn send_keepalive(&mut self, id: u64) {
-functions	ucs/clientlist.cpp Client::SendMailBoxes	present	crates/ucs/src/ucs.rs	fn send_mailboxes(&mut self, id: u64) {
-functions	ucs/clientlist.cpp Client::SendNotification	present	crates/ucs/src/ucs.rs	pkt_mail_new(mbn, subject, &fq, msg_id as i32, ts),
+functions	ucs/clientlist.cpp Client::SendKeepAlive	present	crates/ucs/src/ucs/client.rs	pub fn send_keepalive(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendMailBoxes	present	crates/ucs/src/ucs/client.rs	fn send_mailboxes(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendNotification	present	crates/ucs/src/ucs/mail.rs	pkt_mail_new(mbn, subject, &fq, msg_id as i32, ts),
 functions	ucs/clientlist.cpp Clientlist::CheckForStaleConnectionsAll	present	crates/ucs/src/lib.rs	ucs.send_keepalive(id);
 functions	ucs/clientlist.cpp Clientlist::CloseAllConnections	excluded		shutdown teardown: the sessions are dropped with the process
-functions	ucs/clientlist.cpp LookupCommand	present	crates/ucs/src/ucs.rs	.position(|c| c.as_bytes().eq_ignore_ascii_case(&command));
-functions	ucs/clientlist.cpp ProcessCommandBuddy	present	crates/ucs/src/ucs.rs	async fn command_buddy(&mut self, id: u64, buddy: &[u8]) {
-functions	ucs/clientlist.cpp ProcessCommandIgnore	present	crates/ucs/src/ucs.rs	async fn command_ignore(&mut self, id: u64, ignoree: &[u8]) {
+functions	ucs/clientlist.cpp LookupCommand	present	crates/ucs/src/ucs/clientlist.rs	.position(|c| c.as_bytes().eq_ignore_ascii_case(&command));
+functions	ucs/clientlist.cpp ProcessCommandBuddy	present	crates/ucs/src/ucs/mail.rs	async fn command_buddy(&mut self, id: u64, buddy: &[u8]) {
+functions	ucs/clientlist.cpp ProcessCommandIgnore	present	crates/ucs/src/ucs/mail.rs	async fn command_ignore(&mut self, id: u64, ignoree: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::GetAccountStatus	present	crates/ucs/src/db.rs	pub async fn get_account_status(&self, account_id: i32) -> Option<AccountStatus> {
 functions	ucs/database.cpp UCSDatabase::GetFriendsAndIgnore	present	crates/ucs/src/db.rs	pub async fn friends_and_ignore(&self, char_id: i32) -> (Vec<B>, Vec<B>) {
 functions	ucs/database.cpp UCSDatabase::LoadFilteredNamesFromDB	present	crates/ucs/src/db.rs	pub async fn names(&self, table: &str) -> Vec<B> {
@@ -3744,7 +3744,7 @@ functions	common/inventory_profile.cpp EQ::InventoryProfile::_HasEvolvingItem	pr
 functions	common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByLoreGroup	present	crates/zone/src/inventory_profile.rs	pub fn has_item_by_lore_group(&self, loregroup: u32, wh: u8) -> i16 {
 functions	common/inventory_profile.cpp EQ::InventoryProfile::_PutItem	present	crates/zone/src/inventory_profile.rs	fn put_internal(
 functions	common/inventory_profile.cpp EQ::InventoryProfile::_GetItem	present	crates/zone/src/inventory_profile.rs	fn get_top(&self, slot: i16) -> Option<&ItemInstance> {
-functions	common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSlotByItemInst", |_, i, inst: Option<AnyUserData>| {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api/inventory.rs	m.add_method("GetSlotByItemInst", |_, i, inst: Option<AnyUserData>| {
 functions	common/item_data.cpp EQ::ItemData::IsClassEquipable	present	crates/zone/src/item_data.rs	fn is_equipable(&self, race: u16, class: u16) -> bool {
 functions	common/item_data.cpp EQ::ItemData::IsRaceEquipable	present	crates/zone/src/item_data.rs	fn is_equipable(&self, race: u16, class: u16) -> bool {
 functions	common/item_data.cpp EQ::ItemData::IsPetUsable	present	crates/zone/src/trade.rs	// IsPetUsable (its misc test compares ItemClass with ItemTypeMisc, 11, as the C++ does)
@@ -3938,8 +3938,8 @@ functions	common/classes.cpp IsSpellFighterClass	excluded		S1 bots: only the bot
 functions	common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	pub(crate) fn base_skill_damage(rules: &Rules, s: usize, d: &DamageSource) -> i64 {
 functions	common/database.cpp Database::IsPetNameUsed	present	crates/zone/src/gmcmd_rest26.rs	"SELECT 1 FROM `{}` WHERE `name` = '{esc}' LIMIT 1",
 functions	common/database.cpp Database::UpdateName	present	crates/zone/src/gm_opcodes.rs	"UPDATE `{}` SET `name` = '{}' WHERE `name` = '{}'",
-functions	common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
-functions	common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
+functions	common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
+functions	common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26/items.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
 functions	common/database.cpp Database::ClearTraderDetails	present	crates/world/src/db.rs	self.exec(&format!("TRUNCATE TABLE {}", t("trader"))).await;
 functions	common/database.cpp Database::ClearBuyerDetails	present	crates/world/src/db.rs	self.exec(&format!("TRUNCATE TABLE {}", t("buyer"))).await;
 functions	common/database.cpp Database::ClearRaid	present	crates/world/src/db.rs	t("raid_members")
@@ -4000,9 +4000,9 @@ functions	common/guild_base.cpp BaseGuildManager::CheckGMStatus	excluded		no cal
 functions	common/guild_base.cpp BaseGuildManager::ForceRankUpdate	excluded		no caller (grep zone/ world/ common/)
 functions	common/guild_base.cpp BaseGuildManager::SetTributeFlag	excluded		no caller (grep zone/ world/ common/)
 functions	common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	excluded		only SetTributeFlag calls it, which nothing calls (grep zone/ world/ common/)
-functions	common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	present	crates/eq-quest-lua/src/api.rs	"CountItemEquippedByID",
-functions	common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	worn!("CountAugmentEquippedByID", |items, id| {
-functions	common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	worn!("HasAugmentEquippedByID", |items, id| {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	present	crates/eq-quest-lua/src/api/inventory.rs	"CountItemEquippedByID",
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	present	crates/eq-quest-lua/src/api/inventory.rs	worn!("CountAugmentEquippedByID", |items, id| {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	present	crates/eq-quest-lua/src/api/inventory.rs	worn!("HasAugmentEquippedByID", |items, id| {
 functions	common/bodytypes.cpp BodyType::GetName	present	crates/zone/src/gm_names.rs	pub const BODY_TYPE_NAMES: &[(u32, &str)] = &[
 functions	common/eqemu_config.cpp EQEmuConfig::GetUCSHost	present	crates/zone/src/config.rs	ucs_host: g(&s["ucs"], "host", "eqchat.eqemulator.net"),
 functions	common/eqemu_config.cpp EQEmuConfig::GetUCSPort	present	crates/zone/src/config.rs	ucs_port: port(&s["ucs"], "port", "7778"),
@@ -4326,9 +4326,9 @@ functions	zone/bot.cpp Bot::IsSitting	present	crates/zone/src/bot/ai.rs	fn bot_s
 functions	zone/bot.cpp Bot::IsStanding	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
 functions	zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/procs.rs	fn proc_chances(&self, id: u16, dex: i32, bonus: f32, hand: i32)
 functions	zone/bot.cpp Bot::GetHandToHandDamage	present	crates/zone/src/combat.rs	pub(crate) fn fist_of(
-lua-api	Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	read!("IsSitting"
-lua-api	Bot:IsStanding	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsStanding"
-lua-api	Bot:GetOwner	present	crates/eq-quest-lua/src/api.rs	a bot's owner is the client of its owner's character
+lua-api	Bot:IsSitting	present	crates/eq-quest-lua/src/api/ent.rs	read!("IsSitting"
+lua-api	Bot:IsStanding	present	crates/eq-quest-lua/src/api/ent.rs	m.add_method("IsStanding"
+lua-api	Bot:GetOwner	present	crates/eq-quest-lua/src/api/ent.rs	a bot's owner is the client of its owner's character
 functions	zone/bot.cpp Bot::CalcAGI	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
 functions	zone/bot.cpp Bot::CalcCHA	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
 functions	zone/bot.cpp Bot::CalcDEX	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
@@ -4412,7 +4412,7 @@ rules	Bots:MinGroupHealTargets	excluded		no upstream reader at 1d9cb5c (declared
 rules	Bots:MinGroupCureTargets	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 functions	zone/bot.cpp Bot::IsValidSubType	excluded		no caller: grep of IsValidSubType over zone/ world/ common/ finds only the definition and its declaration
 quest-events	EVENT_SPELL_EFFECT_BOT	present	crates/zone/src/spell_effects.rs	crate::quest::Event::SpellEffectBot
-quest-events	EVENT_SPELL_EFFECT_BUFF_TIC_BOT	present	crates/zone/src/spell_effects.rs	crate::quest::Event::SpellEffectBuffTicBot
+quest-events	EVENT_SPELL_EFFECT_BUFF_TIC_BOT	present	crates/zone/src/spell_effects/ticks.rs	crate::quest::Event::SpellEffectBuffTicBot
 lua-api	BotList.entries (property)	present	crates/eq-quest-lua/src/bot_api.rs	l.list(lua, refs)
 functions	zone/bot.cpp Bot::BotTradeAddItem	present	crates/zone/src/bot/items.rs	fn bot_items
 functions	zone/bot.cpp Bot::DoEnduranceUpkeep	excluded		no caller upstream (bot.cpp:6953 is its only mention outside the header)

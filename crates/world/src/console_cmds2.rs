@@ -618,7 +618,7 @@ impl World {
         for r in self
             .db
             .rows(&format!(
-                "SELECT rank_, title FROM {} WHERE guild_id = {gid}",
+                "SELECT `rank`, title FROM {} WHERE guild_id = {gid}",
                 self.db.t("guild_ranks")
             ))
             .await

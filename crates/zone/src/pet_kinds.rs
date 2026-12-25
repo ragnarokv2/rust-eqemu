@@ -1046,6 +1046,10 @@ impl Server {
     /// `NPC::DepopSwarmPets` (the swarm timer) and `EntityList::DestroyTempPets` (the owner is gone):
     /// swarm pets whose time is up, or whose owner left the zone, depop.
     pub(crate) fn swarm_pets_tick(&mut self) {
+        // no list of who is alive to build when there is no swarm pet to ask it
+        if self.entity.npcs.values().all(|n| n.swarm.is_none()) {
+            return;
+        }
         let alive: Vec<u16> = self
             .entity
             .clients

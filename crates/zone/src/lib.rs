@@ -1665,7 +1665,9 @@ pub async fn serve(
         tokio::select! {
             due = tick.tick() => {
                 drain_link_events(&mut s, &mut rx).await;
-                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
+                // thread_cpu reads a file in /proc: only when something consumes the time
+                let (t0, c0) = (Instant::now(), s.timed().then(loop_stats::thread_cpu));
+                let cpu = || c0.map_or(Duration::ZERO, |c0| loop_stats::thread_cpu() - c0);
                 timer::set_current_time(start);
                 if let Some(m) = &s.metrics {
                     m.tick_lag.observe(t0.saturating_duration_since(due.into_std()));
@@ -1688,16 +1690,17 @@ pub async fn serve(
                 }
                 s.process().await;
                 if let Some(m) = &s.metrics {
-                    m.tick_done(t0.elapsed(), loop_stats::thread_cpu() - c0);
+                    m.tick_done(t0.elapsed(), cpu());
                     m.update(&s);
                 }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.tick_wall_us.push(t0.elapsed().as_micros() as u32);
-                    st.tick_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                    st.tick_cpu_us.push(cpu().as_micros() as u32);
                 }
             }
-            _ = stream_tick.tick() => {
+            // Net::tick has nothing to do with no peer: a sleeping or empty zone is not woken 60 times a second
+            _ = stream_tick.tick(), if s.net.as_ref().is_some_and(|n| !n.peers.is_empty()) => {
                 let t0 = Instant::now();
                 if let Some(n) = s.net.as_mut() {
                     n.tick();
@@ -1713,7 +1716,9 @@ pub async fn serve(
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }
-                Box::pin(s.zoning_datagram(a, &mut rx)).await;
+                if let Some(id) = s.take_datagram(a) {
+                    Box::pin(s.datagram_packets(id, a, &mut rx)).await;
+                }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.udp_since_tick += 1;
@@ -1721,14 +1726,15 @@ pub async fn serve(
                 }
             }
             Some((name, e)) = rx.recv() => {
-                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
+                let (t0, c0) = (Instant::now(), stats.is_some().then(loop_stats::thread_cpu));
                 s.on_link_event(name, e);
                 s.run_deferred().await;
                 s.pump_zoning();
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);
-                    st.link_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                    let cpu = c0.map_or(Duration::ZERO, |c0| loop_stats::thread_cpu() - c0);
+                    st.link_cpu_us.push(cpu.as_micros() as u32);
                 }
             }
             Some(finish) = answer_rx.recv() => {

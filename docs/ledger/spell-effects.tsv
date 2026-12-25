@@ -347,7 +347,7 @@ unit	state	rust	eq-bot	note
 344 ChannelChanceItems	present	crates/zone/src/npc_spells.rs	-	argument
 345 AssassinateLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 346 HeadShotLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
-347 DoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	argument
+347 DoubleRangedAttack	present	crates/zone/src/special_attacks/ranged.rs	-	argument
 348 LimitManaMin	present	crates/zone/src/buffs.rs	-	match arm
 349 ShieldEquipDmgMod	present	crates/zone/src/aa_bonuses.rs	-	match arm
 350 ManaBurn	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -456,7 +456,7 @@ unit	state	rust	eq-bot	note
 453 TriggerMeleeThreshold	present	crates/zone/src/death.rs	-	argument
 454 TriggerSpellThreshold	present	crates/zone/src/death.rs	-	argument
 455 AddHatePct	present	crates/zone/src/spell_effects.rs	-	comparison
-456 AddHateOverTimePct	present	crates/zone/src/spell_effects.rs	-	comparison
+456 AddHateOverTimePct	present	crates/zone/src/spell_effects/ticks.rs	-	comparison
 457 ResourceTap	present	crates/zone/src/spell_rest.rs	-	comparison
 458 FactionModPct	excluded	FactionModPct is stored and nothing reads it (the switch only breaks)	-	evidence.tsv
 459 DamageModifier2	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -524,6 +524,6 @@ unit	state	rust	eq-bot	note
 521 Endurance_Absorb_Pct_Damage	present	crates/zone/src/spell_mods.rs	-	argument
 522 Instant_Mana_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
 523 Instant_Endurance_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
-524 Duration_HP_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
-525 Duration_Mana_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
-526 Duration_Endurance_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
+524 Duration_HP_Pct	present	crates/zone/src/spell_effects/ticks.rs	-	match arm
+525 Duration_Mana_Pct	present	crates/zone/src/spell_effects/ticks.rs	-	match arm
+526 Duration_Endurance_Pct	present	crates/zone/src/spell_effects/ticks.rs	-	match arm

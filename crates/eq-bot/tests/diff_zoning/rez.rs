@@ -59,7 +59,7 @@ async fn cleric(cfg: Config, spec: &CharSpec) -> Result<(Bot, String, Capture), 
     )
     .await
     .map_err(|e| format!("b npcs: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     Ok((b, spec.name, cap))
 }
 
@@ -72,7 +72,7 @@ pub async fn step(bot: &mut Bot, cap: &Capture, cfg_b: Config, spec: &CharSpec) 
         Err(e) => return Err((w, e)),
     };
     let r = run(bot, cap, &mut b, &cap_b, &mut w).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     match r {
         Ok(()) => Ok(w),
@@ -101,7 +101,7 @@ async fn run(
     let id = super::super::walk_to_npc(bot, "Zkiller", 2.0).await?;
     let window = bot.op_count(ops::OP_RespawnWindow);
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     bot.auto_attack(true);
     if !bot
         .wait_op(ops::OP_RespawnWindow, window, Duration::from_secs(60))
@@ -110,7 +110,7 @@ async fn run(
         return Err("the bot did not die: no respawn window".into());
     }
     bot.auto_attack(false);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     let corpse = bot
         .with_model(|m| m.dead.keys().next().copied())
         .ok_or("the player saw no death of its own")?;
@@ -133,7 +133,7 @@ async fn run(
         (fa, fb) = (mark(cap), mark(cap_b));
         let offers = bot.op_count(ops::OP_RezzRequest);
         b.target_id(corpse);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         b.cast_spell(392, u32::from(corpse), 0);
         if bot
             .wait_op(ops::OP_RezzRequest, offers, Duration::from_secs(20))
@@ -142,7 +142,7 @@ async fn run(
             offered = true;
             break;
         }
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
     }
     if !offered {
         return Err(format!(
@@ -150,7 +150,7 @@ async fn run(
             b.with_model(|m| m.messages.clone())
         ));
     }
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     w.push(Window {
         name: "the cleric's resurrection reaches the player in another zone".into(),
         notes: state(&name, bot).await,
@@ -169,7 +169,7 @@ async fn run(
     bot.send_raw(ops::OP_RezzAnswer, answer);
     let home = b.with_model(|m| m.me.zone_id);
     in_zone(bot, home, 0, 60).await?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     w.push(Window {
         name: "the player accepts and is sent to the corpse's zone".into(),
         notes: state(&name, bot).await,

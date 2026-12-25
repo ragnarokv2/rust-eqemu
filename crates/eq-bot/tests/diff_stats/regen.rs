@@ -258,7 +258,7 @@ async fn sit(bot: &Bot, on: bool) {
     b.extend(14u16.to_le_bytes());
     b.extend((if on { 110u32 } else { 100u32 }).to_le_bytes());
     bot.send_raw(eq_rof2::ops::OP_SpawnAppearance, b);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
 }
 
 async fn consume(bot: &Bot, slot: u32, kind: u8) {
@@ -269,7 +269,7 @@ async fn consume(bot: &Bot, slot: u32, kind: u8) {
     b.push(kind);
     b.extend([0u8; 3]);
     bot.send_raw(eq_rof2::ops::OP_Consume, b);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
 }
 
 /// One character's script: the windows it watched.
@@ -290,7 +290,7 @@ async fn run_script(
         });
         return out;
     }
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let me = bot.with_model(|m| m.me.id);
     let window = |from: usize| since(&cap, from, "zone");
     let stage = |name: &str, from: usize, out: &mut Vec<Obs>, food: bool| {
@@ -309,32 +309,32 @@ async fn run_script(
     match who.script {
         Script::StandFightRest => {
             let from = mark(&cap);
-            tokio::time::sleep(Duration::from_secs(23)).await;
+            eq_bot::time::sleep(Duration::from_secs(23)).await;
             stage("standing", from, &mut out, false);
             // the dummy is a few units away: target it and swing
             let from = mark(&cap);
             if bot.target_name("Rgdummy") {
                 bot.auto_attack(true);
             }
-            tokio::time::sleep(Duration::from_secs(23)).await;
+            eq_bot::time::sleep(Duration::from_secs(23)).await;
             bot.auto_attack(false);
             stage("fighting", from, &mut out, false);
             // out of combat for the rest timer (30 s), then a window
-            tokio::time::sleep(Duration::from_secs(34)).await;
+            eq_bot::time::sleep(Duration::from_secs(34)).await;
             let from = mark(&cap);
-            tokio::time::sleep(Duration::from_secs(23)).await;
+            eq_bot::time::sleep(Duration::from_secs(23)).await;
             stage("standing rested", from, &mut out, false);
         }
         Script::SitRest => {
             sit(&bot, true).await;
             let from = mark(&cap);
-            tokio::time::sleep(Duration::from_secs(23)).await;
+            eq_bot::time::sleep(Duration::from_secs(23)).await;
             stage("sitting", from, &mut out, false);
             sit(&bot, false).await;
-            tokio::time::sleep(Duration::from_secs(12)).await;
+            eq_bot::time::sleep(Duration::from_secs(12)).await;
             sit(&bot, true).await;
             let from = mark(&cap);
-            tokio::time::sleep(Duration::from_secs(23)).await;
+            eq_bot::time::sleep(Duration::from_secs(23)).await;
             stage("sitting rested", from, &mut out, false);
         }
         Script::Hunger | Script::Full => {
@@ -342,7 +342,7 @@ async fn run_script(
             // 23, 24 and 25 are the first general slots: a ration and a flask
             consume(&bot, 23, 1).await;
             consume(&bot, 24, 2).await;
-            tokio::time::sleep(Duration::from_secs(
+            eq_bot::time::sleep(Duration::from_secs(
                 if bot.with_model(|m| m.me.class) == 7 {
                     200
                 } else {
@@ -354,7 +354,7 @@ async fn run_script(
         }
     }
     let _ = bot.camp(Duration::from_millis(300)).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     out.push(Obs {
         label: label("rows"),
         entries: vec![],

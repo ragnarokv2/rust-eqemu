@@ -27,16 +27,16 @@ fn group7c_client_messages() {
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("msgbot", "Msgbot").await;
         st.enter(&mut bot, "Msgbot").await;
         let mut ev = bot.events();
         bot.say("#g7cms1");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         bot.say("#g7cms2");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         bot.say("#g7cms3");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut windows: Vec<String> = Vec::new();
         while let Ok(e) = ev
             .wait_for(

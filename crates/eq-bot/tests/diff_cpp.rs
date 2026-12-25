@@ -724,14 +724,14 @@ async fn run_bot(
         )
         .await
         .map_err(|e| format!("npcs: {e}"))?;
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         bot.say("hello from eq-bot");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let (x, y, z) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
         bot.move_to_and_wait(x + 12.0, y, z, Duration::from_secs(10))
             .await
             .map_err(|e| format!("move: {e}"))?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
             diff_death::set_db(&db);
@@ -750,9 +750,9 @@ async fn run_bot(
                 Some((t, slot)) => {
                     let (t, slot) = (t as i16, slot as i16);
                     bot.move_item((t, slot), (0, 33), 1);
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    eq_bot::time::sleep(Duration::from_millis(500)).await;
                     bot.move_item((0, 33), (t, slot), 1);
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    eq_bot::time::sleep(Duration::from_millis(500)).await;
                     None
                 }
                 None => Some("no inventory item seen".to_string()),
@@ -850,7 +850,7 @@ async fn run_bot(
                 }
                 bot.face(nx, ny);
                 bot.target_id(id);
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
                 bot.auto_attack(true);
                 // chase: NPCs wander and flee, so walk to where it is now every two seconds
                 let mut dead = Err(BotError::from("not started"));
@@ -931,12 +931,12 @@ async fn run_bot(
         .await;
         steps.push(("ground_spawn", r.err()));
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         bot.camp(Duration::from_millis(300))
             .await
             .map_err(|e| format!("camp: {e}"))?;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         Ok::<(), String>(())
     }
     .await
@@ -1010,24 +1010,24 @@ fn wait_log(path: &Path, needle: &str, secs: u64) -> bool {
 
 /// The log holds `needle` at least `n` times.
 fn wait_log_n(path: &Path, needle: &str, n: usize, secs: u64) -> bool {
-    let end = std::time::Instant::now() + Duration::from_secs(secs);
-    while std::time::Instant::now() < end {
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
+    while eq_clock::real::now() < end {
         if std::fs::read_to_string(path).is_ok_and(|s| s.matches(needle).count() >= n) {
             return true;
         }
-        std::thread::sleep(Duration::from_millis(200));
+        eq_clock::real::thread_sleep(Duration::from_millis(200));
     }
     false
 }
 
 /// async: blocking a worker would strand a task spawned last (tokio's LIFO slot)
 async fn wait_log_async(path: &Path, needle: &str, secs: u64) -> bool {
-    let end = std::time::Instant::now() + Duration::from_secs(secs);
-    while std::time::Instant::now() < end {
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
+    while eq_clock::real::now() < end {
         if std::fs::read_to_string(path).is_ok_and(|s| s.contains(needle)) {
             return true;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_bot::time::sleep(Duration::from_millis(200)).await;
     }
     false
 }
@@ -1102,6 +1102,11 @@ fn start_cpp(
     patches: &Path,
     zones: usize,
 ) -> CppStack {
+    assert_eq!(
+        eq_clock::speed(),
+        1,
+        "the C++ server runs in real time (docs/adr/0005-test-clock.md)"
+    );
     std::fs::create_dir_all(tmp.join("logs")).unwrap();
     for f in std::fs::read_dir(patches).unwrap().flatten() {
         let n = f.file_name();
@@ -1196,7 +1201,7 @@ fn start_cpp(
         Guard(cmd.spawn().unwrap_or_else(|e| panic!("start {exe}: {e}")))
     };
     let mut procs = vec![spawn("loginserver", &[], None)];
-    std::thread::sleep(Duration::from_secs(3));
+    eq_clock::real::thread_sleep(Duration::from_secs(3));
     procs.push(spawn("world", &[], Some(udp)));
     assert!(
         wait_log(&tmp.join("world.log"), "Connected to Loginserver", 90),
@@ -1223,7 +1228,7 @@ fn start_cpp(
             tmp.display()
         );
     }
-    std::thread::sleep(Duration::from_secs(2));
+    eq_clock::real::thread_sleep(Duration::from_secs(2));
     let mut cfg = Config::new(SocketAddr::from(([127, 0, 0, 1], udp)));
     cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
     CppStack { cfg, _procs: procs }
@@ -2666,7 +2671,7 @@ async fn start_rust(
                 .unwrap(),
         );
     }
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let mut cfg = Config::new(world_udp);
     cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
     RustStack {
@@ -3970,7 +3975,7 @@ async fn scenario_steps(
                 } else {
                     trade_step(bot, &mut b, &name_b).await
                 };
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                eq_bot::time::sleep(Duration::from_secs(1)).await;
                 let _ = b.camp(Duration::from_millis(300)).await;
                 r
             }
@@ -4046,7 +4051,7 @@ async fn passive_aa_seed(
 /// A client asks for its stats window (the stats button: OP_PopupResponse with POPUPID_UPDATE_SHOWSTATSWINDOW,
 /// `Mob::SendStatsWindow`): the report carries the computed AC, ATK, regen, resists, haste, HP, mana and endurance.
 async fn stats_window_step(bot: &mut Bot) -> Result<(), String> {
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let before = bot.op_count(eq_rof2::ops::OP_OnLevelMessage);
     let mut b = vec![];
     b.extend(0u32.to_le_bytes());
@@ -4235,7 +4240,7 @@ fn aabuy_seed(p: &str, name: &str, plan: &AaPlan) -> Vec<String> {
 
 /// Each purchase is an `AA_Action` (buy = 3, the rank id): the replies and the saved rows are compared.
 async fn aabuy_step(bot: &mut Bot, plan: &AaPlan) -> Result<(), String> {
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     for (what, rank) in &plan.buys {
         eprintln!("diff_cpp aabuy: {what}: rank {rank}");
         let mut b = vec![];
@@ -4243,7 +4248,7 @@ async fn aabuy_step(bot: &mut Bot, plan: &AaPlan) -> Result<(), String> {
             b.extend(w.to_le_bytes());
         }
         bot.send_raw(eq_rof2::ops::OP_AAAction, b);
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        eq_bot::time::sleep(Duration::from_millis(600)).await;
     }
     stats_window_step(bot).await
 }
@@ -4272,7 +4277,7 @@ async fn merchant_step(bot: &mut Bot) -> Result<(), String> {
         .await
         .map_err(|e| format!("walk to the merchant {id}: {e}"))?;
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let since = bot.op_count(eq_rof2::ops::OP_ShopRequest);
     bot.open_shop(u32::from(id));
     if !bot
@@ -4297,7 +4302,7 @@ async fn merchant_step(bot: &mut Bot) -> Result<(), String> {
         Duration::from_secs(5),
     )
     .await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let since = bot.op_count(eq_rof2::ops::OP_ShopPlayerBuy);
     bot.buy_item(u32::from(id), 1);
     bot.wait_op(
@@ -4306,9 +4311,9 @@ async fn merchant_step(bot: &mut Bot) -> Result<(), String> {
         Duration::from_secs(5),
     )
     .await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     bot.close_shop();
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     Ok(())
 }
 
@@ -4344,12 +4349,12 @@ async fn second_bot_capturing(
     )
     .await
     .map_err(|e| format!("b npcs: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     Ok((b, spec.name))
 }
 
 async fn nap() {
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    eq_bot::time::sleep(Duration::from_millis(400)).await;
 }
 
 /// Equip attempts, a stack split and merge, an item into a bag and out again, all through the cursor like the client.
@@ -4411,11 +4416,11 @@ async fn group_step(bot: &mut Bot, b: &mut Bot, name_b: &str) -> Result<(), Stri
     .await
     .map_err(|e| format!("no invite: {e}"))?;
     b.group_accept(&name_a);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     bot.group_say("hello group");
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     bot.group_disband();
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     Ok(())
 }
 
@@ -4499,7 +4504,7 @@ async fn walk_to_npc(bot: &mut Bot, name: &str, gap: f32) -> Result<u16, String>
 async fn quest_step(bot: &mut Bot) -> Result<(), String> {
     let id = walk_to_npc(bot, "Questgiver", 5.0).await?;
     bot.say("Hail, Questgiver");
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     let acks = bot.op_count(eq_rof2::ops::OP_TradeRequestAck);
     bot.trade_request(u32::from(id));
     if !bot
@@ -4524,7 +4529,7 @@ async fn quest_step(bot: &mut Bot) -> Result<(), String> {
     {
         return Err("the trade did not finish".into());
     }
-    tokio::time::sleep(Duration::from_millis(2000)).await;
+    eq_bot::time::sleep(Duration::from_millis(2000)).await;
     Ok(())
 }
 
@@ -4533,17 +4538,17 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
     let ids = SPELLS.get().cloned().unwrap_or_default();
     let me = u32::from(bot.with_model(|m| m.me.id));
     let id = walk_to_npc(bot, "Dummy", 10.0).await?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     bot.cast_spell(ids[0], me, 0);
-    tokio::time::sleep(Duration::from_secs(6)).await;
+    eq_bot::time::sleep(Duration::from_secs(6)).await;
     spell_note(bot, "after the buff");
     bot.target_id(id);
     nap().await;
     bot.cast_spell(ids[1], u32::from(id), 1);
-    tokio::time::sleep(Duration::from_secs(6)).await;
+    eq_bot::time::sleep(Duration::from_secs(6)).await;
     spell_note(bot, "after the detrimental");
     // one buff tic (6 seconds) and the buff window
-    tokio::time::sleep(Duration::from_secs(7)).await;
+    eq_bot::time::sleep(Duration::from_secs(7)).await;
     Ok(())
 }
 
@@ -4579,13 +4584,13 @@ async fn kill_step(bot: &mut Bot) -> Result<(), String> {
     }
     // the corpse keeps the entity id of the NPC that died (upstream AddCorpse(corpse, GetID()))
     let cid = u32::from(id);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     bot.loot_request(cid);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     bot.loot_item(cid, 23);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     bot.end_loot(cid);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     Ok(())
 }
 
@@ -4630,9 +4635,9 @@ async fn zoning_step(bot: &mut Bot) -> Result<(), String> {
     )
     .await
     .map_err(|e| format!("not in zone {dest}: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     bot.say("hello again");
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     Ok(())
 }
 
@@ -4640,7 +4645,7 @@ async fn zoning_step(bot: &mut Bot) -> Result<(), String> {
 async fn skillup_step(bot: &mut Bot) -> Result<(), String> {
     for _ in 0..30 {
         bot.send_raw(eq_rof2::ops::OP_SenseHeading, vec![]);
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        eq_bot::time::sleep(Duration::from_millis(600)).await;
     }
     Ok(())
 }
@@ -4663,7 +4668,7 @@ async fn death_step(bot: &mut Bot) -> Result<(), String> {
         return Err("the bot did not die: no respawn window".into());
     }
     bot.auto_attack(false);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     bot.send_raw(eq_rof2::ops::OP_RespawnWindow, 0u32.to_le_bytes().to_vec());
     bot.wait_until(
         |m| !m.dead.contains_key(&m.me.id) && m.zoned_in(),
@@ -4671,7 +4676,7 @@ async fn death_step(bot: &mut Bot) -> Result<(), String> {
     )
     .await
     .map_err(|e| format!("still dead after the respawn: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     Ok(())
 }
 
@@ -4931,7 +4936,7 @@ async fn aa_step(
     .await
     .map_err(|e| format!("no invite: {e}"))?;
     b.group_accept(&name_a);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     let me = bot.with_model(|m| m.me.id);
     let member = bot
         .with_model(|m| m.spawn_by_name(&name_b).map(|s| s.info.id as u16))
@@ -4946,7 +4951,7 @@ async fn aa_step(
         bot.target_id(me);
         nap().await;
         bot.cast_spell(spell, u32::from(me), 0);
-        tokio::time::sleep(Duration::from_secs(10)).await;
+        eq_bot::time::sleep(Duration::from_secs(10)).await;
         segs.push(AaSeg {
             name: format!("pet spell {spell}"),
             note: String::new(),
@@ -4971,7 +4976,7 @@ async fn aa_step(
             let (a0, b0) = (len(&cap), len(&capb));
             bot.aa_activate(r.rank, u32::from(tid));
             // the second activation is refused at once, or casts again for as long as the spell takes
-            tokio::time::sleep(if again {
+            eq_bot::time::sleep(if again {
                 Duration::from_millis(u64::from(r.cast_ms) + 1500)
             } else {
                 wait

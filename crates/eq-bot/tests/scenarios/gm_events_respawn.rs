@@ -27,7 +27,7 @@ fn group7_respawn_event() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         // the victim dies to a GM's #damage (a GM cannot hurt itself)
         let mut victim = st.new_character("respawnvic", "Respawnvic").await;
@@ -49,7 +49,7 @@ fn group7_respawn_event() {
             })
             .unwrap() as u16;
         gm.target_id(vid);
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         let since = victim.op_count(ops::OP_RespawnWindow);
         gm.say("#damage 99999");
         assert!(
@@ -70,7 +70,7 @@ fn group7_respawn_event() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(v.as_deref(), Some("0 false"));
         let _ = std::fs::remove_file(global.join("global_player.lua"));

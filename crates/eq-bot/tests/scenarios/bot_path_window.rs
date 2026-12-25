@@ -56,7 +56,7 @@ async fn expect(st: &Stack, worn: &[u32], step: &str) {
         if b == bot && mine(o) == owner {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        eq_bot::time::sleep(Duration::from_millis(100)).await;
     }
     let (b, o) = held(st).await;
     assert_eq!((b, mine(o)), (bot, owner), "{step}: (bot, owner)");
@@ -84,7 +84,7 @@ async fn trade(st: &Stack, owner: &eq_bot::Bot, bot: u32, items: &[u32]) {
             .unwrap_or_else(|| panic!("the owner has {item}"));
         owner.move_item_slot(slot, 33, 0);
         owner.move_item_slot(33, 3000 + n as u32, 0);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
     }
     let done = owner.op_count(ops::OP_FinishTrade);
     owner.trade_accept(bot);

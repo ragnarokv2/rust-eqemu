@@ -14,8 +14,8 @@
 pub mod stats;
 
 use super::*;
+use eq_clock::Instant;
 use stats::*;
-use std::time::Instant;
 
 /// Below this many samples a row is shown and not judged (the test has no power there).
 const MIN_SAMPLE: u64 = 200;
@@ -385,7 +385,7 @@ async fn one_bot(
         bot.wait_until(|m| m.spawn_by_name(&nm).is_some(), Duration::from_secs(20))
             .await
             .map_err(|e| format!("{nm} did not spawn: {e}"))?;
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         Ok::<Bot, String>(bot)
     }
     .await;
@@ -404,31 +404,31 @@ async fn one_bot(
     bars.1.wait().await;
     let r: Result<(), String> = async {
         let (bot, id) = walked?;
-        let t0 = Instant::now();
+        let t0 = eq_clock::Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
         match f.mode {
             Mode::Melee => {
                 bot.auto_attack(true);
-                tokio::time::sleep_until(at(f.secs).into()).await;
+                eq_clock::sleep_until(at(f.secs)).await;
             }
             Mode::Provoke(open) => {
                 bot.auto_attack(true);
-                tokio::time::sleep_until(at(open).into()).await;
+                eq_clock::sleep_until(at(open)).await;
                 bot.auto_attack(false);
-                tokio::time::sleep_until(at(f.secs).into()).await;
+                eq_clock::sleep_until(at(f.secs)).await;
             }
             Mode::Script(steps) => {
                 for (when, on) in steps {
-                    tokio::time::sleep_until(at(*when).into()).await;
+                    eq_clock::sleep_until(at(*when)).await;
                     bot.auto_attack(*on);
                 }
-                tokio::time::sleep_until(at(f.secs).into()).await;
+                eq_clock::sleep_until(at(f.secs)).await;
             }
             Mode::Cast(cmd, every) => {
-                while Instant::now() < at(f.secs) {
+                while eq_clock::Instant::now() < at(f.secs) {
                     bot.say(cmd);
-                    run.marks.push(Instant::now());
-                    tokio::time::sleep(Duration::from_millis(every)).await;
+                    run.marks.push(eq_clock::Instant::now());
+                    eq_bot::time::sleep(Duration::from_millis(every)).await;
                 }
             }
             Mode::Kills(max) => {
@@ -437,14 +437,14 @@ async fn one_bot(
                 let nm = npc_name(f.slot);
                 let mut id = id;
                 let mut seen = cap.lock().unwrap().len();
-                while Instant::now() < at(f.secs) && run.marks.len() < max as usize {
+                while eq_clock::Instant::now() < at(f.secs) && run.marks.len() < max as usize {
                     bot.target_id(id);
                     nap().await;
                     bot.auto_attack(true);
-                    let give_up = Instant::now() + Duration::from_secs(30);
+                    let give_up = eq_clock::Instant::now() + Duration::from_secs(30);
                     let mut dead = false;
-                    while !dead && Instant::now() < give_up {
-                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    while !dead && eq_clock::Instant::now() < give_up {
+                        eq_bot::time::sleep(Duration::from_millis(100)).await;
                         let c = cap.lock().unwrap();
                         dead = c[seen..].iter().any(|p| {
                             !p.sent
@@ -457,18 +457,18 @@ async fn one_bot(
                     if !dead {
                         continue;
                     }
-                    tokio::time::sleep(Duration::from_millis(400)).await;
-                    run.marks.push(Instant::now());
+                    eq_bot::time::sleep(Duration::from_millis(400)).await;
+                    run.marks.push(eq_clock::Instant::now());
                     // the corpse keeps the entity id of the NPC that died
                     bot.loot_request(u32::from(id));
-                    tokio::time::sleep(Duration::from_millis(900)).await;
+                    eq_bot::time::sleep(Duration::from_millis(900)).await;
                     bot.end_loot(u32::from(id));
                     seen = cap.lock().unwrap().len();
                     // the next spawn of the NPC: a new OP_ZoneEntry with its name
-                    let respawned = Instant::now() + Duration::from_secs(20);
+                    let respawned = eq_clock::Instant::now() + Duration::from_secs(20);
                     let mut next = None;
-                    while next.is_none() && Instant::now() < respawned {
-                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    while next.is_none() && eq_clock::Instant::now() < respawned {
+                        eq_bot::time::sleep(Duration::from_millis(100)).await;
                         let c = cap.lock().unwrap();
                         next = c[seen..].iter().find_map(|p| {
                             if p.sent || op_of(p) != "OP_ZoneEntry" || !p.body.starts_with(nm.as_bytes()) {
@@ -488,14 +488,14 @@ async fn one_bot(
             }
         }
         bot.auto_attack(false);
-        let t1 = Instant::now();
+        let t1 = eq_clock::Instant::now();
         // the last packets of the fight
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         run.window = Some((t0, t1));
         if matches!(f.mode, Mode::Kills(_)) {
             // camped: experience and faction are in the database
             let _ = bot.camp(Duration::from_secs(25)).await;
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let mut c = db.0.get_conn().await.map_err(|e| format!("db: {e}"))?;
             run.exp_db = c
                 .query_first(format!(
@@ -615,7 +615,7 @@ async fn play_inner(
     make_arena(&mut conn, &short, start, fighters, setup).await;
 
     // ---- C++
-    let t0 = Instant::now();
+    let t0 = eq_clock::Instant::now();
     let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
@@ -658,7 +658,7 @@ async fn play_inner(
     }
 
     // ---- Rust
-    let t1 = Instant::now();
+    let t1 = eq_clock::Instant::now();
     if let Some(to) = &cpp_log {
         let _ = std::fs::create_dir_all(to);
         let _ = Command::new("cp")

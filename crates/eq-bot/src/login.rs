@@ -109,10 +109,10 @@ pub fn parse_login_accepted(d: &[u8]) -> Result<LoginAccepted, String> {
 }
 
 async fn expect(l: &mut Link, op: u16, t: Duration) -> Result<Vec<u8>, String> {
-    let end = tokio::time::Instant::now() + t;
+    let end = eq_clock::real::now() + t;
     loop {
-        let left = end.saturating_duration_since(tokio::time::Instant::now());
-        match tokio::time::timeout(left, l.recv()).await {
+        let left = end.saturating_duration_since(eq_clock::real::now());
+        match eq_clock::real::timeout(left, l.recv()).await {
             Err(_) => return Err(format!("no login packet {op:#06x} within {t:?}")),
             Ok(None) => return Err("login server closed the session".into()),
             Ok(Some((o, d))) if o == op => return Ok(d),

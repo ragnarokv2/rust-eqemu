@@ -36,7 +36,7 @@ fn group7_item_click_events() {
         std::fs::create_dir_all(&items).unwrap();
         std::fs::write(items.join("7883.lua"), ITEM).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Clickevbot";
         let mut bot = st.new_character("clickevbot", name).await;
@@ -66,7 +66,7 @@ fn group7_item_click_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             assert_eq!(v.as_deref(), Some(want), "{key}");
         }

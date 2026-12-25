@@ -28,7 +28,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -56,7 +56,7 @@ fn group7c_client_kicks() {
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut watcher = st.new_character("kickwatch", "Kickwatch").await;
         st.enter(&mut watcher, "Kickwatch").await;
         let mut bad: Vec<String> = Vec::new();
@@ -67,7 +67,7 @@ end
         ] {
             let mut victim = st.new_character(user, name).await;
             st.enter(&mut victim, name).await;
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            eq_bot::time::sleep(Duration::from_millis(2500)).await;
             let seen = |w: &eq_bot::Bot| {
                 w.with_model(|m| m.spawns.values().any(|s| s.info.name.starts_with(name)))
             };
@@ -83,7 +83,7 @@ end
                     gone = true;
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                eq_bot::time::sleep(Duration::from_millis(500)).await;
             }
             if !gone {
                 bad.push(format!("{name} ({cmd}) is still in the zone"));
@@ -114,13 +114,13 @@ fn group7c_client_zone_shard_menu() {
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("menubot", "Menubot").await;
         st.enter(&mut bot, "Menubot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         bot.say("#g7cs");
         wait_key(&mut c, &p, "doneg7cs").await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let texts = bot.with_model(|m| m.texts.clone());
         let mut bad: Vec<String> = Vec::new();
         if !texts.iter().any(|x| x.contains("Available Zone Shards:")) {
@@ -163,10 +163,10 @@ end
 "#
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("instbot", "Instbot").await;
         st.enter(&mut bot, "Instbot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         let zoned = bot.op_count(eq_rof2::ops::OP_RequestClientZoneChange);
         bot.say("#g7ci");
         wait_key(&mut c, &p, "doneg7ci").await;
@@ -176,7 +176,7 @@ end
                 moved = true;
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         let mut bad: Vec<String> = Vec::new();
         if !moved {
@@ -229,10 +229,10 @@ fn group7c_client_send_to_guild_hall() {
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("hallbot", "Hallbot").await;
         st.enter(&mut bot, "Hallbot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         let zoned = bot.op_count(eq_rof2::ops::OP_RequestClientZoneChange);
         bot.say("#g7cg");
         wait_key(&mut c, &p, "doneg7cg").await;
@@ -242,7 +242,7 @@ end
                 moved = true;
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         let mut bad: Vec<String> = Vec::new();
         if !moved {

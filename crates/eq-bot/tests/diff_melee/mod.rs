@@ -643,7 +643,7 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
             bot.auto_attack(true);
             let mut got: Result<u32, String> = Err("no packets".to_string());
             for _ in 0..180 {
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                eq_bot::time::sleep(Duration::from_secs(1)).await;
                 let t = diff::trace(&cap.lock().unwrap()[start..]);
                 got = check_counter(&t, me, id);
                 if got.is_ok() {
@@ -676,7 +676,7 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
                     heard(bot, id)
                 )
             })?;
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            eq_bot::time::sleep(Duration::from_millis(2500)).await;
         }
         Act::Ability { skill, atk, pos } => {
             let (bx, by) = match pos {
@@ -695,14 +695,14 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
             }
             bot.face(nx, ny);
             bot.target_id(id);
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
             let bytes = [u32::from(id), atk, skill]
                 .iter()
                 .flat_map(|n| n.to_le_bytes())
                 .collect();
             bot.send_raw(eq_rof2::ops::OP_CombatAbility, bytes);
             // a monk's or a berserker's attack is at once, an arrow flies before it hits
-            tokio::time::sleep(Duration::from_millis(if matches!(pos, Pos::Range) {
+            eq_bot::time::sleep(Duration::from_millis(if matches!(pos, Pos::Range) {
                 6000
             } else {
                 500
@@ -717,7 +717,7 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
                     .flat_map(|n| n.to_le_bytes())
                     .collect();
                 bot.send_raw(eq_rof2::ops::OP_CombatAbility, again);
-                tokio::time::sleep(Duration::from_secs(3)).await;
+                eq_bot::time::sleep(Duration::from_secs(3)).await;
             }
             eprintln!(
                 "diff_cpp {kind}: first {first:?}, after the second press {:?}",
@@ -742,7 +742,7 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
             };
             for _ in 0..2 {
                 bot.send_raw(op, body.clone());
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                eq_bot::time::sleep(Duration::from_secs(2)).await;
             }
         }
     }

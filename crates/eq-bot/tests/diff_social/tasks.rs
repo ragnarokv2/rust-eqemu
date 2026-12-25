@@ -76,7 +76,7 @@ fn script(c: &mut Ctx) -> Fut<'_> {
             .with_model(|m| m.spawn_by_name("Taskgiver").map(|s| s.info.id))
             .ok_or("the task giver did not spawn")?;
         c.bots[0].target_id(giver as u16);
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        eq_bot::time::sleep(Duration::from_millis(400)).await;
         // the offer, and an accept of something nobody offered
         c.bots[0].send_raw(
             eq_rof2::ops::OP_AcceptNewTask,

@@ -80,7 +80,7 @@ fn group7c_npc_state_round_trips() {
     )];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();
         let gm = st.new_gm("npcstategm", "Npcstategm").await;
         let mut gm = gm;
@@ -102,7 +102,7 @@ fn group7c_npc_state_round_trips() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the NPC script never answered");
         let mut bad = Vec::new();

@@ -235,7 +235,7 @@ pub async fn step(
     } else {
         buyer(bot, cap, &mut b, &cap_b, &name_b, &mut w).await
     };
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     match r {
         Ok(()) => Ok(w),
@@ -247,7 +247,7 @@ macro_rules! window {
     ($w:ident, $name:expr, $cap:expr, $cap_b:expr, $body:block) => {{
         let (fa, fb) = (mark($cap), mark($cap_b));
         $body
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         $w.push(Window {
             name: $name.into(),
             notes: notes().await,

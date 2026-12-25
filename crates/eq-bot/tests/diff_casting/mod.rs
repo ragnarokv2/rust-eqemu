@@ -487,7 +487,7 @@ pub(crate) async fn act(bot: &mut Bot, a: Act) {
             b.extend((if down { 110u32 } else { 100 }).to_le_bytes());
             bot.send_raw(eq_rof2::ops::OP_SpawnAppearance, b);
         }
-        Act::Wait(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
+        Act::Wait(ms) => eq_bot::time::sleep(Duration::from_millis(ms)).await,
     }
 }
 
@@ -561,7 +561,7 @@ async fn script(
         .ok_or("Cfar is not in the zone")?;
     let me = u32::from(bot.with_model(|m| m.me.id));
     let (d, f) = (u32::from(dummy), u32::from(far));
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     match kind {
         "cmem" => mem(bot, cap, w, me).await,
         "crefuse" => refuse(bot, cap, w, d, f, me).await,
@@ -955,7 +955,7 @@ pub(crate) async fn second_character(
     )
     .await
     .map_err(|e| format!("npcs: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     Ok((b, spec.name, cap))
 }
 

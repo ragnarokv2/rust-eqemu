@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_bot::net::Capture;
 use eq_bot::{Bot, CharSpec, Config};
@@ -686,7 +686,7 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
         }
     }
     // the rows once everyone camped and saved: a stack that is busy saves a few seconds after its camp
-    tokio::time::sleep(Duration::from_secs(10)).await;
+    eq_bot::time::sleep(Duration::from_secs(10)).await;
     for (i, res) in all.iter_mut().enumerate() {
         if res.err.is_none() && !res.died {
             res.rows = char_rows(db, &char_name(i)).await;
@@ -755,7 +755,7 @@ async fn run_episode(
         items_roll: rolls_items(&ep),
         ..EpRes::default()
     };
-    match tokio::time::timeout(
+    match eq_clock::real::timeout(
         Duration::from_secs(secs),
         episode(rust, cfg, &ep, i, spec, &db, at, &mut res),
     )
@@ -770,7 +770,7 @@ async fn run_episode(
 
 /// Wait until a packet of one of these ops came on `cap` after `from` (up to `max`); false when none did.
 async fn wait_for(cap: &Capture, from: usize, ops: &[&str], max: Duration) -> bool {
-    let end = Instant::now() + max;
+    let end = eq_clock::real::now() + max;
     loop {
         let seen = {
             let c = cap
@@ -781,13 +781,13 @@ async fn wait_for(cap: &Capture, from: usize, ops: &[&str], max: Duration) -> bo
                 .any(|e| e.link == "zone" && !e.sent && ops.contains(&e.op.as_str()))
         };
         if seen {
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
             return true;
         }
-        if Instant::now() >= end {
+        if eq_clock::real::now() >= end {
             return false;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        eq_bot::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
@@ -882,7 +882,7 @@ async fn sign_in(cfg: &Config, acct: &str, create: Option<&CharSpec>) -> Result<
             Ok(b) => return Ok(b),
             Err(e) => {
                 last = e;
-                tokio::time::sleep(Duration::from_secs(3)).await;
+                eq_bot::time::sleep(Duration::from_secs(3)).await;
             }
         }
     }
@@ -919,7 +919,7 @@ async fn episode(
         .map_err(|e| format!("enter_world: {e}"))?;
     let mob = npc_name(i);
     // the first zone-in (the profile, the inventory, the zone's spawns) once the stacks are done sending it
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     let enter = since(&cap, 0);
     let me_enter = bot.with_model(|m| m.me.id);
     let npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
@@ -940,7 +940,7 @@ async fn episode(
         mates.push(make_mate(&cfg, ep, i, k, class, db, at, &mob).await?);
     }
     let gems = ep.spells();
-    let t0 = Instant::now();
+    let t0 = eq_clock::Instant::now();
     let mut starts: Vec<(String, f32)> = vec![];
     let before: Vec<u16> = bot.with_model(|m| m.spawns.keys().copied().collect());
     for (n, a) in ep.actions.iter().enumerate() {
@@ -972,9 +972,9 @@ async fn episode(
                 .iter()
                 .any(|e| !e.sent && e.op == "OP_ZonePlayerToBind")
         };
-        let until = std::time::Instant::now() + Duration::from_secs(20);
-        while dead() && !sent_home() && std::time::Instant::now() < until {
-            tokio::time::sleep(Duration::from_millis(200)).await;
+        let until = eq_clock::real::now() + Duration::from_secs(20);
+        while dead() && !sent_home() && eq_clock::real::now() < until {
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         // (a zone-in gives the character another id)
         let me = bot.with_model(|m| m.me.id);
@@ -1067,7 +1067,7 @@ async fn episode(
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
     {
-        tokio::time::sleep(Duration::from_secs(w)).await;
+        eq_bot::time::sleep(Duration::from_secs(w)).await;
     }
     if walk {
         let _ = bot
@@ -1087,7 +1087,7 @@ async fn episode(
     if !res.died {
         camped.map_err(|e| format!("camp: {e}"))?;
     }
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     // EQBOT_FUZZ_TIMELINE=<seed>: when each action began, when the camp was asked for, and the packets of a cast, a buff, a group,
     // a raid or a trade, per stack, in seconds since the first action (a buff list: the first spell and its ticks)
     if std::env::var("EQBOT_FUZZ_TIMELINE").is_ok_and(|v| v == ep.seed.to_string()) {
@@ -1161,7 +1161,7 @@ async fn rezone(
     bot.camp(Duration::from_secs(45))
         .await
         .map_err(|e| format!("camp: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(8)).await;
+    eq_bot::time::sleep(Duration::from_secs(8)).await;
     let mut cfg = cfg.clone();
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
@@ -1169,7 +1169,7 @@ async fn rezone(
     b.enter_world(name)
         .await
         .map_err(|e| format!("enter_world: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     *bot = b;
     Ok(())
 }
@@ -1267,11 +1267,11 @@ async fn do_action(
     };
     match a {
         Action::Melee(secs) => {
-            let end = Instant::now() + Duration::from_secs(u64::from(*secs));
+            let end = eq_clock::Instant::now() + Duration::from_secs(u64::from(*secs));
             bot.target_id(npc as u16);
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             bot.auto_attack(true);
-            while Instant::now() < end && alive(bot) {
+            while eq_clock::Instant::now() < end && alive(bot) {
                 // chase: walk to where it is now, or stop and face it
                 if let Some((x, y, z)) = bot.with_model(|m| {
                     m.spawns
@@ -1288,10 +1288,10 @@ async fn do_action(
                         bot.face(x, y);
                     }
                 }
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                eq_bot::time::sleep(Duration::from_secs(2)).await;
             }
             bot.auto_attack(false);
-            tokio::time::sleep(Duration::from_millis(800)).await;
+            eq_bot::time::sleep(Duration::from_millis(800)).await;
         }
         Action::Cast(s) | Action::Buff(s) | Action::Pet(s) => {
             let gem = gems.iter().position(|g| g == s).unwrap_or(0) as u32;
@@ -1312,29 +1312,29 @@ async fn do_action(
                 .unwrap_or_default();
             bot.face(nx, ny);
             bot.target_id(npc as u16);
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            eq_bot::time::sleep(Duration::from_millis(400)).await;
             let body = [npc, 100, *skill]
                 .iter()
                 .flat_map(|n| n.to_le_bytes())
                 .collect();
             bot.send_raw(eq_rof2::ops::OP_CombatAbility, body);
-            tokio::time::sleep(Duration::from_millis(1200)).await;
+            eq_bot::time::sleep(Duration::from_millis(1200)).await;
         }
         Action::PetCmd(c) => {
             bot.pet_command(*c, if *c == 2 { npc } else { 0 });
-            tokio::time::sleep(Duration::from_millis(1000)).await;
+            eq_bot::time::sleep(Duration::from_millis(1000)).await;
         }
         Action::Sit => {
             act(bot, Act::Sit(true)).await;
-            tokio::time::sleep(Duration::from_millis(900)).await;
+            eq_bot::time::sleep(Duration::from_millis(900)).await;
         }
         Action::Stand => {
             act(bot, Act::Sit(false)).await;
-            tokio::time::sleep(Duration::from_millis(900)).await;
+            eq_bot::time::sleep(Duration::from_millis(900)).await;
         }
         Action::Med(secs) => {
             act(bot, Act::Sit(true)).await;
-            tokio::time::sleep(Duration::from_secs(u64::from(*secs))).await;
+            eq_bot::time::sleep(Duration::from_secs(u64::from(*secs))).await;
         }
         Action::Click(slot) => {
             // the worn item's click effect: at the NPC, or at itself when the spell can only target the caster
@@ -1379,7 +1379,7 @@ async fn do_action(
                 Duration::from_secs(3),
             )
             .await;
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         Action::Trade(slot) => {
             let (other, mate) = offer(bot, mates, me, *slot).await?;
@@ -1402,9 +1402,9 @@ async fn do_action(
                 episode::CUT_CAST => {
                     if let Some(&spell) = gems.first() {
                         bot.target_id(npc as u16);
-                        tokio::time::sleep(Duration::from_millis(400)).await;
+                        eq_bot::time::sleep(Duration::from_millis(400)).await;
                         bot.cast_spell(spell, npc, 0);
-                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        eq_bot::time::sleep(Duration::from_millis(500)).await;
                     }
                 }
                 episode::CUT_TRADE => {
@@ -1476,9 +1476,9 @@ async fn do_action(
             };
             // it faces the leader and casts the gem it has the spell in
             mt.bot.target_id(me as u16);
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            eq_bot::time::sleep(Duration::from_millis(400)).await;
             mt.bot.cast_spell(*spell, me, 0);
-            tokio::time::sleep(Duration::from_millis(spell_wait(*spell))).await;
+            eq_bot::time::sleep(Duration::from_millis(spell_wait(*spell))).await;
         }
         // (the harness's own window, never an act of an episode)
         Action::Enter => {}
@@ -1547,7 +1547,7 @@ async fn do_action(
                 Duration::from_secs(2),
             )
             .await;
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         Action::Zone => {
             rezone(bot, cap, cfg, acct, name).await?;
@@ -1883,7 +1883,7 @@ fn diff_fuzz_run() {
     // (`diff_cpp` writes its own report next to `EQBOT_DIFF_OUT` and needs the folder)
     let out = std::env::var("EQBOT_FUZZ_OUT").unwrap_or_else(|_| "target/fuzz".into());
     std::fs::create_dir_all(&out).expect("the report folder");
-    let started = Instant::now();
+    let started = eq_clock::real::now();
     let budget = Duration::from_secs(60 * env_u64("EQBOT_FUZZ_MINUTES", 90));
     let (base, size) = (
         env_u64("EQBOT_FUZZ_SEED", 1),
@@ -1923,7 +1923,7 @@ fn diff_fuzz_run() {
             .filter_map(|k| episode::generate(next + k, &cat))
             .collect();
         next += size;
-        let t = Instant::now();
+        let t = eq_clock::real::now();
         if run_batch(eps) {
             run.batches += 1;
         } else {
@@ -1942,7 +1942,7 @@ fn diff_fuzz_run() {
 }
 
 /// Drop actions from the episodes of the best deterministic clusters while the difference stays; three rounds at most.
-fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Duration) {
+fn shrink(run: &mut report::Run, started: std::time::Instant, budget: Duration, slowest: Duration) {
     let known = known();
     let top = |pairs: &[Pair]| {
         let cl = analyze::clusters(pairs, &masks(), super::UNORDERED);

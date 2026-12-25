@@ -42,18 +42,18 @@ fn a_member_removed_from_another_zone_hears_it() {
             if gid.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         let gid = gid.expect("the guild is created");
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         officer.say(&format!("#guild set Socmember {gid}"));
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         member.zone_to(3, 0);
         member
             .wait_until(|m| m.me.zone_id == 3 && m.zoned_in(), WAIT)
             .await
             .expect("the member is in zone 3");
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         let mut events = member.events();
         // GuildCommand_Struct: othername[64], myname[64], guild id u16, unknown, officer u32
         let mut b = vec![0u8; 140];

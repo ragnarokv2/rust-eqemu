@@ -12,7 +12,8 @@ use mysql_async::prelude::Queryable;
 fn corpse(id: u32, buried: u32, died: u32) -> String {
     format!(
         "INSERT INTO {{p}}character_corpses (id, charid, charname, zone_id, instance_id, x, y, z, is_buried, time_of_death) \
-         SELECT {id}, 1, 'Corpseone', zoneidnumber, 0, 0, 0, 0, {buried}, DATE_SUB(NOW(), INTERVAL {died} MINUTE) FROM {{p}}zone WHERE short_name = 'qcat' LIMIT 1"
+         SELECT {id}, 1, 'Corpseone', zoneidnumber, 0, 0, 0, 0, {buried}, DATE_SUB({}, INTERVAL {died} MINUTE) FROM {{p}}zone WHERE short_name = 'qcat' LIMIT 1",
+        eq_clock::sql_now()
     )
 }
 
@@ -32,7 +33,7 @@ async fn rows_when(st: &Stack, want: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
         if rows == want {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        eq_bot::time::sleep(std::time::Duration::from_millis(300)).await;
     }
     rows
 }

@@ -141,7 +141,7 @@ fn a_bot_script_reads_its_ids_animates_a_spell_speaks_to_its_raid_and_camps() {
                 .expect("the owner sees the animation");
             let seen = owner.with_model(|m| m.texts.clone());
             owner.say("raidsay");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             // no raid and no group: what the bot says to its raid group goes to its owner (GENERIC_SAY)
             assert!(
                 owner.with_model(|m| m

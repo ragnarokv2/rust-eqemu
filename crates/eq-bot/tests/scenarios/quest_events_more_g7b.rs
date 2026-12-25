@@ -119,7 +119,7 @@ async fn gm_with_status(st: &Stack, user: &str, name: &str, status: u32) -> Bot 
         .await
         .unwrap();
     drop(gm);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let mut bot = Bot::connect(st.config()).await.expect("connect");
     bot.login(user, &format!("{user}pw")).await.expect("login");
     bot
@@ -144,7 +144,7 @@ async fn spawn_and_target(gm: &Bot, ty: u32) -> u16 {
             .unwrap()
     });
     gm.target_id(id);
-    tokio::time::sleep(Duration::from_millis(800)).await;
+    eq_bot::time::sleep(Duration::from_millis(800)).await;
     id
 }
 
@@ -158,7 +158,7 @@ fn group7b_more_quest_events_of_gm_sessions() {
     run_with(tweaks(), |st| async move {
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let p = st.prefix.clone();
         let mut gm = gm_with_status(&st, "questgmc", "Questgmc", 255).await;
@@ -181,7 +181,7 @@ fn group7b_more_quest_events_of_gm_sessions() {
             .unwrap();
         }
         st.enter(&mut gm, "Questgmc").await;
-        let pause = |ms| tokio::time::sleep(Duration::from_millis(ms));
+        let pause = |ms| eq_bot::time::sleep(Duration::from_millis(ms));
         let me = gm.with_model(|m| m.me.id);
 
         // the merchant window

@@ -230,10 +230,10 @@ fn group7c_item_inst_methods() {
         script += "    w:DeleteCustomData('g7cdel')\n    eq.set_data('g7c:done3', '1')\n";
         script += "  elseif e.command == 'g7cir' then\n    local w = e.self:GetInventory():GetItem(23)\n    rec('wcdel2', function() return w:GetCustomData('g7cdel') .. '|' .. w:GetCustomDataString() end)\n    eq.set_data('g7c:done4', '1')\n  end\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Itembot").await;
         bot.say("#g7cis");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         bot.say("#g7cig");
         let (c2, have2) = poll(st.conn().await, &p, "done2").await;
         assert!(have2.contains_key("done2"), "round 2 never answered");
@@ -402,7 +402,7 @@ async fn poll(
         if have.contains_key(want) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     (c, have)
 }

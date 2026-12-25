@@ -62,7 +62,7 @@ fn a_clients_pet_kills_an_npc_and_only_the_owner_may_loot_the_corpse() {
             .await
             .expect("the pet");
         owner.say("#gm off");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         owner.target_id(victim as u16);
         // PET_ATTACK
         owner.pet_command(2, victim);
@@ -73,7 +73,7 @@ fn a_clients_pet_kills_an_npc_and_only_the_owner_may_loot_the_corpse() {
             )
             .await
             .expect("the pet kills the victim");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         // the other player is turned away, the owner is let in
         other.loot_request(victim);
         other

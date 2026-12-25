@@ -57,7 +57,7 @@ fn group7_door_click_and_zone_events() {
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
         std::fs::write(global.join("global_zone.lua"), ZONE).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Doorevbot";
         let mut bot = st.new_character("doorevbot", name).await;
@@ -94,7 +94,7 @@ fn group7_door_click_and_zone_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             assert_eq!(v.as_deref(), Some(want.as_str()), "{key}");
         }

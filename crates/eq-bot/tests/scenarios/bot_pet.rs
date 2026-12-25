@@ -231,7 +231,7 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
             .await
             .unwrap();
         assert_eq!(rows.len(), 1, "the pet is saved");
-        let spawned_at = std::time::Instant::now();
+        let spawned_at = eq_clock::Instant::now();
         owner.say("^spawn Botmage");
         owner
             .wait_until(
@@ -500,7 +500,7 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
             )
             .await
             .expect("the owner zoned back");
-        let arrived = std::time::Instant::now();
+        let arrived = eq_clock::Instant::now();
         owner
             .wait_until(
                 |m| {

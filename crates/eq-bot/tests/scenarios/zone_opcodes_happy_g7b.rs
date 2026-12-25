@@ -112,7 +112,7 @@ fn group7b_zone_opcodes_with_their_structs() {
             if last.as_deref() == Some("Testson") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            eq_bot::time::sleep(Duration::from_millis(400)).await;
         }
         assert_eq!(last.as_deref(), Some("Testson"), "the surname is saved");
     });

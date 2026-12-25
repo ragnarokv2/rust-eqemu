@@ -38,7 +38,7 @@ async fn bucket(st: &Stack, key: &str, tries: u32) -> Option<String> {
         if v.is_some() {
             return v;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_bot::time::sleep(Duration::from_millis(200)).await;
     }
     None
 }
@@ -49,7 +49,7 @@ async fn cast_line(st: &Stack, user: &str, name: &str, skill: u32) -> eq_bot::Bo
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-    tokio::time::sleep(Duration::from_millis(3000)).await;
+    eq_bot::time::sleep(Duration::from_millis(3000)).await;
     let mut bot = st.new_character(user, name).await;
     let p = st.prefix.clone();
     st.conn()

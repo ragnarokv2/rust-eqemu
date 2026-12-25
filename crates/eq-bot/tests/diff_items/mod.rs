@@ -311,7 +311,7 @@ pub async fn run_script(
             Act::Raw(op, body) => bot.send_raw(*op, body.clone()),
             Act::Custom(i) => custom.call(*i, bot).await?,
         }
-        tokio::time::sleep(Duration::from_millis(op.wait)).await;
+        eq_bot::time::sleep(Duration::from_millis(op.wait)).await;
         let end = cap.lock().unwrap().len();
         let packets = zone_rx(&diff::trace(&cap.lock().unwrap()[start..end]));
         let rows = snapshot(db, &name).await;

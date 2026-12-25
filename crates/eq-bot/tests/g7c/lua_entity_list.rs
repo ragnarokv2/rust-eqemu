@@ -129,7 +129,7 @@ fn group7c_entity_list_and_corpse() {
             "function event_signal(e)\n  eq.set_data('g7c:nsig', tostring(e.signal))\nend\n",
         )
         .unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut gm = st.new_gm("entgm", "Entgm").await;
         st.enter(&mut gm, "Entgm").await;
         let known: std::collections::HashSet<u16> =
@@ -149,7 +149,7 @@ fn group7c_entity_list_and_corpse() {
                 .unwrap()
         });
         gm.target_id(npc);
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let mut c = st.conn().await;
         let mut have: HashMap<String, String> = HashMap::new();
         gm.say("#g7cla");
@@ -167,7 +167,7 @@ fn group7c_entity_list_and_corpse() {
             if have.contains_key(":donea") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(
             have.contains_key(":donea"),
@@ -175,7 +175,7 @@ fn group7c_entity_list_and_corpse() {
         );
         // the corpse: the NPC dies (the corpse keeps its entity id)
         gm.say("#g7clid");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         let deaths = gm.op_count(eq_rof2::ops::OP_Death);
         gm.say("#damage 99999");
         assert!(
@@ -183,7 +183,7 @@ fn group7c_entity_list_and_corpse() {
                 .await,
             "the NPC dies"
         );
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         gm.say("#g7clc");
         for _ in 0..100 {
             let rows: Vec<(String, String)> = c
@@ -199,7 +199,7 @@ fn group7c_entity_list_and_corpse() {
             if have.contains_key(":donec") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(
             have.contains_key(":donec"),
@@ -207,7 +207,7 @@ fn group7c_entity_list_and_corpse() {
         );
         // the corpse list drops the NPC corpses: DeleteNPCCorpses counts the one, and it is gone a round later
         gm.say("#g7cld");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         gm.say("#g7cle");
         for _ in 0..100 {
             let rows: Vec<(String, String)> = c
@@ -223,7 +223,7 @@ fn group7c_entity_list_and_corpse() {
             if have.contains_key(":gone") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         let mut bad = Vec::new();
         // SignalAllClients reached the client's event_signal, SignalMobsByNPCID the NPC's

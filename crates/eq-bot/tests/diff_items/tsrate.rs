@@ -81,7 +81,7 @@ pub async fn step(
     let start = cap.lock().unwrap().len();
     for i in 0..n {
         let k = (i / stack) as u32;
-        let pace = || tokio::time::sleep(Duration::from_millis(25));
+        let pace = || eq_bot::time::sleep(Duration::from_millis(25));
         bot.send_raw(
             eq_rof2::ops::OP_MoveItem,
             eq_bot::wire::move_item_slot(2000 + k, bag(23, 0), 1),
@@ -96,12 +96,12 @@ pub async fn step(
             eq_rof2::ops::OP_TradeSkillCombine,
             eq_bot::wire::combine(23),
         );
-        tokio::time::sleep(Duration::from_millis(80)).await;
+        eq_bot::time::sleep(Duration::from_millis(80)).await;
         // the result (a tooth or a claw) is on the cursor
         bot.send_raw(eq_rof2::ops::OP_MoveItem, destroy_bytes(33));
         pace().await;
     }
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     let t = zone_rx_all(&diff::trace(&cap.lock().unwrap()[start..]));
     let mut tally = Tally {
         n: n as u64,

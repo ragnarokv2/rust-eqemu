@@ -15,13 +15,13 @@ use mysql_async::prelude::Queryable;
 /// Poll `sql` (a `SELECT COUNT(*)`) until it answers `want`, for `secs` seconds; the last count comes back.
 async fn until_count(st: &Stack, sql: &str, want: u32, secs: u64) -> u32 {
     let mut c = st.conn().await;
-    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
     loop {
         let n: u32 = c.query_first(sql).await.unwrap().unwrap_or(0);
-        if n == want || tokio::time::Instant::now() >= end {
+        if n == want || eq_clock::real::now() >= end {
             return n;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_bot::time::sleep(Duration::from_millis(200)).await;
     }
 }
 
@@ -107,7 +107,7 @@ fn group7_item_click_scribes_a_scroll_and_trains_a_tome() {
         assert_eq!(trained, 1, "the tome trained Deftdance Discipline");
 
         bot.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let items: Vec<u32> = c
             .query(format!(
                 "SELECT item_id FROM {p}inventory WHERE character_id = {id} AND item_id IN (59001, 66210)"
@@ -169,11 +169,11 @@ fn group7_worn_effect_applies_on_equip_and_leaves_on_unequip() {
         let without = max_reading(&bot).await;
         bot.move_item_slot(23, 33, 0);
         bot.move_item_slot(33, 1, 0);
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        eq_bot::time::sleep(Duration::from_millis(600)).await;
         let with = max_reading(&bot).await;
         bot.move_item_slot(1, 33, 0);
         bot.move_item_slot(33, 23, 0);
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        eq_bot::time::sleep(Duration::from_millis(600)).await;
         let off = max_reading(&bot).await;
         eprintln!("max hp / mana: without {without:?}, worn {with:?}, taken off {off:?}");
         assert!(with.0 > without.0, "the worn item raises max HP at once");
@@ -210,7 +210,7 @@ async fn spawn_crowd(gm: &eq_bot::Bot, st: &Stack, times: usize) -> Vec<u16> {
         gm.with_model(|m| m.spawns.keys().copied().collect());
     for _ in 0..times {
         gm.say(&format!("#npctypespawn {ty}"));
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        eq_bot::time::sleep(Duration::from_millis(250)).await;
     }
     gm.wait_until(
         |m| m.spawns.keys().filter(|k| !known.contains(k)).count() >= times,
@@ -265,7 +265,7 @@ fn group7_a_targeted_area_spell_hits_at_most_the_cap_of_a_crowd() {
             .await
             .expect("the area spell hits");
         // a fourth NPC would be hit by the same cast: give its update time to arrive
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         // (the caster stands in the area and takes one of the four: `IsAttackAllowed` is true for oneself, aggro.cpp:737)
         assert_eq!(
             gm.with_model(hurt),
@@ -325,7 +325,7 @@ fn group7_charm_swaps_the_npc_stats_and_the_break_restores_them() {
         let npc = spawn_crowd(&gm, &st, 1).await[0];
         assert_eq!(damage_reading(&gm, npc).await, (61, 177), "normal damage");
         gm.say("#castspell 3347");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let texts = gm.with_model(|m| m.texts.clone());
         eprintln!(
             "[charm] gm texts: {:?}",
@@ -343,7 +343,7 @@ fn group7_charm_swaps_the_npc_stats_and_the_break_restores_them() {
             .await
             .expect("target self");
         gm.say("#castspell 42");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         assert_eq!(
             damage_reading(&gm, npc).await,
             (61, 177),
@@ -367,7 +367,7 @@ fn group7_a_queued_quest_hot_reload_applies_the_new_script() {
             before
         };
         let before = ask(&bot);
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         assert!(
             !bot.with_model(|m| m.texts[before..].iter().any(|t| t.starts_with("reload v"))),
             "no script answers before the rewrite"
@@ -379,7 +379,7 @@ fn group7_a_queued_quest_hot_reload_applies_the_new_script() {
         .unwrap();
         // the file alone changes nothing
         let before = ask(&bot);
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         assert!(
             !bot.with_model(|m| m.texts[before..].iter().any(|t| t.starts_with("reload v"))),
             "the old script still runs until the reload"
@@ -393,9 +393,9 @@ fn group7_a_queued_quest_hot_reload_applies_the_new_script() {
         );
         let mut answered = false;
         for _ in 0..12 {
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             let before = ask(&bot);
-            tokio::time::sleep(Duration::from_millis(800)).await;
+            eq_bot::time::sleep(Duration::from_millis(800)).await;
             if bot.with_model(|m| m.texts[before..].iter().any(|t| t == "reload v2")) {
                 answered = true;
                 break;
@@ -452,7 +452,7 @@ fn group7_a_worn_focus_item_changes_the_damage_of_a_cast() {
         let mut plain = vec![];
         for _ in 0..3 {
             plain.push(cast_damage(&gm, npc).await);
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         let ac_of = |gm: &eq_bot::Bot| {
             let before = gm.with_model(|m| m.texts.len());
@@ -460,12 +460,12 @@ fn group7_a_worn_focus_item_changes_the_damage_of_a_cast() {
             before
         };
         let b0 = ac_of(&gm);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         gm.move_item_slot(23, 33, 0);
         gm.move_item_slot(33, 2, 0);
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         let b1 = ac_of(&gm);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         eprintln!(
             "[focus] ac before {:?} after {:?}",
             gm.with_model(|m| m.texts[b0..].to_vec()),
@@ -474,7 +474,7 @@ fn group7_a_worn_focus_item_changes_the_damage_of_a_cast() {
         let mut focused = vec![];
         for _ in 0..3 {
             focused.push(cast_damage(&gm, npc).await);
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         eprintln!("damage without {plain:?}, with the focus item worn {focused:?}");
         let (lo, hi) = (*plain.iter().min().unwrap(), *plain.iter().max().unwrap());
@@ -666,7 +666,7 @@ fn group7_a_quest_creates_a_guild_and_puts_a_character_in_it() {
         a.say("makeguild");
         let mut gid: Option<u32> = None;
         for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             gid = c
                 .query_first(format!("SELECT id FROM {p}guilds WHERE name = 'Lua Guild'"))
                 .await
@@ -756,7 +756,7 @@ fn group7_a_trap_is_set_again_after_a_repop() {
         eq_bot::scenario::gm_say(&gm, "#repop", "repopping now")
             .await
             .unwrap_or_else(|e| panic!("{e}"));
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let before = bot.with_model(|m| m.texts.len());
         bot.move_to_and_wait(x + 40.0, y, z, Duration::from_secs(10))
             .await

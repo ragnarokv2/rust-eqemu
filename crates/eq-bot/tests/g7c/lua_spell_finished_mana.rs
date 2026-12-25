@@ -39,19 +39,19 @@ fn group7c_spell_finished_takes_npc_mana() {
         let p = st.prefix.clone();
         let mut bot = st.new_gm("sfmgm", "Sfmgm").await;
         st.enter(&mut bot, "Sfmgm").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         bot.say(&format!("#npctypespawn {GIVER}"));
         for _ in 0..20 {
             if bot.target_name("Sfmanager") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         let mut c = st.conn().await;
         let mut got = vec![];
         for n in 1..=6 {
             bot.say(&format!("g7sf{n}"));
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500)).await;
             bot.say(&format!("g7sfr{n}"));
             let mut v = String::new();
             for _ in 0..30 {
@@ -65,7 +65,7 @@ fn group7c_spell_finished_takes_npc_mana() {
                     v = x;
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             got.push(v);
         }

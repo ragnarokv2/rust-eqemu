@@ -43,13 +43,13 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
         let fizzles = bot.with_model(|m| m.messages.iter().filter(|&&s| s == FIZZLE).count());
         let me = bot.with_model(|m| m.me.id);
         bot.target_id(me);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         bot.cast_spell(35, u32::from(me), 0);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         if bot.with_model(|m| m.messages.iter().filter(|&&s| s == FIZZLE).count()) == fizzles {
             break;
         }
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
     }
     let mut n = notes(&name).await;
     n.push(here(bot));
@@ -61,10 +61,10 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     // a binder NPC: the hail makes it cast the spell on the player, where the player stands now
     let id = super::super::walk_to_npc(bot, "Zbinder", 4.0).await?;
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let f = mark(cap);
     bot.say("bind my soul");
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    eq_bot::time::sleep(Duration::from_secs(5)).await;
     let mut n = notes(&name).await;
     n.push(here(bot));
     w.push(Window {
@@ -78,10 +78,10 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     in_zone(bot, dest, 0, 60).await?;
     let me = bot.with_model(|m| m.me.id);
     bot.target_id(me);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let f = mark(cap);
     bot.cast_spell(35, u32::from(me), 0);
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    eq_bot::time::sleep(Duration::from_secs(5)).await;
     let mut n = notes(&name).await;
     n.push(here(bot));
     w.push(Window {

@@ -61,7 +61,7 @@ fn group7_combine_events() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Combevbot";
         let mut bot = st.new_character("combevbot", name).await;
@@ -111,7 +111,7 @@ fn group7_combine_events() {
         for (from, to) in [(23u32, 4000u32), (24, 4001)] {
             bot.move_item_slot(from, 33, 0);
             bot.move_item_slot(33, to, 0);
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         let combine = bot.op_count(ops::OP_TradeSkillCombine);
         bot.combine_world();
@@ -134,7 +134,7 @@ fn group7_combine_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             assert_eq!(v.as_deref(), Some(want.as_str()), "{key}");
         }
@@ -146,7 +146,7 @@ fn group7_combine_events() {
             if up.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(
             up.as_deref(),
@@ -162,7 +162,7 @@ fn group7_combine_events() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         let v = v.expect("a result event");
         assert!(

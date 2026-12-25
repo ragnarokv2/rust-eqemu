@@ -121,13 +121,13 @@ async fn drive(
     .await
     .unwrap();
     std::fs::write(global.join("global_npc.lua"), script).unwrap();
-    tokio::time::sleep(Duration::from_millis(3000)).await;
+    eq_bot::time::sleep(Duration::from_millis(3000)).await;
     let user = gm_name.to_lowercase();
     let mut gm = st.new_gm(&user, gm_name).await;
     st.enter(&mut gm, gm_name).await;
     for t in spawn {
         gm.say(&format!("#npctypespawn {t}"));
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
     }
     let mut have: HashMap<String, String> = HashMap::new();
     for _ in 0..200 {
@@ -144,7 +144,7 @@ async fn drive(
         if have.contains_key("done") {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     let _ = std::fs::remove_file(global.join("global_npc.lua"));
     assert!(

@@ -103,7 +103,7 @@ fn a_bot_script_equips_reads_and_unequips_its_bot() {
             );
             // put the items on
             owner.say("put");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let seen = owner.with_model(|m| m.texts.iter().filter(|t| t.contains("LOOK ")).count());
             look(&owner);
             owner
@@ -121,7 +121,7 @@ fn a_bot_script_equips_reads_and_unequips_its_bot() {
             );
             // take the helm off
             owner.say("take");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let seen = owner.with_model(|m| m.texts.iter().filter(|t| t.contains("LOOK ")).count());
             look(&owner);
             owner

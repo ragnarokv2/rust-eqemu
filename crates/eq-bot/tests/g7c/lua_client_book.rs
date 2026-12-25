@@ -24,7 +24,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -53,18 +53,18 @@ fn group7c_client_books() {
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("bookbot", "Bookbot").await;
         st.enter(&mut bot, "Bookbot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         let start = bot.op_count(eq_rof2::ops::OP_ReadBook);
         bot.say("#g7cbk1");
         wait_key(&mut c, &p, "doneg7cbk1").await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let after_text = bot.op_count(eq_rof2::ops::OP_ReadBook);
         bot.say("#g7cbk2");
         wait_key(&mut c, &p, "doneg7cbk2").await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let after_book = bot.op_count(eq_rof2::ops::OP_ReadBook);
         assert!(
             after_text > start,

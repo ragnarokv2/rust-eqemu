@@ -153,7 +153,7 @@ async fn run(
     };
     let (mut b, _name_b, cap_b) = second_character(cfg_b, spec, &seed).await?;
     let res = scenario(kind, bot, cap, &mut b, &cap_b, &name_a, w).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     res
 }
@@ -178,7 +178,7 @@ async fn scenario(
     let window = bot.op_count(eq_rof2::ops::OP_RespawnWindow);
     let (fa, fb) = (mark(cap), mark(cap_b));
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     bot.auto_attack(true);
     if !bot
         .wait_op(
@@ -191,7 +191,7 @@ async fn scenario(
         return Err("the bot did not die: no respawn window".into());
     }
     bot.auto_attack(false);
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     w.push(Window {
         name: "killed by an NPC".into(),
         notes: notes(name_a).await,
@@ -210,7 +210,7 @@ async fn scenario(
     )
     .await
     .map_err(|e| format!("still dead after the respawn: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    eq_bot::time::sleep(Duration::from_secs(4)).await;
     let (px, py) = bot.with_model(|m| (m.me.x, m.me.y));
     let mut respawn_notes = notes(name_a).await;
     respawn_notes.push(format!("player at {px:.0}, {py:.0}"));
@@ -234,7 +234,7 @@ async fn scenario(
         (fa, fb) = (mark(cap), mark(cap_b));
         let offers = bot.op_count(eq_rof2::ops::OP_RezzRequest);
         b.target_id(corpse);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         b.cast_spell(rez, u32::from(corpse), 0);
         if bot
             .wait_op(
@@ -248,7 +248,7 @@ async fn scenario(
             break;
         }
         // the spell bar frees itself after a fizzle; the mana is plentiful
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
     }
     if !offered {
         return Err(format!(
@@ -258,7 +258,7 @@ async fn scenario(
             b.with_model(|m| m.messages.clone()),
         ));
     }
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     w.push(Window {
         name: "the spell offers a resurrection".into(),
         notes: notes(name_a).await,
@@ -272,11 +272,11 @@ async fn scenario(
     // RoF2 Resurrect_Struct: action at 224
     answer[224..228].copy_from_slice(&1u32.to_le_bytes());
     bot.send_raw(eq_rof2::ops::OP_RezzAnswer, answer);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     let _ = bot
         .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
         .await;
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    eq_bot::time::sleep(Duration::from_secs(4)).await;
     // The experience a resurrection gives back is in the player's memory and on the wire (OP_ExpUpdate, compared above) on both
     // stacks. Rust saves it at once (`add_resurrection_exp`, kept on purpose: a crash would lose it), the C++ never does here
     // (`Client::SetEXP` does not save, only `SetLevel` does, exp.cpp:996), so its row still has the exp of the death.

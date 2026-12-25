@@ -51,14 +51,14 @@ fn task_selector_and_task_set_selector() {
     run_with_quests(tweaks, &files, |st| async move {
         let mut gm = st.new_gm("selgm", "Selgm").await;
         st.enter(&mut gm, "Selgm").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         gm.say(&format!("#npctypespawn {GIVER}"));
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         for _ in 0..20 {
             if gm.target_name("Oeselect") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         let giver = gm
             .model()
@@ -67,7 +67,7 @@ fn task_selector_and_task_set_selector() {
             .expect("the giver");
         for line in ["oe-sel", "oe-set", "oe-none"] {
             gm.say(line);
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            eq_bot::time::sleep(Duration::from_millis(2500)).await;
         }
         let m = gm.model();
         // the quest list and the task set both offer 9501 only; the list that has nothing to offer is the message

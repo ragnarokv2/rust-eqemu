@@ -40,7 +40,7 @@ fn script(c: &mut Ctx) -> Fut<'_> {
         c.bots[0].say(&format!("#guild create {a} Socialguild"));
         c.step("create").await;
         // world makes the guild and tells the zone: a moment more than the other steps
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         let gid: u32 = c
             .rows("SELECT id FROM {p}guilds ORDER BY id LIMIT 1")
             .await

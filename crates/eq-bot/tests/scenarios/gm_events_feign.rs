@@ -33,7 +33,7 @@ fn group7_feign_death_event() {
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("feigngm", "Feigngm").await;
         let p = st.prefix.clone();
@@ -79,7 +79,7 @@ fn group7_feign_death_event() {
             .expect("walk next to it");
         gm.face(nx, ny);
         gm.auto_attack(true);
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        eq_bot::time::sleep(Duration::from_secs(4)).await;
         gm.auto_attack(false);
         gm.send_raw(ops::OP_FeignDeath, vec![]);
 
@@ -92,7 +92,7 @@ fn group7_feign_death_event() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             let v = v.unwrap_or_else(|| panic!("no bucket {key}"));
             if key == "g7y:player" {

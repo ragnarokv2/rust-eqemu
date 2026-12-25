@@ -52,7 +52,7 @@ fn group7c_quest_actions_seen_by_the_player() {
             "local function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:a' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n  local el = eq.get_entity_list()\n  local me = e.self\n  local n = el:GetNPCByNPCTypeID({TYPE})\n  if e.command == 'g7cas1' then\n    n:Say('g7c-say')\n    n:Shout('g7c-shout')\n    n:Emote('g7c-emote')\n    n:Signal(7)\n    eq.signal({TYPE}, 8)\n    me:RewardFaction({FACTION}, 100)\n    me:MovePC({zid}, {x}, {y}, {z}, 0)\n    n:SetHP(10)\n  elseif e.command == 'g7cas2' then\n    g('hp', function() return n:GetHP() end)\n    g('fac', function() return me:GetCharacterFactionLevel({FACTION}) end)\n    eq.set_data('g7c:done2', '1')\n  elseif e.command == 'g7cas3' then\n    n:Depop()\n  end\nend\n"
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut gm, "Actgm").await;
         let known: std::collections::HashSet<u16> =
             gm.with_model(|m| m.spawns.keys().copied().collect());
@@ -70,7 +70,7 @@ fn group7c_quest_actions_seen_by_the_player() {
                 .find(|k| !known.contains(k))
                 .unwrap()
         });
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         // a GM's personal faction never changes (the zone keeps that rule): a plain player does the work
         let mut player = st.new_character("fennoba", "Fennoba").await;
         st.enter(&mut player, "Fennoba").await;
@@ -79,7 +79,7 @@ fn group7c_quest_actions_seen_by_the_player() {
             .await
             .expect("the player sees the NPC");
         player.say("#g7cas1");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
+        eq_bot::time::sleep(Duration::from_millis(4000)).await;
         // Mob::Say / Shout / Emote are string messages (GENERIC_SAY 1032, GENERIC_SHOUT 1034, GENERIC_EMOTE 1036)
         let ids = player.with_model(|m| m.messages.clone());
         for (what, id) in [("Say", 1032u32), ("Shout", 1034), ("Emote", 1036)] {
@@ -108,7 +108,7 @@ fn group7c_quest_actions_seen_by_the_player() {
             if have.contains_key("done2") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done2"), "round 2 never answered");
         // SetHP(10), then the NPC regenerates a point or two before the script reads it

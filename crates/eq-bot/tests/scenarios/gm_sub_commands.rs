@@ -44,7 +44,7 @@ async fn gm_with_status(st: &Stack, user: &str, name: &str, status: u32) -> Bot 
         .await
         .unwrap();
     drop(gm);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let mut bot = Bot::connect(st.config()).await.expect("connect");
     bot.login(user, &format!("{user}pw")).await.expect("login");
     bot
@@ -79,7 +79,7 @@ async fn target_new_npc(st: &Stack, gm: &Bot) -> u16 {
             .unwrap()
     });
     gm.target_id(id);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     id
 }
 
@@ -392,7 +392,7 @@ fn group7b_set_and_show_sub_commands_of_an_admin_with_targets() {
         // the GM itself
         let me = gm.with_model(|m| m.me.id);
         gm.target_id(me);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         many(
             &gm,
             &[
@@ -429,7 +429,7 @@ fn group7b_set_checksum_and_permanent_class() {
             if class == 2 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(class, 2, "#set class_permanent saves the class");
     });

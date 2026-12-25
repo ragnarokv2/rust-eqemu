@@ -110,7 +110,7 @@ end
             );
             // an item on the cursor, an empty slot beside
             gm.say("#summonitem 1001");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let item = ask("item", "ITEM ").await;
             assert!(item.contains("real=true/false none=false/true"), "{item}");
             // the dummy, wounded by the GM, hates it

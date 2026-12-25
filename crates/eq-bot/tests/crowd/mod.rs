@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_bot::bot::{Bot, CharSpec, Config};
 use eq_bot::model::Event;
@@ -109,7 +109,7 @@ async fn create(cfg: &Config, spec: &CharSpec, db: &mysql_async::Pool, i: usize,
         .unwrap();
         // world reads the status at login
         drop(bot);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         bot = Bot::connect(cfg.clone()).await.expect("connect again");
         bot.login(&user, "crowdpw").await.expect("login again");
     }
@@ -171,7 +171,7 @@ async fn play(
                 // walks half the time, out to past Range:ClientPositionUpdates (300)
                 let (x, y) = spot(&mut seed, (HUB.0, HUB.1), 350.0);
                 bot.move_to(x, y, HUB.2);
-                tokio::time::sleep(Duration::from_secs_f32(3.0 + rnd(&mut seed))).await;
+                eq_bot::time::sleep(Duration::from_secs_f32(3.0 + rnd(&mut seed))).await;
                 bot.stop();
                 n += 1;
                 if n.is_multiple_of(2) {
@@ -198,7 +198,7 @@ async fn play(
                 5.0
             }
         };
-        tokio::time::sleep(Duration::from_secs_f32(wait * (0.8 + 0.4 * rnd(&mut seed)))).await;
+        eq_bot::time::sleep(Duration::from_secs_f32(wait * (0.8 + 0.4 * rnd(&mut seed)))).await;
     }
 }
 
@@ -217,15 +217,15 @@ async fn probe(
     };
     body[4..8].copy_from_slice(&u32::from(d).to_le_bytes());
     while !stop.load(Relaxed) {
-        tokio::time::sleep(Duration::from_millis(397)).await;
+        eq_bot::time::sleep(Duration::from_millis(397)).await;
         if !on.load(Relaxed) {
             continue;
         }
         let before = bot.op_count(ops::OP_Consider);
-        let t = Instant::now();
+        let t = eq_clock::real::now();
         bot.send_raw(ops::OP_Consider, body.to_vec());
         while bot.op_count(ops::OP_Consider) == before && t.elapsed() < Duration::from_secs(2) {
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            eq_bot::time::sleep(Duration::from_millis(1)).await;
         }
         out.lock().unwrap().push(t.elapsed().as_micros() as u32);
     }
@@ -378,9 +378,9 @@ fn crowd_in_one_zone() {
                 if i >= first && k % 72 != 0 {
                     let lead = fighters[k - k % 72];
                     bots[lead].raid_invite(&name_of(i));
-                    tokio::time::sleep(Duration::from_millis(120)).await;
+                    eq_bot::time::sleep(Duration::from_millis(120)).await;
                     bots[i].raid_accept(&name_of(lead));
-                    tokio::time::sleep(Duration::from_millis(80)).await;
+                    eq_bot::time::sleep(Duration::from_millis(80)).await;
                 }
             }
             for (i, bot) in bots.iter().enumerate().skip(first) {
@@ -389,16 +389,16 @@ fn crowd_in_one_zone() {
                     tasks.push(tokio::spawn(probe(bot.clone(), on.clone(), stop.clone(), answers.clone())));
                 }
             }
-            tokio::time::sleep(Duration::from_secs(20)).await;
+            eq_bot::time::sleep(Duration::from_secs(20)).await;
 
             let body = |p: u16| scrape_all(p, 10).into_iter().next().map(|x| x.1).unwrap_or_default();
             let (b0, z0, me0, net0) = (body(metrics_port), sample(zone), sample(std::process::id()), udp_out(&ports));
             let packets0: u64 = bots.iter().map(|b| b.packets_seen()).sum();
             answers.lock().unwrap().clear();
             on.store(true, Relaxed);
-            let t = Instant::now();
+            let t = eq_clock::real::now();
             eprintln!("crowd: measuring {n}");
-            tokio::time::sleep(Duration::from_secs(secs)).await;
+            eq_clock::real::sleep(Duration::from_secs(secs)).await;
             on.store(false, Relaxed);
             let dt = t.elapsed().as_secs_f64();
             let (b1, z1, me1, net1) = (body(metrics_port), sample(zone), sample(std::process::id()), udp_out(&ports));

@@ -119,9 +119,9 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
                 .ok_or(format!("{n} is not in the zone"))?;
             let from = mark(cap);
             bot.target_id(id);
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             consider(bot, id);
-            tokio::time::sleep(Duration::from_millis(1200)).await;
+            eq_bot::time::sleep(Duration::from_millis(1200)).await;
             w.push(Window {
                 name: format!("consider {n} {when}"),
                 notes: vec![],

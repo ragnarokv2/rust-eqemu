@@ -112,10 +112,10 @@ async fn expect(
     t: Duration,
     mut other: impl FnMut(EmuOp, &[u8]),
 ) -> Result<Vec<u8>> {
-    let end = tokio::time::Instant::now() + t;
+    let end = eq_clock::real::now() + t;
     loop {
-        let left = end.saturating_duration_since(tokio::time::Instant::now());
-        match tokio::time::timeout(left, l.recv()).await {
+        let left = end.saturating_duration_since(eq_clock::real::now());
+        match eq_clock::real::timeout(left, l.recv()).await {
             Err(_) => return Err(format!("no {op:?} within {t:?}").into()),
             Ok(None) => return Err(format!("session closed waiting for {op:?}").into()),
             Ok(Some((w, d))) => {
@@ -195,10 +195,10 @@ impl Events {
         pred: impl Fn(&Event) -> bool,
         timeout: Duration,
     ) -> Result<Event> {
-        let end = tokio::time::Instant::now() + timeout;
+        let end = eq_clock::real::now() + timeout;
         loop {
-            let left = end.saturating_duration_since(tokio::time::Instant::now());
-            match tokio::time::timeout(left, self.next()).await {
+            let left = end.saturating_duration_since(eq_clock::real::now());
+            match eq_clock::real::timeout(left, self.next()).await {
                 Err(_) => return Err(format!("no matching event within {timeout:?}").into()),
                 Ok(None) => return Err("event stream closed".into()),
                 Ok(Some(e)) if pred(&e) => return Ok(e),
@@ -281,15 +281,15 @@ impl Bot {
 
     /// Poll the model until `pred` holds.
     pub async fn wait_until(&self, pred: impl Fn(&Model) -> bool, timeout: Duration) -> Result<()> {
-        let end = tokio::time::Instant::now() + timeout;
+        let end = eq_clock::real::now() + timeout;
         loop {
             if self.with_model(&pred) {
                 return Ok(());
             }
-            if tokio::time::Instant::now() >= end {
+            if eq_clock::real::now() >= end {
                 return Err(format!("condition not met within {timeout:?}").into());
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            crate::time::sleep(Duration::from_millis(20)).await;
         }
     }
 
@@ -376,10 +376,10 @@ impl Bot {
         let Some(w) = self.world.as_mut() else {
             return true;
         };
-        let end = tokio::time::Instant::now() + t;
+        let end = eq_clock::real::now() + t;
         loop {
-            let left = end.saturating_duration_since(tokio::time::Instant::now());
-            match tokio::time::timeout(left, w.recv()).await {
+            let left = end.saturating_duration_since(eq_clock::real::now());
+            match eq_clock::real::timeout(left, w.recv()).await {
                 Err(_) => return false,
                 Ok(None) => {
                     self.world = None;
@@ -403,7 +403,7 @@ impl Bot {
         let addr = zone_addr(&self.cfg, &ip, port)?;
         self.publish(Event::ZoneServer { ip, port });
         self.model.lock().unwrap().me.name = name.to_string();
-        tokio::time::sleep(self.cfg.zone_connect_delay).await;
+        crate::time::sleep(self.cfg.zone_connect_delay).await;
         let zone = self.cfg.link(addr, "zone").await?;
         let (cmd, rx) = unbounded_channel();
         let mut sub = self.events();
@@ -840,7 +840,7 @@ struct ZoneTask {
     seq: u16,
     walk: Option<Walk>,
     attacking: bool,
-    logout_at: Option<tokio::time::Instant>,
+    logout_at: Option<eq_clock::Instant>,
     /// `zeros` when OP_Logout was sent: its two replies are the next two (zoning brought earlier ones)
     logout_zeros: Option<u32>,
     zeros: u32,
@@ -851,7 +851,7 @@ struct ZoneTask {
     zoning_to: u16,
     /// `hold_zone_change`: the string id waited for and the OP_ZoneChange kept back
     zone_change_hold: Option<(u32, Option<Vec<u8>>)>,
-    ready_at: Option<tokio::time::Instant>,
+    ready_at: Option<eq_clock::Instant>,
 }
 
 impl ZoneTask {
@@ -872,7 +872,7 @@ impl ZoneTask {
 
     async fn run(mut self) {
         self.zone_entry();
-        let mut tick = tokio::time::interval(Duration::from_millis(100));
+        let mut tick = eq_clock::interval(Duration::from_millis(100));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
@@ -944,7 +944,7 @@ impl ZoneTask {
                 send(&self.zone, ops::OP_WorldObjectsSent, &[]);
                 self.stage = Stage::WaitReady;
                 // the zone's last zone-in packet is OP_RaidUpdate; go ahead without it after 2 s
-                self.ready_at = Some(tokio::time::Instant::now() + Duration::from_secs(2));
+                self.ready_at = Some(eq_clock::Instant::now() + Duration::from_secs(2));
             }
             ops::OP_RaidUpdate if self.stage == Stage::WaitReady => self.client_ready(),
             ops::OP_RequestClientZoneChange => {
@@ -1055,7 +1055,7 @@ impl ZoneTask {
         let (id, key) = self.auth.clone();
         let name = self.name();
         self.world = None;
-        tokio::time::sleep(self.cfg.world_return_delay).await;
+        crate::time::sleep(self.cfg.world_return_delay).await;
         let mut w = world_login(&self.cfg, id, &key, true).await?;
         // World sends OP_EnterWorld to a zoning client; client replies with OP_EnterWorld
         let _ = expect(&mut w, ops::OP_EnterWorld, t, |_, _| {}).await?;
@@ -1066,7 +1066,7 @@ impl ZoneTask {
         let (ip, port) = wire::zone_server_info(&d).ok_or("bad OP_ZoneServerInfo")?;
         let addr = zone_addr(&self.cfg, &ip, port)?;
         self.publish(Event::ZoneServer { ip, port });
-        tokio::time::sleep(self.cfg.zone_connect_delay).await;
+        crate::time::sleep(self.cfg.zone_connect_delay).await;
         self.zone = self.cfg.link(addr, "zone").await?;
         self.world = Some(w);
         self.model.lock().unwrap().reset_zone();
@@ -1098,7 +1098,7 @@ impl ZoneTask {
             }
             Cmd::Camp(wait) => {
                 send(&self.zone, ops::OP_Camp, &[]);
-                self.logout_at = Some(tokio::time::Instant::now() + wait);
+                self.logout_at = Some(eq_clock::Instant::now() + wait);
             }
             Cmd::Logout => self.send_logout(),
             Cmd::ZoneTo(z, i) => {
@@ -1151,7 +1151,7 @@ impl ZoneTask {
     }
 
     fn on_tick(&mut self) {
-        let now = tokio::time::Instant::now();
+        let now = eq_clock::Instant::now();
         if self.stage == Stage::WaitReady && self.ready_at.is_some_and(|t| now >= t) {
             self.client_ready();
         }

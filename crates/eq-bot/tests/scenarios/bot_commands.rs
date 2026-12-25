@@ -115,7 +115,7 @@ fn bots_are_created_spawned_listed_camped_and_deleted() {
                 .unwrap()
         });
         owner.target_id(bot);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         say(&owner, "^delete confirm");
         wait("Successfully deleted bot 'Botone' (id: 1)").await;
         let left: Option<u32> = c

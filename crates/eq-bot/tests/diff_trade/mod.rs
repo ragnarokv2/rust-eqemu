@@ -165,7 +165,7 @@ macro_rules! window {
     ($w:ident, $name:expr, [$($cap:expr),+], $notes:expr, $body:block) => {{
         let marks = [$(crate::diff_economy::mark($cap)),+];
         $body
-        tokio::time::sleep(Duration::from_millis(1200)).await;
+        eq_bot::time::sleep(Duration::from_millis(1200)).await;
         let mut i = 0;
         let bots = vec![$({
             i += 1;

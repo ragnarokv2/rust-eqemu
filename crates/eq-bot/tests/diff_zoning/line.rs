@@ -37,7 +37,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     // standing in the second zone: chat and a target
     let f = mark(cap);
     bot.say("hello again");
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: "a line of chat in the second zone".into(),
         notes: vec![],
@@ -46,7 +46,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     // a zone no line leads to from here: refused (the C++ zone says so, or cancels)
     let f = mark(cap);
     bot.zone_to(home + 1, 0);
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    eq_bot::time::sleep(Duration::from_secs(4)).await;
     let mut n = notes(&name).await;
     n.push(here(bot));
     w.push(Window {
@@ -89,7 +89,7 @@ pub async fn restricted(bot: &mut Bot, cap: &Capture) -> Out {
         walk_to_line(bot).await?;
         let f = mark(cap);
         bot.zone_to(dest, 0);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         let mut n = notes(&name).await;
         n.push(here(bot));
         w.push(Window {

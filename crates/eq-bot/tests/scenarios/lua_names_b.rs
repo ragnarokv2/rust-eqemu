@@ -51,7 +51,7 @@ fn an_npc_script_changes_the_sky_the_fly_mode_voices_animates_and_tracks() {
             st.enter(&mut gm, "Namesbgm").await;
             let dummy = spawn_dummy(&mut gm, 1900091, "Dummy_NamesB").await;
             gm.target_id(dummy);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             let count = |gm: &eq_bot::Bot, op: eq_rof2::EmuOp| gm.op_count(op);
             // say a word, wait for the packet it should cause
             for (word, op) in [
@@ -82,10 +82,10 @@ fn an_npc_script_changes_the_sky_the_fly_mode_voices_animates_and_tracks() {
             .unwrap_or_else(|_| panic!("tracking: {:?}", gm.with_model(|m| m.texts.clone())));
             // the mark is set while the dummy is still unhurt; then it is wounded and healed fully
             gm.say("inc");
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             gm.target_id(dummy);
             gm.say("#damage 600");
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             gm.say("#castspell 13");
             let p = st.prefix.clone();
             let mut c = st.conn().await;
@@ -100,7 +100,7 @@ fn an_npc_script_changes_the_sky_the_fly_mode_voices_animates_and_tracks() {
                 if value.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                eq_bot::time::sleep(Duration::from_secs(1)).await;
             }
             // the mark was 60: the event says which it was, and that it was the rising one
             assert_eq!(value.as_deref(), Some("hp=-1 inc=60"));

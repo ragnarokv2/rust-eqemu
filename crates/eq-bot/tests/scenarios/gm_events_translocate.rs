@@ -29,13 +29,13 @@ fn group7_translocate_complete_event() {
         let spells = qdir.join("quests").join("global").join("spells");
         std::fs::create_dir_all(&spells).unwrap();
         std::fs::write(spells.join("1336.lua"), SPELL).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("translocgm", "Translocgm").await;
         st.enter(&mut gm, "Translocgm").await;
         let me = gm.with_model(|m| m.me.id);
         gm.target_id(me);
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         let since = gm.op_count(ops::OP_Translocate);
         gm.say("#castspell 1336");
         assert!(
@@ -59,7 +59,7 @@ fn group7_translocate_complete_event() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(v.as_deref(), Some("Translocgm 1336"));
         let _ = std::fs::remove_file(spells.join("1336.lua"));

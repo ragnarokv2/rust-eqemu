@@ -32,7 +32,7 @@ fn group7_cast_begin_event() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Castbegbot";
         let mut bot = st.new_character("castbegbot", name).await;
@@ -48,7 +48,7 @@ fn group7_cast_begin_event() {
         st.enter(&mut bot, name).await;
         let me = u32::from(bot.with_model(|m| m.me.id));
         bot.target_id(bot.with_model(|m| m.me.id));
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         bot.cast_spell(202, me, 0);
 
         let q = format!(
@@ -60,7 +60,7 @@ fn group7_cast_begin_event() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(v, Some(format!("202 {me} {me}")));
         let _ = std::fs::remove_file(global.join("global_player.lua"));

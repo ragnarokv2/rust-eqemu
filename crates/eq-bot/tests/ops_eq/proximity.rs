@@ -58,12 +58,12 @@ fn proximity_box_say_flag_and_clear() {
             (m.me.x, m.me.y, m.me.z)
         };
         gm.say(&format!("#npctypespawn {TYPE}"));
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         // out of the box (20 either way) and back in
         walk(&gm, x + 120.0, y, z).await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         walk(&gm, x, y, z).await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let (enter, exit) = (
             get(&mut c, &p, "enter").await,
             get(&mut c, &p, "exit").await,
@@ -72,13 +72,13 @@ fn proximity_box_say_flag_and_clear() {
         assert!(enter.parse::<u32>().unwrap_or(0) >= 1, "enter: {enter:?}");
         // a line said inside the box with the say flag on
         gm.say("oe-prox1");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         assert_eq!(get(&mut c, &p, "said").await, "oe-prox1");
         // disable_proximity_say: the lines after the signal are not proximity says
         gm.say("oe-sig2");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         gm.say("oe-prox2");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         // (the line that sent the signal was said while the flag was still on)
         assert_eq!(
             get(&mut c, &p, "said").await,
@@ -87,9 +87,9 @@ fn proximity_box_say_flag_and_clear() {
         );
         // enable_proximity_say: it is
         gm.say("oe-sig3");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         gm.say("oe-prox3");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         assert_eq!(
             get(&mut c, &p, "said").await,
             "oe-prox3",
@@ -97,15 +97,15 @@ fn proximity_box_say_flag_and_clear() {
         );
         // clear_proximity: walking out and in again raises nothing more
         gm.say("oe-sig1");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let before = (
             get(&mut c, &p, "enter").await,
             get(&mut c, &p, "exit").await,
         );
         walk(&gm, x + 120.0, y, z).await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         walk(&gm, x, y, z).await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let after = (
             get(&mut c, &p, "enter").await,
             get(&mut c, &p, "exit").await,
@@ -149,16 +149,16 @@ fn remove_area_and_clear_areas() {
             (m.me.x, m.me.y, m.me.z)
         };
         gm.say("oe-add");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         // out of area 1 into area 2 (the zone sees the player in area 1 at its first look)
         walk(&gm, x + 120.0, y, z).await;
-        tokio::time::sleep(Duration::from_millis(3500)).await;
+        eq_bot::time::sleep(Duration::from_millis(3500)).await;
         assert_eq!(get(&mut c, &p, "trace").await, " E1 L1 E2");
         // remove_area(1): walking back leaves area 2 and enters nothing
         gm.say("oe-remove");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         walk(&gm, x, y, z).await;
-        tokio::time::sleep(Duration::from_millis(3500)).await;
+        eq_bot::time::sleep(Duration::from_millis(3500)).await;
         assert_eq!(
             get(&mut c, &p, "trace").await,
             " E1 L1 E2 L2",
@@ -166,11 +166,11 @@ fn remove_area_and_clear_areas() {
         );
         // clear_areas: area 2 is gone too
         gm.say("oe-clear");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         walk(&gm, x + 120.0, y, z).await;
-        tokio::time::sleep(Duration::from_millis(3500)).await;
+        eq_bot::time::sleep(Duration::from_millis(3500)).await;
         walk(&gm, x, y, z).await;
-        tokio::time::sleep(Duration::from_millis(3500)).await;
+        eq_bot::time::sleep(Duration::from_millis(3500)).await;
         assert_eq!(
             get(&mut c, &p, "trace").await,
             " E1 L1 E2 L2",

@@ -73,7 +73,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     rows("DELETE FROM {p}instance_list WHERE id > 100").await;
     let f = mark(cap);
     bot.say("#mkexp");
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     w.push(Window {
         name: "a script makes an expedition with an instance".into(),
         notes: state(&name, bot).await,
@@ -87,7 +87,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     )
     .await
     .map_err(|e| format!("not in the instance of zone {dest}: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     w.push(Window {
         name: "the leader is moved into the instance".into(),
         notes: state(&name, bot).await,
@@ -95,7 +95,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     });
     let f = mark(cap);
     bot.say("hello from the instance");
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: "a line of chat in the instance".into(),
         notes: vec![],
@@ -110,7 +110,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     )
     .await
     .map_err(|e| format!("not back in zone {home}: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     w.push(Window {
         name: "out of the instance through a zone line".into(),
         notes: state(&name, bot).await,

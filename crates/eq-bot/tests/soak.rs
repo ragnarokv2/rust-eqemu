@@ -281,8 +281,8 @@ impl Drop for ChildGuard {
 }
 
 async fn wait_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, needle: &str, secs: u64) {
-    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
-    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = eq_clock::real::timeout_at(end, rx.recv()).await {
         if l.contains(needle) {
             return;
         }
@@ -293,6 +293,7 @@ async fn wait_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, needle:
 fn login_binary() -> PathBuf {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["build", "-p", "rust-login", "--message-format=json"])
+        .args(eq_bot::time::cargo_features())
         .output()
         .expect("run cargo");
     assert!(out.status.success(), "cargo build -p rust-login");
@@ -1160,7 +1161,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
             });
     }
 
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    eq_bot::time::sleep(Duration::from_millis(600)).await;
 
     // 4. Run MultiBotRunner
     let mut soak_cfg = SoakConfig::default_for(world_udp_addr, num_bots, duration);
@@ -1182,7 +1183,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     let sampler = {
         let samples = samples.clone();
         tokio::spawn(async move {
-            let t0 = std::time::Instant::now();
+            let t0 = eq_clock::real::now();
             loop {
                 let (ws, private) = process_memory_mb();
                 let secs = t0.elapsed().as_secs();
@@ -1210,7 +1211,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
                     handles: process_handles(),
                     handle_types,
                 });
-                tokio::time::sleep(Duration::from_secs(5)).await;
+                eq_bot::time::sleep(Duration::from_secs(5)).await;
             }
         })
     };
@@ -1232,7 +1233,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
                         ),
                     ));
                 }
-                tokio::time::sleep(Duration::from_millis(700)).await;
+                eq_bot::time::sleep(Duration::from_millis(700)).await;
             }
         })
     });

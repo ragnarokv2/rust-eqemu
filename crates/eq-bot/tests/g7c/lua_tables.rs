@@ -724,7 +724,7 @@ fn group7c_constant_tables() {
     script.push_str("  eq.set_data(\"g7c:done\", \"1\")\nend\n");
     run(|st| async move {
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();
         let mut bot = st.new_character("tablebot", "Tablebot").await;
         st.enter(&mut bot, "Tablebot").await;
@@ -744,7 +744,7 @@ fn group7c_constant_tables() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the script never finished");
         let mut bad = Vec::new();

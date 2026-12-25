@@ -287,7 +287,7 @@ pub async fn second_character(
     )
     .await
     .map_err(|e| format!("b npcs: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     Ok((b, spec.name, cap))
 }
 
@@ -304,7 +304,7 @@ pub async fn see(bot: &Bot, other: &str) -> Result<u32, String> {
 }
 
 pub async fn nap() {
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    eq_bot::time::sleep(Duration::from_millis(700)).await;
 }
 
 /// The result a step ends with: the windows so far and the failure, if any.

@@ -52,7 +52,7 @@ async fn returns(st: Stack, connect_delay: Duration, trips: &[(u64, u64)]) {
             }
         };
         b.slow_return(Duration::ZERO);
-        let left = tokio::time::Instant::now();
+        let left = eq_clock::Instant::now();
         b.zone_to(3, 0);
         b.wait_until(
             |m| m.me.zone_id == 3 && m.zoned_in(),
@@ -60,7 +60,7 @@ async fn returns(st: Stack, connect_delay: Duration, trips: &[(u64, u64)]) {
         )
         .await
         .expect("zone 3");
-        tokio::time::sleep_until(left + Duration::from_millis(ms)).await;
+        eq_clock::sleep_until(left + Duration::from_millis(ms)).await;
         let asked = left.elapsed();
         let mut events = b.events();
         b.slow_return(Duration::from_millis(slow));
@@ -182,7 +182,8 @@ async fn two_logins(st: Stack) {
     let mut c = st.conn().await;
     let mut sql = vec![format!(
         "INSERT INTO {p}instance_list (id, zone, version, is_global, start_time, duration, never_expires) \
-         VALUES (6001, {zid}, 0, 0, UNIX_TIMESTAMP(), 3600, 1)"
+         VALUES (6001, {zid}, 0, 0, {}, 3600, 1)",
+        eq_clock::sql_unix_time()
     )];
     for name in NAMES {
         sql.push(format!(
@@ -195,7 +196,8 @@ async fn two_logins(st: Stack) {
     // dated back: a corpse loaded in the second of its death decays at once, as in C++
     sql.push(format!(
         "INSERT INTO {p}character_corpses (charid, charname, zone_id, instance_id, x, y, z, time_of_death) \
-         SELECT id, name, {zid}, 6001, x, y, z, NOW() - INTERVAL 1 MINUTE FROM {p}character_data WHERE name = 'Napbota'"
+         SELECT id, name, {zid}, 6001, x, y, z, {} - INTERVAL 1 MINUTE FROM {p}character_data WHERE name = 'Napbota'",
+        eq_clock::sql_now()
     ));
     sql.push(format!(
         "INSERT INTO {p}character_corpse_items (corpse_id, equip_slot, item_id, charges) \
@@ -211,7 +213,7 @@ async fn two_logins(st: Stack) {
     let mut second = bots.pop().unwrap();
     let mut first = bots.pop().unwrap();
     st.enter(&mut first, NAMES[0]).await;
-    let left = tokio::time::Instant::now();
+    let left = eq_clock::Instant::now();
     first.zone_to(3, 0);
     first
         .wait_until(
@@ -226,19 +228,19 @@ async fn two_logins(st: Stack) {
     let mut lock = st.conn().await;
     tokio::join!(
         async {
-            tokio::time::sleep_until(at(6500)).await;
+            eq_clock::sleep_until(at(6500)).await;
             lock.query_drop(format!("LOCK TABLES {p}traps WRITE"))
                 .await
                 .expect("lock");
-            tokio::time::sleep_until(at(10_500)).await;
+            eq_clock::sleep_until(at(10_500)).await;
             lock.query_drop("UNLOCK TABLES").await.expect("unlock");
         },
         async {
-            tokio::time::sleep_until(at(5600)).await;
+            eq_clock::sleep_until(at(5600)).await;
             st.enter(&mut second, NAMES[1]).await;
         },
         async {
-            tokio::time::sleep_until(at(9200)).await;
+            eq_clock::sleep_until(at(9200)).await;
             st.enter(&mut third, NAMES[2]).await;
         }
     );

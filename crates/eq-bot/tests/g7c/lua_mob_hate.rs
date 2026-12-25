@@ -170,7 +170,7 @@ fn group7c_mob_hate_list_calls() {
     ];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();
         let mut gm = st.new_gm("hategm", "Hategm").await;
         st.enter(&mut gm, "Hategm").await;
@@ -191,7 +191,7 @@ fn group7c_mob_hate_list_calls() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the NPC script never answered");
         let mut bad = Vec::new();
@@ -207,7 +207,8 @@ fn group7c_mob_hate_list_calls() {
         // TarGlobal writes the quest_globals row at once, valid for 5 minutes
         let row: Option<(String, i64)> = c
             .query_first(format!(
-                "SELECT value, expdate - UNIX_TIMESTAMP() FROM {p}quest_globals WHERE name = 'g7ctg'"
+                "SELECT value, expdate - {} FROM {p}quest_globals WHERE name = 'g7ctg'",
+                eq_clock::sql_unix_time()
             ))
             .await
             .unwrap();

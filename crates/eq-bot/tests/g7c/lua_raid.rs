@@ -30,7 +30,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -153,7 +153,7 @@ end
             .unwrap();
             bots.push(bot);
         }
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         for (i, n) in NAMES.iter().enumerate() {
             st.enter(&mut bots[i], n).await;
         }
@@ -192,7 +192,7 @@ end
                 .await
                 .expect("every bot sees all four raid members");
         }
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let raid_groups = bots[3].with_model(|m| m.raid.clone());
 
         let mut bad: Vec<String> = Vec::new();
@@ -267,7 +267,7 @@ end
         for b in &bots {
             b.target_id(npc);
         }
-        tokio::time::sleep(Duration::from_millis(1000)).await;
+        eq_bot::time::sleep(Duration::from_millis(1000)).await;
         // the bots hit until their swings show up in the damage packets (at most 90 seconds), then three more rounds;
         // the target and the attack are asked for again every 3 seconds, and the dummy hits for at most 1 so the
         // bots live through it
@@ -286,7 +286,7 @@ end
                 b.target_id(npc);
                 b.auto_attack(true);
             }
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             if hits(&bots[0]) >= 6 {
                 after += 1;
                 if after >= 3 {
@@ -297,7 +297,7 @@ end
         for b in &bots {
             b.auto_attack(false);
         }
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         bots[0].say("#g7crn2");
         let h = wait_key(&mut c, &p, "Raidone:doneg7crn2").await;
         let num = |k: &str| -> i64 {
@@ -321,7 +321,7 @@ end
         }
         bots[0].say("#g7crn4");
         let _ = wait_key(&mut c, &p, "Raidone:doneg7crn4").await;
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         for b in &bots {
             b.say("#g7crn5");
         }
@@ -344,7 +344,7 @@ end
         }
         bots[0].say("#g7crn6");
         let _ = wait_key(&mut c, &p, "Raidone:doneg7crn6").await;
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         for b in &bots {
             b.say("#g7crn7");
         }
@@ -368,7 +368,7 @@ end
             .map(|b| b.with_model(|m| (m.me.x, m.me.y)))
             .collect();
         bots[0].say("#g7crg");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
+        eq_bot::time::sleep(Duration::from_millis(4000)).await;
         for (i, b) in bots.iter().enumerate() {
             let (x, y) = b.with_model(|m| (m.me.x, m.me.y));
             let moved = (x - 150.0).abs() < 5.0 && (y - 100.0).abs() < 5.0;
@@ -382,7 +382,7 @@ end
 
         // SplitMoney: 100 platinum between the two members of the leader's raid group
         bots[0].say("#g7crm");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         for b in &bots {
             b.say("#g7crm1");
         }
@@ -407,7 +407,7 @@ end
 
         // TeleportRaid: everybody, the sender too
         bots[0].say("#g7crt");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
+        eq_bot::time::sleep(Duration::from_millis(4000)).await;
         for (i, b) in bots.iter().enumerate() {
             let (x, y) = b.with_model(|m| (m.me.x, m.me.y));
             if (x - 200.0).abs() > 5.0 || (y - 150.0).abs() > 5.0 {

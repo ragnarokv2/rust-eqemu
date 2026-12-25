@@ -412,7 +412,7 @@ pub(crate) async fn in_zone(bot: &Bot, zone: u16, instance: u16, secs: u64) -> R
     )
     .await
     .map_err(|e| format!("not in zone {zone}/{instance}: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     Ok(())
 }
 

@@ -47,7 +47,7 @@ fn showstats_on_a_bot_shows_the_window_of_the_bot() {
             .await
             .expect("the bot is in the zone");
         assert!(owner.target_name("Botstat"), "the bot is targetable");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let mut ev = owner.events();
         owner.say("#showstats");
         let window = ev

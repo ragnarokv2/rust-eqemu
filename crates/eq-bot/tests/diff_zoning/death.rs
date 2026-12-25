@@ -60,7 +60,7 @@ async fn run(kind: &str, bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> R
     let to_bind = bot.op_count(ops::OP_ZonePlayerToBind);
     let f = mark(cap);
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     bot.auto_attack(true);
     if kind == "zdeath" || kind == "zhover" {
         // the hover window
@@ -71,7 +71,7 @@ async fn run(kind: &str, bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> R
             return Err("the bot did not die: no respawn window".into());
         }
         bot.auto_attack(false);
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         w.push(Window {
             name: "killed by an NPC: the respawn window".into(),
             notes: state(&name).await,
@@ -94,7 +94,7 @@ async fn run(kind: &str, bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> R
         // timer is off from then on)
         let f = mark(cap);
         bot.send_raw(ops::OP_RespawnWindow, 1u32.to_le_bytes().to_vec());
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         let mut n = state(&name).await;
         n.push(here(bot));
         w.push(Window {

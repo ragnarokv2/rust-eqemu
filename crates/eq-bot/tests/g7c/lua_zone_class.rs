@@ -292,12 +292,12 @@ fn group7c_zone_class_getters() {
         }
         script += "end\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Zonebot").await;
         let mut have: HashMap<String, String> = HashMap::new();
         for n in 1..=5 {
             bot.say(&format!("#g7czs{n}"));
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             bot.say(&format!("#g7czg{n}"));
             for _ in 0..100 {
                 let rows: Vec<(String, String)> = c
@@ -313,7 +313,7 @@ fn group7c_zone_class_getters() {
                 if have.contains_key(&format!("done{n}")) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(
                 have.contains_key(&format!("done{n}")),

@@ -28,7 +28,7 @@ fn group7_charm_events() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("charmevgm", "Charmevgm").await;
         st.enter(&mut gm, "Charmevgm").await;
@@ -54,7 +54,7 @@ fn group7_charm_events() {
             .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
             .unwrap();
         gm.target_id(npc);
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         gm.say("#castspell 300");
 
         for key in ["g7m:charm_start", "g7m:charm_end"] {
@@ -66,7 +66,7 @@ fn group7_charm_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             assert_eq!(v.as_deref(), Some("Charmevgm"), "{key}");
         }

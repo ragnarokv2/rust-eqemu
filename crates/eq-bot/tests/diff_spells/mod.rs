@@ -385,7 +385,7 @@ fn blank_buff_tics(b: &mut [u8]) {
 }
 
 async fn settle() {
-    tokio::time::sleep(Duration::from_millis(350)).await;
+    eq_bot::time::sleep(Duration::from_millis(350)).await;
 }
 
 /// Drop every buff of the three mobs and heal them. A mob a spell of the run before hurt regenerates at the 6 s tic, whose
@@ -427,7 +427,7 @@ pub async fn step(
     .await
     .map_err(|e| format!("no invite: {e}"))?;
     b.group_accept(&name_a);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     let npc = super::walk_to_npc(bot, "Dummy", 4.0).await?;
     let me = u32::from(bot.with_model(|m| m.me.id));
     let id_b = b.with_model(|m| m.me.id);
@@ -443,19 +443,19 @@ pub async fn step(
         bot.target_id(t as u16);
         settle().await;
         let (start, start_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
-        let t0 = std::time::Instant::now();
+        let t0 = eq_clock::Instant::now();
         bot.say(&format!("#castspell {}", r.spell));
-        tokio::time::sleep(Duration::from_millis(if stack { 1800 } else { 2500 })).await;
+        eq_bot::time::sleep(Duration::from_millis(if stack { 1800 } else { 2500 })).await;
         let t_second = t0.elapsed().as_millis();
         if let Some((second, _)) = &r.second {
             bot.say(&format!("#castspell {second}"));
-            tokio::time::sleep(Duration::from_millis(1800)).await;
+            eq_bot::time::sleep(Duration::from_millis(1800)).await;
         }
         let (mid, mid_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
         // the numbers after the effect
         let t_stats = t0.elapsed().as_millis();
         bot.say("#showstats");
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         let end = cap.lock().unwrap().len();
         let (c, cb) = (cap.lock().unwrap(), cap_b.lock().unwrap());
         let cast = rx(&diff::trace(&c[start..mid]), npc);
@@ -511,7 +511,7 @@ pub async fn step(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(rust, windows);
     clear(bot, [me as u16, npc, id_b]).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     Ok(())
 }

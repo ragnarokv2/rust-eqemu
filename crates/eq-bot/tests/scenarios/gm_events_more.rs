@@ -58,7 +58,7 @@ fn group7_player_events_of_timers_variables_currency_and_experience() {
             std::fs::create_dir_all(&global).unwrap();
             std::fs::write(global.join("global_player.lua"), SCRIPT).unwrap();
             // the watcher has seen the file
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
             let name = "Eventgmb";
             let mut gm = st.new_gm("eventgmb", name).await;

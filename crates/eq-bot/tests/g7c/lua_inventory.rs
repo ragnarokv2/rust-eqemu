@@ -175,7 +175,7 @@ end
 "#
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Invbot").await;
         let mut have: HashMap<String, String> = HashMap::new();
         for (round, cmd) in [
@@ -187,7 +187,7 @@ end
         ] {
             bot.say(cmd);
             if round == "done1" {
-                tokio::time::sleep(Duration::from_millis(4000)).await;
+                eq_bot::time::sleep(Duration::from_millis(4000)).await;
                 continue;
             }
             for _ in 0..100 {
@@ -204,10 +204,10 @@ end
                 if have.contains_key(round) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(have.contains_key(round), "{round} never answered");
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500)).await;
         }
         // item sizes for the container check
         let usize_: i64 = c

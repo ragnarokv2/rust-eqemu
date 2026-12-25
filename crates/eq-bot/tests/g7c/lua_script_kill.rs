@@ -28,7 +28,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -86,7 +86,7 @@ end
 "#
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("killbot", "Killbot").await;
         st.enter(&mut bot, "Killbot").await;
         let known: std::collections::HashSet<u16> =
@@ -98,10 +98,10 @@ end
         )
         .await
         .expect("the NPC spawns");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         bot.say("#g7ck2");
         let _ = wait_key(&mut c, &p, "doneg7ck2").await;
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         bot.say("#g7ck3");
         let have = wait_key(&mut c, &p, "doneg7ck3").await;
         let a = |k: &str| have.get(&format!("n{k}")).cloned().unwrap_or_default();

@@ -72,22 +72,22 @@ fn depop_with_timer_starts_the_spawn_timer_and_depop_does_not() {
             if done == 2 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert_eq!(done, 2, "the two NPCs never depopped");
         let step = 4500u64;
         // the depop of the event is applied when it ends
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         // only the depop with a timer writes the respawn time
         assert_eq!(rows(&mut c, &p).await, vec![(SPAWN2_A, RESPAWN)]);
         assert_eq!(spawns(&mut c, &p).await, format!("n{A}=1,n{B}=1"));
         // ClearSpawnTimers: the rows of the spawn points of the zone go
         bot.say("oe-clear");
-        tokio::time::sleep(Duration::from_millis(step)).await;
+        eq_bot::time::sleep(Duration::from_millis(step)).await;
         assert_eq!(rows(&mut c, &p).await, vec![], "eq.clear_spawn_timers");
         // update_spawn_timer(id, 90000): a row of 90 seconds
         bot.say("oe-update");
-        tokio::time::sleep(Duration::from_millis(step)).await;
+        eq_bot::time::sleep(Duration::from_millis(step)).await;
         assert_eq!(
             rows(&mut c, &p).await,
             vec![(SPAWN2_B, 90)],
@@ -95,7 +95,7 @@ fn depop_with_timer_starts_the_spawn_timer_and_depop_does_not() {
         );
         // repop_zone(false): the points load again; B waits for the 90 seconds of its row, A has none: it spawns
         bot.say("oe-repop");
-        tokio::time::sleep(Duration::from_millis(step + 2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(step + 2000)).await;
         assert_eq!(
             spawns(&mut c, &p).await,
             format!("n{A}=2,n{B}=1"),
@@ -103,7 +103,7 @@ fn depop_with_timer_starts_the_spawn_timer_and_depop_does_not() {
         );
         // repop_zone(true): ClearSpawnTimers first, so B spawns too
         bot.say("oe-force");
-        tokio::time::sleep(Duration::from_millis(step + 2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(step + 2000)).await;
         assert_eq!(
             spawns(&mut c, &p).await,
             format!("n{A}=3,n{B}=2"),
@@ -182,7 +182,8 @@ end\n"
         ),
         // the point waits for its time (a row whose expire_at is past is cleared at the zone's boot)
         format!(
-            "INSERT INTO {{p}}respawn_times (id, start, duration, expire_at, instance_id) VALUES ({SPAWN2_C}, UNIX_TIMESTAMP(), {RESPAWN}, UNIX_TIMESTAMP() + {RESPAWN}, 0)"
+            "INSERT INTO {{p}}respawn_times (id, start, duration, expire_at, instance_id) VALUES ({SPAWN2_C}, {now}, {RESPAWN}, {now} + {RESPAWN}, 0)",
+            now = eq_clock::sql_unix_time()
         ),
     ];
     run_with_quests(tweaks, &files, |st| async move {
@@ -190,10 +191,10 @@ end\n"
         let mut c = st.conn().await;
         let mut bot = st.new_character("pointbot", "Pointbot").await;
         st.enter(&mut bot, "Pointbot").await;
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let ask = |bot: &mut eq_bot::Bot, what: &str| bot.say(what);
         ask(&mut bot, "oe-count");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         // waiting: no NPC of the type; the point is in the zone's list
         assert_eq!(
             get(&mut c, &p, "count").await,
@@ -203,9 +204,9 @@ end\n"
         assert_eq!(get(&mut c, &p, "points").await, SPAWN2_C.to_string());
         // spawn_from_spawn2: the NPC is made, the respawn row goes, the NPC knows its spawn point
         ask(&mut bot, "oe-spawn");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         ask(&mut bot, "oe-count");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         assert_eq!(get(&mut c, &p, "count").await, "1", "spawn_from_spawn2");
         assert_eq!(get(&mut c, &p, "spid").await, SPAWN2_C.to_string());
         let rows: Vec<(u32,)> = c
@@ -217,9 +218,9 @@ end\n"
         assert!(rows.is_empty(), "spawn_from_spawn2 clears the respawn row");
         // add_spawn_point: the table without `variance` adds nothing, the full one spawns at once
         ask(&mut bot, "oe-add");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
+        eq_bot::time::sleep(Duration::from_millis(4000)).await;
         ask(&mut bot, "oe-count");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         assert_eq!(
             get(&mut c, &p, "points").await,
             format!("{SPAWN2_C},{SPAWN2_D}"),
@@ -232,9 +233,9 @@ end\n"
         );
         // remove_spawn_point: the point goes and gives its NPC up
         ask(&mut bot, "oe-remove");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         ask(&mut bot, "oe-count");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         assert_eq!(
             get(&mut c, &p, "points").await,
             SPAWN2_C.to_string(),

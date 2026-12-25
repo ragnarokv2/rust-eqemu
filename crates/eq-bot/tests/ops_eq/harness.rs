@@ -64,7 +64,7 @@ pub async fn run_phased_texts(
         script += "  check(e)\nend\n";
     }
     std::fs::write(global.join("global_player.lua"), script).unwrap();
-    tokio::time::sleep(Duration::from_millis(3000)).await;
+    eq_bot::time::sleep(Duration::from_millis(3000)).await;
     let user = name.to_lowercase();
     let mut bot = st.new_character(&user, name).await;
     st.enter(&mut bot, name).await;
@@ -80,10 +80,10 @@ pub async fn run_phased_texts(
             if n == Some(1) {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         // the actions of the connect event are applied once it has ended
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         bot.say("oe-check");
     }
     for _ in 0..100 {
@@ -100,7 +100,7 @@ pub async fn run_phased_texts(
         if have.contains_key("done") {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     let _ = std::fs::remove_file(global.join("global_player.lua"));
     assert!(have.contains_key("done"), "the script never finished");

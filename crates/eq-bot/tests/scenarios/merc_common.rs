@@ -219,7 +219,7 @@ pub async fn hire_prepared(
 pub async fn sees_heal(b: &Bot, jump: u8, secs: u64) -> bool {
     let mut prev = b.with_model(|m| m.me.hp_pct);
     for _ in 0..secs * 2 {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let cur = b.with_model(|m| m.me.hp_pct);
         if cur >= prev.saturating_add(jump) {
             return true;

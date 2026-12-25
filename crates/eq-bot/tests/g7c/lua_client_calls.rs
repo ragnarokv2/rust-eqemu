@@ -31,7 +31,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -80,7 +80,7 @@ end
 "#
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("callbot", "Callbot").await;
         c.query_drop(format!(
             "UPDATE {p}character_data SET level = 20 WHERE name = 'Callbot'"
@@ -88,22 +88,22 @@ end
         .await
         .unwrap();
         st.enter(&mut bot, "Callbot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         let translocates = bot.op_count(eq_rof2::ops::OP_Translocate);
         bot.say("#g7cc1");
         let mut have = wait_key(&mut c, &p, "doneg7cc1").await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         bot.say("#g7cc2");
         have.extend(wait_key(&mut c, &p, "doneg7cc2").await);
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         // UseAugmentContainer (client.cpp:12290, Object::HandleAugmentation): a slot with no sealer is "not a container",
         // a sealer with no items is "too few items"
         bot.say("#g7cc3");
         wait_key(&mut c, &p, "doneg7cc3").await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         bot.say("#g7cc4");
         wait_key(&mut c, &p, "doneg7cc4").await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         let mut bad: Vec<String> = Vec::new();
         for line in [
             "Error: This item is not a container!",

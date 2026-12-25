@@ -105,14 +105,14 @@ fn a_bot_on_guard_stays_where_it_is_and_one_that_is_not_follows_its_owner() {
         let (me_x, me_y, me_z) = owner.with_model(|m| (m.me.x, m.me.y, m.me.z));
         // the bot stands guard where it is
         owner.say("^guard byname Botone");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let (gx, gy) = owner.with_model(|m| (m.spawns[&bot].info.x, m.spawns[&bot].info.y));
         // the owner walks 80 away: the bot does not follow
         owner
             .move_to_and_wait(me_x + 80.0, me_y, me_z, Duration::from_secs(30))
             .await
             .expect("the owner walks off");
-        tokio::time::sleep(Duration::from_secs(6)).await;
+        eq_bot::time::sleep(Duration::from_secs(6)).await;
         let (x, y) = owner.with_model(|m| (m.spawns[&bot].info.x, m.spawns[&bot].info.y));
         assert!(
             ((x - gx).powi(2) + (y - gy).powi(2)).sqrt() < 10.0,

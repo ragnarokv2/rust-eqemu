@@ -34,7 +34,7 @@ fn group7_weapon_proc_event() {
         let items = qdir.join("quests").join("global").join("items");
         std::fs::create_dir_all(&items).unwrap();
         std::fs::write(items.join("5818.lua"), ITEM).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("procgm", "Procgm").await;
         give(&st, "Procgm", 13, 5818, 1).await;
@@ -80,7 +80,7 @@ fn group7_weapon_proc_event() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(v.as_deref(), Some("Procgm 133"));
         let _ = std::fs::remove_file(items.join("5818.lua"));

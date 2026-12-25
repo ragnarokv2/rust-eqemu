@@ -158,7 +158,7 @@ function event_say(e) eq.zone_emote(15, 'BOT SCRIPT HEARD A MERC') end\n"
         // (not a caster) of proficiency 1, tier 1; Sit sits it
         // (the change a script asks for happens after its event: the Sit shows in the next one)
         gm.say("mercsit");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         gm.say("mercinfo");
         gm.wait_until(
             |m| {

@@ -368,7 +368,7 @@ async fn script(
         far: u32::from(far),
         me,
     };
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = (cfg_b, spec);
     match kind {
         "pmage" | "pnec" | "pbst" | "penc" => summon::script(kind, bot, cap, w, &ids).await,

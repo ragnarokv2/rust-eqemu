@@ -52,10 +52,10 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
             if saved < 100_000 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            eq_bot::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(saved, 96_900, "the hire price is saved");
-        tokio::time::sleep(Duration::from_millis(5_000)).await;
+        eq_bot::time::sleep(Duration::from_millis(5_000)).await;
         let later: u64 = c.query_first(&purse).await.unwrap().unwrap();
         assert!(
             later < saved && (saved - later).is_multiple_of(3_100),
@@ -79,7 +79,7 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
                 .await,
             "the trade ends"
         );
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let caps: Vec<u32> = c
             .query(format!(
                 "SELECT slot_id FROM {p}inventory WHERE item_id = 1001"
@@ -93,7 +93,7 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
 
         // no camp: the client is gone, and logs in again
         drop(gm);
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         let mut gm = eq_bot::Bot::connect(st.config()).await.expect("connect");
         gm.login("mercpath", "mercpathpw")
             .await
@@ -127,7 +127,7 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
         )
         .await
         .expect("the merc zoned with its owner");
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(
             gm.with_model(|m| m.spawns.values().filter(|s| s.info.name == name).count()),
             1
@@ -146,7 +146,7 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
         gm.wait_until(|m| m.zoned_in(), Duration::from_secs(30))
             .await
             .expect("the owner is back");
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         let rows: Option<u32> = c
             .query_first(format!("SELECT COUNT(*) FROM {p}mercs"))
             .await
@@ -168,7 +168,7 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
             if rows == Some(0) {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            eq_bot::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(rows, Some(0), "dismissed");
     });
@@ -215,7 +215,7 @@ fn a_merc_is_not_hired_without_the_price() {
                 .await,
             "the hire is answered"
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert!(gm.with_model(|m| {
             !m.spawns
                 .values()

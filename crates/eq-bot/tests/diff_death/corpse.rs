@@ -36,7 +36,7 @@ pub async fn step(
         Err(e) => return Err((w, e)),
     };
     let r = run(bot, cap, &mut b, &cap_b, &name_b, &mut w).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     match r {
         Ok(()) => Ok(w),
@@ -56,7 +56,7 @@ async fn run(
     let id = super::super::walk_to_npc(bot, "Dkiller", 2.0).await?;
     let window = bot.op_count(eq_rof2::ops::OP_RespawnWindow);
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     bot.auto_attack(true);
     if !bot
         .wait_op(
@@ -69,7 +69,7 @@ async fn run(
         return Err("the bot did not die: no respawn window".into());
     }
     bot.auto_attack(false);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     // the corpse keeps the dead player's entity id and is named "<owner>'s corpse<id>" (Corpse::Corpse)
     let corpse_id = bot
         .with_model(|m| m.dead.keys().next().copied())
@@ -81,7 +81,7 @@ async fn run(
     )
     .await
     .map_err(|e| format!("still dead after the respawn: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    eq_bot::time::sleep(Duration::from_secs(4)).await;
     // the client names the corpse the way the server does
     let corpse = (
         corpse_id,
@@ -97,7 +97,7 @@ async fn run(
     // 1. no consent
     let (fa, fb) = (mark(cap), mark(cap_b));
     drag(b);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: "drag without consent".into(),
         notes: notes().await,
@@ -108,7 +108,7 @@ async fn run(
     let mut consent = name_b.as_bytes().to_vec();
     consent.push(0);
     bot.send_raw(eq_rof2::ops::OP_Consent, consent);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: "the owner gives consent".into(),
         notes: notes().await,
@@ -117,13 +117,13 @@ async fn run(
     // 3. drag, again (it is refused when the second character is not allowed to)
     let (fa, fb) = (mark(cap), mark(cap_b));
     drag(b);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     // the dragger walks off: the corpse follows (positions are not compared, the notes see where it ends)
     let (x, y, z) = b.with_model(|m| (m.me.x, m.me.y, m.me.z));
     let _ = b
         .move_to_and_wait(x + 15.0, y, z, Duration::from_secs(10))
         .await;
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: "drag with consent".into(),
         notes: notes().await,
@@ -132,7 +132,7 @@ async fn run(
     // 4. drop it again (the whole body of OP_CorpseDrop is the corpse's name; one byte drops them all)
     let (fa, fb) = (mark(cap), mark(cap_b));
     b.send_raw(eq_rof2::ops::OP_CorpseDrop, vec![0u8]);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: format!("{name_b} drops what it drags ({name_a}'s corpse)"),
         notes: notes().await,

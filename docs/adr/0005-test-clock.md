@@ -17,6 +17,11 @@ the wall clock.
   `sql_now()` / `sql_unix_time()`.
 - **The wall clock** (`eq_clock::real`) stays real: resend and keep-alive of the stream, database, lock and
   connection limits, reconnect backoff, log stamps, metrics, latency probes, file times.
+- **In the bots** (`eq-bot/fast`): a sleep is game time, but one longer than 20 ms is never cut below 20 ms, the
+  real work behind it (`eq_bot::time::sleep`). A limit on a wait is not scaled (reaching it is the failure); a
+  deadline that waits for a game event is. Latency and load measurements and the bot's side of the stream are real.
+  Captured packets carry game time, so a fight statistic is per game second. A comparison with the C++ server
+  refuses any speed but 1.
 - The date is `anchor + (wall - anchor) * speed`, a function of the wall date alone: every process agrees, and a
   restart with the same setting continues the date (the downtime counted at speed, so no saved time is in the
   future).
@@ -36,6 +41,7 @@ the wall clock.
 - Timers have 1 ms resolution, so the jitter of a tick grows with the speed.
 
 ## Rejected
+- Scaling the bots' limits on a wait: a zone boot and the database are real work, and a passing run saves nothing.
 - A fixed epoch for the date: the date ends up years ahead, and 32-bit dates overflow.
 - Process start (or midnight) as the epoch: a restart moves the date back.
 - Scaling monotonic time only: AA and discipline reuse, item recast, lockouts, instance and data bucket expiry are

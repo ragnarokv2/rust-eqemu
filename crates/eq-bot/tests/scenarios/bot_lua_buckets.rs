@@ -88,7 +88,7 @@ fn a_bot_script_keeps_buckets_under_the_bot_id() {
                 seen
             };
             owner.say("set");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let seen = ask(&owner);
             owner
                 .wait_until(move |m| buckets(m) > seen, Duration::from_secs(10))
@@ -116,7 +116,7 @@ fn a_bot_script_keeps_buckets_under_the_bot_id() {
             );
             // DeleteBucket
             owner.say("drop");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let seen = ask(&owner);
             owner
                 .wait_until(move |m| buckets(m) > seen, Duration::from_secs(10))

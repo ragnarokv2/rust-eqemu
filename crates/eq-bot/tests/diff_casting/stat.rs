@@ -2,7 +2,7 @@
 //! and `cchannel` (how often a hit interrupts a cast). Several bots cast for a while on each stack and the counts are
 //! compared with a two-proportion test (`DIFF_COMBAT.md` has the method): a roll is never compared packet by packet.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_bot::net::Capture;
 use eq_bot::{Bot, CharSpec, Config};
@@ -110,7 +110,7 @@ pub async fn script(
     for (b, _name, c) in extra {
         all.push((b, c));
     }
-    let end = Instant::now() + Duration::from_secs(secs());
+    let end = eq_clock::Instant::now() + Duration::from_secs(secs());
     let marks: Vec<usize> = std::iter::once(super::mark(&main_cap))
         .chain(all.iter().map(|(_, c)| super::mark(c)))
         .collect();
@@ -132,7 +132,7 @@ pub async fn script(
         0
     };
     let mut n = 0u32;
-    while Instant::now() < end {
+    while eq_clock::Instant::now() < end {
         n += 1;
         for (i, b) in std::iter::once(&mut *bot)
             .chain(all.iter_mut().map(|(b, _)| b))
@@ -155,14 +155,14 @@ pub async fn script(
             }
         }
         // a song takes 3 s and a short spell about 2 s, the global recast 1.5 s on top
-        tokio::time::sleep(Duration::from_millis(if kind == "cchannel" {
+        eq_bot::time::sleep(Duration::from_millis(if kind == "cchannel" {
             3600
         } else {
             3800
         }))
         .await;
     }
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     let mut tot = Counts::default();
     for (i, mk) in marks.iter().enumerate() {
         let c = if i == 0 { &main_cap } else { &all[i - 1].1 };

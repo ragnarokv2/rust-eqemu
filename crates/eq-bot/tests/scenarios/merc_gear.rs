@@ -50,7 +50,7 @@ fn a_merc_keeps_the_hit_points_its_group_leader_gives_it_when_a_buff_lands() {
             .await
             .expect("the group invite");
             third.group_accept("Mercgearo");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             // the maximum now, then a buff (Courage: AC 10, max hit points +10) lands on the merc
             let ask = |gm: &eq_bot::Bot| {
                 let seen =
@@ -77,9 +77,9 @@ fn a_merc_keeps_the_hit_points_its_group_leader_gives_it_when_a_buff_lands() {
             .expect("the script answers");
             let before = read(&gm);
             gm.target_id(merc);
-            tokio::time::sleep(Duration::from_millis(800)).await;
+            eq_bot::time::sleep(Duration::from_millis(800)).await;
             gm.say("#castspell 202");
-            tokio::time::sleep(Duration::from_secs(3)).await;
+            eq_bot::time::sleep(Duration::from_secs(3)).await;
             let seen = ask(&gm);
             gm.wait_until(
                 move |m| m.texts.iter().filter(|t| t.starts_with("MERCMAX ")).count() > seen,

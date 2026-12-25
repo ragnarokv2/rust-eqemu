@@ -99,7 +99,7 @@ fn lua_bot_calls_with_bots_off() {
         }
         script += "  eq.set_data(\"bo:done\", \"1\")\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("botoffbot", "Botoffbot").await;
         st.enter(&mut bot, "Botoffbot").await;
         let mut have: HashMap<String, String> = HashMap::new();
@@ -117,7 +117,7 @@ fn lua_bot_calls_with_bots_off() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the script never finished");
         let bad: Vec<String> = CASES

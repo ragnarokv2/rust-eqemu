@@ -89,7 +89,7 @@ fn group7c_packet_methods() {
         }
         script += "    eq.set_data('g7c:done', '1')\n  end\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("packbot", "Packbot").await;
         st.enter(&mut bot, "Packbot").await;
         bot.say("#g7cpk");
@@ -109,7 +109,7 @@ fn group7c_packet_methods() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the script never finished");
         let bad: Vec<String> = CASES

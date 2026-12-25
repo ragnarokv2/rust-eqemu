@@ -24,7 +24,7 @@ fn group7_duel_events() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut a = st.new_character("duelbota", "Duelbota").await;
         let mut b = st.new_character("duelbotb", "Duelbotb").await;
@@ -59,9 +59,9 @@ fn group7_duel_events() {
             v
         };
         a.send_raw(ops::OP_RequestDuel, pair(b_id, a_id));
-        tokio::time::sleep(Duration::from_millis(1000)).await;
+        eq_bot::time::sleep(Duration::from_millis(1000)).await;
         b.send_raw(ops::OP_DuelAccept, pair(a_id, b_id));
-        tokio::time::sleep(Duration::from_millis(1000)).await;
+        eq_bot::time::sleep(Duration::from_millis(1000)).await;
 
         // the challenger swings at the other until a duelist falls
         let (bx, by, bz) = a.with_model(|m| {
@@ -91,7 +91,7 @@ fn group7_duel_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             got.push(v.unwrap_or_else(|| panic!("no bucket {key}")));
         }

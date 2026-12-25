@@ -28,7 +28,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -110,7 +110,7 @@ end
             .await
             .unwrap();
         }
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut a, "Grpone").await;
         st.enter(&mut b, "Grptwo").await;
         let mut ev_b = b.events();
@@ -122,7 +122,7 @@ end
         .await
         .expect("group invite");
         b.group_accept("Grpone");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
 
         // the NPC
         let known: std::collections::HashSet<u16> =
@@ -145,7 +145,7 @@ end
         for bot in [&a, &b] {
             bot.target_id(npc);
         }
-        tokio::time::sleep(Duration::from_millis(1000)).await;
+        eq_bot::time::sleep(Duration::from_millis(1000)).await;
         // the bots hit until their swings show in the damage packets (at most 90 seconds), then three more rounds; the
         // target and the attack are asked for again every 3 seconds, so a swing that fell off does not end the fight
         // hits on the dummy the bot's damage packets show
@@ -163,7 +163,7 @@ end
                 bot.target_id(npc);
                 bot.auto_attack(true);
             }
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             if hits(&a) >= 6 {
                 after += 1;
                 if after >= 3 {
@@ -174,7 +174,7 @@ end
         for bot in [&a, &b] {
             bot.auto_attack(false);
         }
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
 
         let mut bad: Vec<String> = Vec::new();
         a.say("#g7cn2");
@@ -213,7 +213,7 @@ end
         h1.extend(wait_key(&mut c, &p, "Grptwo:doneg7cn3").await);
         a.say("#g7cn4");
         let _ = wait_key(&mut c, &p, "Grpone:doneg7cn4").await;
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         a.say("#g7cn5");
         b.say("#g7cn5");
         let mut h2 = wait_key(&mut c, &p, "Grpone:doneg7cn5").await;
@@ -235,7 +235,7 @@ end
         // CastGroupSpell: both members have the buff
         a.say("#g7cn6");
         let _ = wait_key(&mut c, &p, "Grpone:doneg7cn6").await;
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         a.say("#g7cn7");
         b.say("#g7cn7");
         let mut h3 = wait_key(&mut c, &p, "Grpone:doneg7cn7").await;

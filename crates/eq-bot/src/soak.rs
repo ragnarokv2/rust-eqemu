@@ -641,7 +641,7 @@ impl MultiBotRunner {
 
     /// Run the soak scenario across all N bots for the configured duration.
     pub async fn run(&self) -> SoakReport {
-        let start_time = Instant::now();
+        let start_time = eq_clock::real::now();
         let end_time = start_time + self.cfg.duration;
         let mut handles = Vec::with_capacity(self.cfg.num_bots);
 
@@ -660,7 +660,7 @@ impl MultiBotRunner {
             let handle = tokio::spawn(async move {
                 // Staggered login delay
                 let stagger = cfg.stagger_interval * bot_idx as u32;
-                tokio::time::sleep(stagger).await;
+                crate::time::sleep(stagger).await;
 
                 let bot_worker = BotWorker {
                     idx: bot_idx,
@@ -682,9 +682,9 @@ impl MultiBotRunner {
 
         // Wait for all bots to complete
         // A bot still running 90 s after the end time is stuck: abort it and say so.
-        let deadline = tokio::time::Instant::from_std(end_time + Duration::from_secs(90));
+        let deadline = end_time + Duration::from_secs(90);
         for (idx, mut h) in handles.into_iter().enumerate() {
-            if tokio::time::timeout_at(deadline, &mut h).await.is_err() {
+            if eq_clock::real::timeout_at(deadline, &mut h).await.is_err() {
                 h.abort();
                 self.metrics.add_finding(Finding {
                     kind: "StuckBot".into(),
@@ -747,7 +747,7 @@ impl MultiBotRunner {
 }
 
 fn chrono_now() -> String {
-    let now = std::time::SystemTime::now();
+    let now = eq_clock::real::system_now();
     let duration = now
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
@@ -859,10 +859,10 @@ impl BotWorker {
     async fn run_loop(self, end_time: Instant) {
         let mut bot_opt: Option<Bot> = None;
 
-        while Instant::now() < end_time && !self.stop.load(Ordering::Relaxed) {
+        while eq_clock::real::now() < end_time && !self.stop.load(Ordering::Relaxed) {
             self.loop_no.fetch_add(1, Ordering::AcqRel);
             // 1. Zone in / Login
-            let t0 = Instant::now();
+            let t0 = eq_clock::real::now();
             let bot = match bot_opt.take() {
                 Some(b) => b,
                 None => match self.step_login_and_zone_in().await {
@@ -875,7 +875,7 @@ impl BotWorker {
                         self.metrics
                             .record_step(StepKind::ZoneIn, t0.elapsed(), false);
                         self.record_finding("StuckBot", "zone_in", &e);
-                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        crate::time::sleep(Duration::from_millis(500)).await;
                         continue;
                     }
                 },
@@ -883,7 +883,7 @@ impl BotWorker {
 
             // 2. Walk between points
             if self.on(StepKind::Walk) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 match self.step_walk(&bot).await {
                     Ok(_) => self.metrics.record_step(StepKind::Walk, t0.elapsed(), true),
                     Err(e) => {
@@ -896,7 +896,7 @@ impl BotWorker {
 
             // 3. Say (echo)
             if self.on(StepKind::Say) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 match self.step_say(&bot).await {
                     Ok(_) => self.metrics.record_step(StepKind::Say, t0.elapsed(), true),
                     Err(e) => {
@@ -908,7 +908,7 @@ impl BotWorker {
 
             // 4. Target NPC
             if self.on(StepKind::Target) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let target_res = self.step_target(&bot).await;
                 match &target_res {
                     Ok(_) => self
@@ -924,7 +924,7 @@ impl BotWorker {
 
             // 5. Fight and kill low NPC
             let combat_res = if self.on(StepKind::Combat) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let combat_res = self.step_combat(&bot).await;
                 match &combat_res {
                     Ok(_) => self
@@ -943,7 +943,7 @@ impl BotWorker {
 
             // 6. Loot corpse
             if self.on(StepKind::Loot) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 match self.step_loot(&bot, combat_res.ok().flatten()).await {
                     Ok(_) => self.metrics.record_step(StepKind::Loot, t0.elapsed(), true),
                     Err(e) => {
@@ -956,7 +956,7 @@ impl BotWorker {
 
             // 7. Buy and sell at merchant
             if self.on(StepKind::Merchant) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 match self.step_merchant(&bot).await {
                     Ok(_) => self
                         .metrics
@@ -971,7 +971,7 @@ impl BotWorker {
 
             // 8. Cast a spell
             if self.on(StepKind::Spell) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 match self.step_spell(&bot).await {
                     Ok(_) => self
                         .metrics
@@ -986,55 +986,55 @@ impl BotWorker {
 
             // 8b. Guild chat, a task, a tradeskill combine, a door click, a pet
             if self.on(StepKind::Guild) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_guild(&bot).await;
                 self.rec(StepKind::Guild, t0, "Desync", &r);
             }
             if self.on(StepKind::Task) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_task(&bot).await;
                 self.rec(StepKind::Task, t0, "Desync", &r);
             }
             if self.on(StepKind::Tradeskill) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_tradeskill(&bot).await;
                 self.rec(StepKind::Tradeskill, t0, "Desync", &r);
             }
             if self.on(StepKind::WorldCombine) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_world_combine(&bot).await;
                 self.rec(StepKind::WorldCombine, t0, "Desync", &r);
             }
             if self.on(StepKind::Door) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_door(&bot).await;
                 self.rec(StepKind::Door, t0, "Desync", &r);
             }
             if self.on(StepKind::Pet) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_pet(&bot).await;
                 self.rec(StepKind::Pet, t0, "Desync", &r);
             }
             // 8c. what the newer systems do between two players: a trade (completed, or cancelled by either
             // side), a duel and a parcel exchange
             if self.on(StepKind::Trade) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_trade(&bot).await;
                 self.rec(StepKind::Trade, t0, "Desync", &r);
             }
             if self.on(StepKind::Duel) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_duel(&bot).await;
                 self.rec(StepKind::Duel, t0, "Desync", &r);
             }
             if self.on(StepKind::Parcel) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 let r = self.step_parcel(&bot).await;
                 self.rec(StepKind::Parcel, t0, "Desync", &r);
             }
             // 9. Group up in pairs and /gsay
             if self.on(StepKind::Group) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 match self.step_group(&bot).await {
                     Ok(_) => self
                         .metrics
@@ -1049,7 +1049,7 @@ impl BotWorker {
 
             // 10. Zone to neighbour zone and back
             if self.on(StepKind::ZoneNeighbour) {
-                let t0 = Instant::now();
+                let t0 = eq_clock::real::now();
                 match self.step_zone_neighbour(&bot).await {
                     Ok(_) => self
                         .metrics
@@ -1068,7 +1068,7 @@ impl BotWorker {
                 self.metrics.loops.fetch_add(1, Ordering::Relaxed);
                 continue;
             }
-            let t0 = Instant::now();
+            let t0 = eq_clock::real::now();
             match self.step_camp_relog(bot).await {
                 Ok(new_bot) => {
                     self.metrics
@@ -1207,7 +1207,7 @@ impl BotWorker {
             if npc.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            crate::time::sleep(Duration::from_millis(500)).await;
         }
         let Some(npc_id) = npc else {
             self.out("combat_skipped_no_live_skeleton_for_8s");
@@ -1363,7 +1363,7 @@ impl BotWorker {
             } else {
                 "merchant_open_unanswered_retries"
             });
-            tokio::time::sleep(Duration::from_millis(300 + 150 * attempt)).await;
+            crate::time::sleep(Duration::from_millis(300 + 150 * attempt)).await;
         }
         Err("merchant never opened in 14 tries".into())
     }
@@ -1578,7 +1578,7 @@ impl BotWorker {
                 .buy_ingredient(bot, mid, merchant_slot, ingredient)
                 .await?;
             bot.move_item_to_bag(slot, oven, bag_sub);
-            tokio::time::sleep(Duration::from_millis(150)).await;
+            crate::time::sleep(Duration::from_millis(150)).await;
         }
         bot.close_shop();
         self.out("ingredients_bought");
@@ -1692,7 +1692,7 @@ impl BotWorker {
         {
             return Err("the forge click was not answered".into());
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        crate::time::sleep(Duration::from_millis(250)).await;
         if bot.with_model(|m| {
             m.texts[t0..]
                 .iter()
@@ -1713,7 +1713,7 @@ impl BotWorker {
         for (n, slot) in slots.into_iter().enumerate() {
             bot.move_item_slot(slot as u32, 33, 0);
             bot.move_item_slot(33, 4000 + n as u32, 0);
-            tokio::time::sleep(Duration::from_millis(150)).await;
+            crate::time::sleep(Duration::from_millis(150)).await;
         }
         let n0 = bot.with_model(|m| m.messages.len());
         bot.combine_world();
@@ -1836,7 +1836,7 @@ impl BotWorker {
                 for command in [0u32, 4, 5, 6, 8] {
                     bot.pet_command(command, 0);
                     self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-                    tokio::time::sleep(Duration::from_millis(60)).await;
+                    crate::time::sleep(Duration::from_millis(60)).await;
                 }
                 self.out("pet_commands_sent");
                 return Ok(());
@@ -1848,16 +1848,16 @@ impl BotWorker {
     /// Wait until the partner has reached the same loop's step (`slots[partner] == loop_no`);
     /// false if it did not in `secs` or has already gone past it.
     async fn partner_at(slots: &[AtomicU64], partner: usize, loop_no: u64, secs: u64) -> bool {
-        let end = Instant::now() + Duration::from_secs(secs);
+        let end = eq_clock::real::now() + Duration::from_secs(secs);
         loop {
             let at = slots[partner].load(Ordering::Acquire);
             if at >= loop_no {
                 return at == loop_no;
             }
-            if Instant::now() >= end {
+            if eq_clock::real::now() >= end {
                 return false;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            crate::time::sleep(Duration::from_millis(50)).await;
         }
     }
 
@@ -1910,7 +1910,7 @@ impl BotWorker {
                 .is_ok();
             if formed {
                 bot.group_say("soak group chat");
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                crate::time::sleep(Duration::from_millis(200)).await;
             }
             // leave in any case: a group formed late must not block the next invite
             bot.group_disband();
@@ -1935,7 +1935,7 @@ impl BotWorker {
                 ))
             }
         } else {
-            let _ = tokio::time::timeout(Duration::from_secs(2), invite_notify.notified()).await;
+            let _ = eq_clock::real::timeout(Duration::from_secs(2), invite_notify.notified()).await;
             // accept only an invite that arrived; one that did not is the server's, not ours
             if bot
                 .wait_op(ops::OP_GroupInvite, inv0, Duration::from_secs(3))
@@ -2032,7 +2032,7 @@ impl BotWorker {
             // a trade the other side opened late, or one that did not finish, keeps the oven in the window:
             // close it, or the next buy lands in slot 23 and the parcel step sends the potion
             bot.trade_cancel(pid);
-            tokio::time::sleep(Duration::from_millis(800)).await;
+            crate::time::sleep(Duration::from_millis(800)).await;
         }
         self.pair_leave(&coord, partner, loop_no).await;
         r
@@ -2056,7 +2056,7 @@ impl BotWorker {
         let can0 = bot.op_count(ops::OP_CancelTrade);
         let acc0 = bot.op_count(ops::OP_TradeAcceptClick);
         // the meeting is over: wait until the other side is ready to see the request
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        crate::time::sleep(Duration::from_millis(300)).await;
         if inviter {
             bot.trade_request(pid);
             if !bot.wait_op(ops::OP_TradeRequestAck, ack0, wait).await {
@@ -2075,7 +2075,7 @@ impl BotWorker {
         };
         bot.move_item_slot(oven as u32, 33, 0);
         bot.move_item_slot(33, 3000, 0);
-        tokio::time::sleep(Duration::from_millis(700)).await;
+        crate::time::sleep(Duration::from_millis(700)).await;
         match variant {
             0 => {
                 // both accept: the odd one first, the even one when it sees it (an add resets an accept)
@@ -2100,7 +2100,7 @@ impl BotWorker {
                 if canceller {
                     bot.trade_cancel(pid);
                     // the window is closed with the answer of the forwarded cancel
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    crate::time::sleep(Duration::from_millis(500)).await;
                 } else {
                     if !bot.wait_op(ops::OP_CancelTrade, can0, wait).await {
                         return Err("trade: the partner's cancel never arrived".into());
@@ -2120,7 +2120,7 @@ impl BotWorker {
         }
         self.metrics.packets_sent.fetch_add(4, Ordering::Relaxed);
         // everything is settled before the next step uses the oven
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        crate::time::sleep(Duration::from_millis(400)).await;
         Ok(())
     }
 
@@ -2141,7 +2141,7 @@ impl BotWorker {
             let wait = Duration::from_secs(4);
             let req0 = bot.op_count(ops::OP_RequestDuel);
             let acc0 = bot.op_count(ops::OP_DuelAccept);
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            crate::time::sleep(Duration::from_millis(300)).await;
             if inviter {
                 bot.send_raw(ops::OP_RequestDuel, le(&[pid, me]));
             } else {
@@ -2191,14 +2191,14 @@ impl BotWorker {
             });
             let me = bot.with_model(|m| m.me.id as u32);
             if let Some(mid) = mid {
-                tokio::time::sleep(Duration::from_secs(3)).await;
+                crate::time::sleep(Duration::from_secs(3)).await;
                 for slot in 1..=4u32 {
                     let mut retrieve = Vec::new();
                     for v in [mid, me, slot, 1_900_101u32] {
                         retrieve.extend(v.to_le_bytes());
                     }
                     bot.send_raw(ops::OP_ShopRetrieveParcel, retrieve);
-                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    crate::time::sleep(Duration::from_millis(300)).await;
                 }
             }
         }
@@ -2288,7 +2288,7 @@ impl BotWorker {
             return Err("parcel: the retrieved oven never showed in the inventory".into());
         }
         self.out("parcels_exchanged");
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        crate::time::sleep(Duration::from_millis(400)).await;
         Ok(())
     }
 
@@ -2324,7 +2324,7 @@ impl BotWorker {
             // closed, and admitting the same account again kicks that session, whose
             // destruction then removes the new admission (upstream Client::~Client RemoveAuth by
             // name and lskey): "failed zone auth check". A player takes longer than this.
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            crate::time::sleep(Duration::from_millis(2500)).await;
         }
         Ok(())
     }
@@ -2333,7 +2333,7 @@ impl BotWorker {
         // Camp, and wait for the server to finish with the session before logging in again: a
         // new zone entry while the old client is still in the zone makes the zone "ghost" it
         // (upstream client_packet.cpp: the same line and the same Save + Disconnect).
-        let t_camp = Instant::now();
+        let t_camp = eq_clock::real::now();
         bot.camp(Duration::from_millis(500))
             .await
             .map_err(|e| format!("camp did not finish: {e}"))?;
@@ -2344,13 +2344,13 @@ impl BotWorker {
         self.out("camps_finished");
 
         drop(bot);
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        crate::time::sleep(Duration::from_millis(2000)).await;
 
         // Relog (with retry)
         match self.step_login_and_zone_in().await {
             Ok(b) => Ok(b),
             Err(_) => {
-                tokio::time::sleep(Duration::from_millis(1500)).await;
+                crate::time::sleep(Duration::from_millis(1500)).await;
                 self.step_login_and_zone_in().await
             }
         }

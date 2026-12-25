@@ -14,7 +14,12 @@ path = "src/lib.rs"
 name = "eq-bot-run"
 path = "src/bin/eq-bot-run.rs"
 
+[features]
+# the bots follow EQ_CLOCK (docs/adr/0005-test-clock.md); a test build only
+fast = ["eq-clock/fast"]
+
 [dependencies]
+eq-clock = { path = "../eq-clock" }
 eq-stream = { path = "../eq-stream" }
 eq-rof2 = { path = "../eq-rof2" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }

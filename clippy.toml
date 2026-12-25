@@ -1,0 +1,14 @@
+# Game time goes through crates/eq-clock, which a test build can run faster (docs/adr/0005-test-clock.md).
+disallowed-methods = [
+  { path = "std::time::Instant::now", reason = "eq_clock::Instant is game time, eq_clock::real::now() the wall clock" },
+  { path = "std::time::SystemTime::now", reason = "eq_clock::system_now() is the game date, eq_clock::real::system_now() the wall clock" },
+  { path = "std::time::SystemTime::elapsed", reason = "subtract two eq_clock::system_now()" },
+  { path = "std::thread::sleep", reason = "eq_clock::thread_sleep, or eq_clock::real::thread_sleep" },
+  { path = "tokio::time::Instant::now", reason = "eq_clock::Instant" },
+  { path = "tokio::time::sleep", reason = "eq_clock::sleep, or eq_clock::real::sleep" },
+  { path = "tokio::time::sleep_until", reason = "eq_clock::sleep_until" },
+  { path = "tokio::time::timeout", reason = "eq_clock::timeout, or eq_clock::real::timeout" },
+  { path = "tokio::time::timeout_at", reason = "eq_clock::timeout_at" },
+  { path = "tokio::time::interval", reason = "eq_clock::interval, or eq_clock::real::interval" },
+  { path = "tokio::time::interval_at", reason = "add it to eq-clock first" },
+]

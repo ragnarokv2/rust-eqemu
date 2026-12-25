@@ -115,7 +115,7 @@ end
 "#
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("buffbot", "Buffbot").await;
         c.query_drop(format!(
             "UPDATE {p}character_data SET level = 20 WHERE name = 'Buffbot'"
@@ -132,7 +132,7 @@ end
         ] {
             bot.say(cmd);
             if wait > 0 {
-                tokio::time::sleep(Duration::from_millis(wait)).await;
+                eq_bot::time::sleep(Duration::from_millis(wait)).await;
                 continue;
             }
             let key = format!("done{}", &cmd[1..]);
@@ -150,7 +150,7 @@ end
                 if have.contains_key(&key) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(have.contains_key(&key), "{key} never answered");
         }

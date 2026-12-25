@@ -503,7 +503,7 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
     };
     if let Some(n) = npc {
         bot.target_id(n);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     let me = bot.with_model(|m| m.me.id);
     if sp.kind == Kind::Hide {
@@ -519,15 +519,15 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
                 Duration::from_secs(3),
             )
             .await;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     let from = cap_len(cap);
     send_action(bot, sp, me, npc);
     // the outcome packets: wait for them (fishing and bind wound take seconds)
-    let t0 = Instant::now();
+    let t0 = eq_clock::Instant::now();
     let mut pk;
     loop {
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        eq_bot::time::sleep(Duration::from_millis(250)).await;
         pk = received(cap, from);
         let done = match sp.kind {
             Kind::Fish => string_ids(&pk)
@@ -544,7 +544,7 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
     }
     if matches!(sp.kind, Kind::Bind | Kind::Fish) {
         // a second for what follows the message (the hit points, the pole)
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         pk = received(cap, from);
     }
     let ups: Vec<u32> = skill_updates(&pk)
@@ -806,7 +806,7 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
     {
         let again = cap_len(cap);
         send_action(bot, sp, me, npc);
-        tokio::time::sleep(Duration::from_millis(900)).await;
+        eq_bot::time::sleep(Duration::from_millis(900)).await;
         rec.refused_again = Some(has_refusal(&received(cap, again)));
     }
     rec
@@ -853,11 +853,11 @@ pub fn track_list(b: &[u8]) -> Vec<(String, u8, u8)> {
 /// One bot for `secs`: login, attempts as the timers allow, drop, clear the timers (the next login), again.
 async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
     let sp = &SPECS[plan.spec];
-    let end = Instant::now() + Duration::from_secs(secs);
+    let end = eq_clock::Instant::now() + Duration::from_secs(secs);
     let mut out = vec![];
     let arena = side.arena.clone();
     let mut fails = 0;
-    while Instant::now() < end && fails < 3 {
+    while eq_clock::Instant::now() < end && fails < 3 {
         let pl = plan.clone();
         let ar = arena.clone();
         let (mut bot, cap) = match enter(&side, plan.idx, sp.class, &move |p, name| {
@@ -882,7 +882,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
         } else {
             None
         };
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let mut st = State {
             skill: plan.skill,
             sneaking: false,
@@ -890,7 +890,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
         };
         let mut n = 0;
         let had = out.len();
-        while n < sp.per_login && Instant::now() < end {
+        while n < sp.per_login && eq_clock::Instant::now() < end {
             let rec = attempt(&bot, &cap, &plan, &mut st, npc).await;
             out.push(rec);
             n += 1;
@@ -909,7 +909,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
                 break;
             }
             if n < sp.per_login {
-                tokio::time::sleep(Duration::from_secs(if sp.timer > 0 {
+                eq_bot::time::sleep(Duration::from_secs(if sp.timer > 0 {
                     sp.timer + 2
                 } else {
                     1
@@ -919,7 +919,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
         }
         drop(bot);
         // linkdead (2 s) and the save of the character
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         if sp.kind == Kind::Alcohol
             && out.len() > had
             && let Some(r) = out.last_mut()
@@ -944,7 +944,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
                     if got != Some(0) {
                         break;
                     }
-                    tokio::time::sleep(Duration::from_secs(3)).await;
+                    eq_bot::time::sleep(Duration::from_secs(3)).await;
                 }
                 r.note = format!("intoxication {got:?}, expected {want}");
                 // a tic of the zone takes one off every six seconds

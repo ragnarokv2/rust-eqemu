@@ -105,7 +105,7 @@ async fn spawn_and_target(gm: &eq_bot::Bot, ty: u32) -> u16 {
             .unwrap()
     });
     gm.target_id(id);
-    tokio::time::sleep(Duration::from_millis(800)).await;
+    eq_bot::time::sleep(Duration::from_millis(800)).await;
     id
 }
 
@@ -142,11 +142,11 @@ fn group7b_quest_events_of_a_gm_session() {
         .unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
         std::fs::write(global.join("encounters").join("g7benc.lua"), ENCOUNTER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("questgmb", "Questgmb").await;
         st.enter(&mut gm, "Questgmb").await;
-        let pause = |ms| tokio::time::sleep(Duration::from_millis(ms));
+        let pause = |ms| eq_bot::time::sleep(Duration::from_millis(ms));
 
         // NPC A: spells, a fight (the GM cannot be hurt), then `#kill` and its corpse
         let a = spawn_and_target(&gm, ty).await;

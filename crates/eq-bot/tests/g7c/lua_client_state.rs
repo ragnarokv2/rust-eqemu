@@ -853,7 +853,7 @@ fn group7c_client_state_round_trips() {
                 .replace("BUFF_X", &buff.to_string()),
         )
         .unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();
         let mut bot = st.new_character("statebot", "Statebot").await;
         st.conn()
@@ -886,7 +886,7 @@ fn group7c_client_state_round_trips() {
             let before = watch.map(|op| bot.op_count(op));
             let before_zone = bot.op_count(eq_rof2::ops::OP_RequestClientZoneChange);
             bot.say(&format!("#g7cs{n}"));
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            eq_bot::time::sleep(Duration::from_millis(2500)).await;
             if ZONING_ROUNDS.contains(&n) {
                 // the zone asked the client to change zone (a request at all: the bot answers it)
                 assert!(
@@ -896,10 +896,10 @@ fn group7c_client_state_round_trips() {
                 bot.wait_until(|m| m.zoned_in(), Duration::from_secs(60))
                     .await
                     .unwrap_or_else(|_| panic!("round {n}: the bot never zoned in again"));
-                tokio::time::sleep(Duration::from_millis(4000)).await;
+                eq_bot::time::sleep(Duration::from_millis(4000)).await;
                 if n == 58 {
                     // the instance process has to boot first
-                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    eq_bot::time::sleep(Duration::from_secs(10)).await;
                     bot.wait_until(|m| m.zoned_in(), Duration::from_secs(60))
                         .await
                         .unwrap_or_else(|_| panic!("round {n}: the bot never zoned in again"));
@@ -920,7 +920,7 @@ fn group7c_client_state_round_trips() {
                 if have.contains_key(&format!("done{n}")) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(
                 have.contains_key(&format!("done{n}")),

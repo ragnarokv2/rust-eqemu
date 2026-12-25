@@ -26,7 +26,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -105,10 +105,10 @@ function event_command(e)
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("spawnbot", "Spawnbot").await;
         st.enter(&mut bot, "Spawnbot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
 
         bot.say("#g7csp1");
         let mut have = wait_key(&mut c, &p, "doneg7csp1").await;
@@ -149,14 +149,14 @@ end
         check("kills", a(&have, "kills"), "0".into());
         check("npcptr", a(&have, "npcptr"), "true".into());
 
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         bot.say("#g7csp2");
         have.extend(wait_key(&mut c, &p, "doneg7csp2").await);
         check("timers2", a(&have, "timers2"), "12345,77".into());
         check("cur", a(&have, "cur"), "4242".into());
         check("enabled2", a(&have, "enabled2"), "false".into());
 
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         bot.say("#g7csp3");
         have.extend(wait_key(&mut c, &p, "doneg7csp3").await);
         check("enabled3", a(&have, "enabled3"), "true".into());
@@ -164,7 +164,7 @@ end
         check("missing", a(&have, "missing"), "true,0".into());
         // Reset forgets the NPC: no pointer, no current id; SetNPCPointer makes the pointer valid again
         for n in 4..=6 {
-            tokio::time::sleep(Duration::from_millis(2000)).await;
+            eq_bot::time::sleep(Duration::from_millis(2000)).await;
             bot.say(&format!("#g7csp{n}"));
             have.extend(wait_key(&mut c, &p, &format!("doneg7csp{n}")).await);
         }

@@ -43,7 +43,7 @@ pub async fn boot(side: &Side, zone: &str, i: usize, clear: bool) -> Result<Vec<
     .await
     .map_err(|e| format!("{z}: {e}"))?;
     // the zone sends every spawn at zone-in: a few seconds for the stragglers (an NPC the zone makes in its first tick)
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    eq_bot::time::sleep(Duration::from_secs(5)).await;
     let me = bot.with_model(|m| m.me.id);
     let seen = bot.with_model(|m| {
         m.spawns
@@ -62,7 +62,7 @@ pub async fn boot(side: &Side, zone: &str, i: usize, clear: bool) -> Result<Vec<
     });
     drop(bot);
     // linkdead (2 s), shutdown delay (2 s) and the save of the zone
-    tokio::time::sleep(Duration::from_secs(7)).await;
+    eq_bot::time::sleep(Duration::from_secs(7)).await;
     Ok(seen)
 }
 

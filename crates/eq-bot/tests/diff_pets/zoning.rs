@@ -54,10 +54,10 @@ pub async fn script(
         .and_then(|p| bot.with_model(|m| m.spawns.get(&p).map(|s| s.info.name.clone())))
         .unwrap_or_default();
     bot.send_raw(eq_rof2::ops::OP_SaveOnZoneReq, vec![]);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     let from = mark(cap);
     super::super::zoning_step(bot).await?;
-    tokio::time::sleep(Duration::from_secs(8)).await;
+    eq_bot::time::sleep(Duration::from_secs(8)).await;
     // a second zone's own spawns, doors and ground spawns are random (spawn groups): what is compared is what the pet
     // brings, and the zone's log of it in the database
     let mut t = since(cap, from);

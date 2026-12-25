@@ -234,7 +234,7 @@ impl Ctx {
     /// Wait for the servers to answer what the script just did, then cut the captures here: what the bots received
     /// before this point belongs to `label`.
     pub async fn step(&mut self, label: &str) {
-        tokio::time::sleep(Duration::from_millis(self.settle_ms)).await;
+        eq_bot::time::sleep(Duration::from_millis(self.settle_ms)).await;
         self.cuts
             .push(self.caps.iter().map(|c| c.lock().unwrap().len()).collect());
         self.labels.push(label.to_string());
@@ -569,7 +569,7 @@ async fn stack_run(
             if sc.status > 0 {
                 // the Rust world reads the account's status at the login: log in again after it was set
                 drop(bot);
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                eq_bot::time::sleep(Duration::from_millis(500)).await;
                 bot = Bot::connect(cfg.clone())
                     .await
                     .map_err(|e| format!("connect again: {e}"))?;
@@ -580,7 +580,7 @@ async fn stack_run(
             bot.enter_world(&spec.name)
                 .await
                 .map_err(|e| format!("enter_world: {e}"))?;
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500)).await;
             ctx.names.push(spec.name.clone());
             ctx.caps.push(cap);
             ctx.bots.push(bot);
@@ -598,7 +598,7 @@ async fn stack_run(
     for b in &ctx.bots {
         let _ = b.camp(Duration::from_secs(25)).await;
     }
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     let extra: Vec<&str> = sc.dump.to_vec();
     out.rows = dump(&db.0, scratch, &db.1, &extra).await;
     // cut the captures into steps

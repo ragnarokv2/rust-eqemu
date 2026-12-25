@@ -134,7 +134,7 @@ pub async fn step(
         Err(e) => return Err((w, e)),
     };
     let r = run(bot, cap, &mut b, &cap_b, &name_b, &mut w).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     match r {
         Ok(()) => Ok(w),
@@ -146,7 +146,7 @@ macro_rules! window {
     ($w:ident, $name:expr, $cap:expr, $cap_b:expr, $body:block) => {{
         let (fa, fb) = (mark($cap), mark($cap_b));
         $body
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         $w.push(Window {
             name: $name.into(),
             notes: notes().await,
@@ -177,7 +177,7 @@ async fn run(
         .ok_or("no merchant spawn")?;
     // the delivery timer starts when the client is made (parcels.cpp:330: the first Check() is true only once the delay has
     // passed since then): both stacks are given the time, or the first send's timing depends on how fast the zone-in was
-    tokio::time::sleep(Duration::from_secs(8)).await;
+    eq_bot::time::sleep(Duration::from_secs(8)).await;
     let (ia, ib) = (
         u32::from(a.with_model(|m| m.me.id)),
         u32::from(b.with_model(|m| m.me.id)),
@@ -203,14 +203,14 @@ async fn run(
             );
         }
     );
-    tokio::time::sleep(Duration::from_secs(7)).await;
+    eq_bot::time::sleep(Duration::from_secs(7)).await;
     window!(w, "A sends part of a stack", cap, cap_b, {
         a.send_raw(
             ops::OP_ShopSendParcel,
             send(npc, 29, 5, false, name_b, "five of the stack"),
         );
     });
-    tokio::time::sleep(Duration::from_secs(7)).await;
+    eq_bot::time::sleep(Duration::from_secs(7)).await;
     window!(w, "A sends a no-drop item", cap, cap_b, {
         a.send_raw(
             ops::OP_ShopSendParcel,
@@ -223,7 +223,7 @@ async fn run(
             send(npc, 29, 1, false, "Nobodyhere", "who"),
         );
     });
-    tokio::time::sleep(Duration::from_secs(7)).await;
+    eq_bot::time::sleep(Duration::from_secs(7)).await;
     window!(w, "A sends money", cap, cap_b, {
         a.move_coin(1, 3, 3, 2);
         nap().await;

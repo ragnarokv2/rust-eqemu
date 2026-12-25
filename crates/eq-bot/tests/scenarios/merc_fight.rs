@@ -386,7 +386,7 @@ end\n";
                     }
                     _ => {}
                 }
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                eq_bot::time::sleep(Duration::from_secs(1)).await;
             }
             assert!(was_poisoned, "the poison landed on the owner");
             assert!(cured, "the merc cured the poison");
@@ -499,7 +499,7 @@ fn a_tank_merc_taunts_a_target_whose_hate_its_owner_holds() {
         .await
         .expect("the merc fights");
         // (the merc's own taunt recasts after 6 s: wait that out first)
-        tokio::time::sleep(Duration::from_secs(8)).await;
+        eq_bot::time::sleep(Duration::from_secs(8)).await;
         let before = gm.with_model(begun);
         // the owner's own taunt (Ageless Enmity, 1000 hate) takes the top of the hate list whatever the merc's
         // swings made: the tank has to take it back (the owner's own cast is no packet to itself, so the one it
@@ -532,7 +532,7 @@ fn a_melee_dps_merc_casts_its_in_combat_buff_on_itself_only_while_fighting() {
         let (mut gm, _merc, _name) = hire(&st, "merccombatbuff", "Merccombatbuff", 4).await;
         let dummy = spawn_dummy(&mut gm, 1900078, "Dummy_MercCombatBuff").await;
         // at rest for a while: no cast
-        tokio::time::sleep(Duration::from_secs(8)).await;
+        eq_bot::time::sleep(Duration::from_secs(8)).await;
         let before = gm.with_model(begun);
         assert_eq!(before, 0, "no cast before the fight");
         engage(&gm, dummy);

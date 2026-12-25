@@ -17,8 +17,8 @@ pub mod spawns;
 pub mod stats;
 
 use super::*;
+use eq_clock::Instant;
 use std::future::Future;
-use std::time::Instant;
 
 pub fn enabled() -> bool {
     std::env::var("EQBOT_WORLD").is_ok_and(|v| v == "1")
@@ -216,7 +216,7 @@ where
     let short = zones.join("','");
     eprintln!("diff_world {tag}: zones {zones:?}");
 
-    let t0 = Instant::now();
+    let t0 = eq_clock::Instant::now();
     let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}-w{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
@@ -248,7 +248,7 @@ where
         "diff_world {tag}: C++ done in {:.0} s",
         t0.elapsed().as_secs_f64()
     );
-    let t1 = Instant::now();
+    let t1 = eq_clock::Instant::now();
     for q in pre {
         conn.query_drop(q)
             .await

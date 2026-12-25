@@ -29,7 +29,7 @@ fn group7_read_item_event() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Readevbot";
         let mut bot = st.new_character("readevbot", name).await;
@@ -55,7 +55,7 @@ fn group7_read_item_event() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(
             v.as_deref(),

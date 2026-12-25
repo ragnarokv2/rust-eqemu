@@ -116,7 +116,7 @@ end
 "#
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("objbot", "Objbot").await;
         st.enter(&mut bot, "Objbot").await;
         let mut have: HashMap<String, String> = HashMap::new();
@@ -161,10 +161,10 @@ end
                 if have.contains_key(&round) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(have.contains_key(&round), "{round} never answered");
-            tokio::time::sleep(Duration::from_millis(2000)).await;
+            eq_bot::time::sleep(Duration::from_millis(2000)).await;
         }
         let oid = have["noid"].clone();
         let db_id = row.as_ref().map_or(0, |r| r.0);

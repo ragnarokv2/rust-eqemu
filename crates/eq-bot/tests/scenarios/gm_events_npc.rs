@@ -41,7 +41,7 @@ fn group7_target_change_and_despawn_events() {
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
         std::fs::write(global.join("global_zone.lua"), ZONE).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("npceventgm", "Npceventgm").await;
         st.enter(&mut gm, "Npceventgm").await;
@@ -90,7 +90,7 @@ fn group7_target_change_and_despawn_events() {
             if n >= 2 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(
             n, 2,

@@ -33,7 +33,7 @@ fn group7_language_skill_up_event() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut teacher = st.new_character("langteach", "Langteach").await;
         let mut pupil = st.new_character("langpupil", "Langpupil").await;
@@ -60,7 +60,7 @@ fn group7_language_skill_up_event() {
         .await
         .expect("group invite");
         pupil.group_accept("Langteach");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
 
         let q = format!(
             "SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%g7g:language_skill_up' LIMIT 1"
@@ -68,7 +68,7 @@ fn group7_language_skill_up_event() {
         let mut v: Option<String> = None;
         for _ in 0..80 {
             teacher.send_raw(ops::OP_ChannelMessage, group_in_language("lesson"));
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             v = c.query_first(q.clone()).await.unwrap();
             if v.is_some() {
                 break;

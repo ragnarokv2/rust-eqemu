@@ -471,7 +471,7 @@ impl Run<'_> {
 }
 
 async fn settle(ms: u64) {
-    tokio::time::sleep(Duration::from_millis(ms)).await;
+    eq_bot::time::sleep(Duration::from_millis(ms)).await;
 }
 
 /// Face the NPC and say `text` to it (the harness's targeting: the zone sends `say` to the target).

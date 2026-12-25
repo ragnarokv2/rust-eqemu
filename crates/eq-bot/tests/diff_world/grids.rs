@@ -93,8 +93,8 @@ pub async fn watch(side: Side, secs: u64) -> Walk {
             )]
         })
         .await?;
-        let t0 = Instant::now();
-        tokio::time::sleep(Duration::from_secs(secs)).await;
+        let t0 = eq_clock::Instant::now();
+        eq_bot::time::sleep(Duration::from_secs(secs)).await;
         // the entity ids by name, from the zone entries
         let ids: Vec<Option<u16>> = GRIDS
             .iter()

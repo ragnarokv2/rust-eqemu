@@ -376,6 +376,7 @@ name = "eq-bot"
 version = "0.1.0"
 dependencies = [
  "des",
+ "eq-clock",
  "eq-db-repos",
  "eq-events",
  "eq-log",

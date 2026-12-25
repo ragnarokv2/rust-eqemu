@@ -74,7 +74,7 @@ fn gm_zone_request2_player_refused_gm_sent_to_safe_coords() {
         .expect("a player's /zone is refused");
         // a body under 4 bytes is ignored (the size error is only logged)
         pc.send_raw(ops::OP_GMZoneRequest2, vec![1, 2]);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(pc.op_count(ops::OP_RequestClientZoneChange), since);
 
         // a GM: the zone's safe coordinates

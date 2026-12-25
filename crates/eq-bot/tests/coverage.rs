@@ -112,7 +112,7 @@ fn group1_items_and_merchants() {
         for (from, to) in [((0, 27), (0, 33)), ((0, 33), (0, 28))] {
             let since = bot.packets_seen();
             bot.move_item(from, to, 1);
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            eq_bot::time::sleep(Duration::from_millis(400)).await;
             assert!(bot.packets_seen() >= since, "still connected after a move");
         }
         let since = bot.op_count(ops::OP_ItemVerifyReply);
@@ -140,7 +140,7 @@ fn group1_items_and_merchants() {
             );
         }
         bot.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let mut c = st.conn().await;
         let left: Vec<(u32, u32)> = c
             .query(format!(
@@ -163,7 +163,7 @@ fn group1_items_and_merchants() {
             "the ration moved from slot 27 to 28 through the cursor"
         );
         drop(bot);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
 
         // ---- guildmaster training window, merchant buy and sell
         let name = "Shopper";
@@ -253,7 +253,7 @@ fn group1_items_and_merchants() {
         );
         bot.close_shop();
         bot.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let held: Vec<u32> = c
             .query(format!(
                 "SELECT item_id FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}') AND slot_id = 23",
@@ -263,7 +263,7 @@ fn group1_items_and_merchants() {
             .unwrap();
         assert!(held.is_empty(), "the ration was sold back: {held:?}");
         drop(bot);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
 
         // ---- a full inventory: the purchase is refused with the no-room line
         let name = "Hoarder";
@@ -305,7 +305,7 @@ fn group1_items_and_merchants() {
         let n0 = bot.with_model(|m| m.texts.len());
         let buys = bot.op_count(ops::OP_ShopPlayerBuy);
         bot.buy_item(u32::from(merchant), 2);
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let said = bot.with_model(|m| m.texts[n0..].to_vec());
         assert!(
             said.iter().any(|t| t.contains("do not have room")),
@@ -318,7 +318,7 @@ fn group1_items_and_merchants() {
         );
         bot.close_shop();
         bot.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let cursor: Vec<(u32, u32)> = c
             .query(format!(
                 "SELECT item_id, charges FROM {p}inventory WHERE slot_id = 33 AND character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')",
@@ -355,7 +355,7 @@ fn group2_guild_and_bazaar() {
 
             // a name with a digit is refused, a plain one creates the guild
             a.send_raw(ops::OP_GuildCreate, b"Bad Guild 9\0".to_vec());
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
             let n: Option<u32> = c
                 .query_first(format!("SELECT COUNT(*) FROM {p}guilds"))
                 .await
@@ -364,7 +364,7 @@ fn group2_guild_and_bazaar() {
             a.send_raw(ops::OP_GuildCreate, b"Bot Guild\0".to_vec());
             let mut gid = 0u32;
             for _ in 0..20 {
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
                 let g: Option<u32> = c
                     .query_first(format!("SELECT id FROM {p}guilds WHERE name = 'Bot Guild'"))
                     .await
@@ -388,7 +388,7 @@ fn group2_guild_and_bazaar() {
                 if rank.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert_eq!(rank, Some(1), "the creator is the leader");
 
@@ -410,7 +410,7 @@ fn group2_guild_and_bazaar() {
             b.send_raw(ops::OP_GuildInviteAccept, acc);
             let mut joined = None;
             for _ in 0..20 {
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
                 let r: Option<u32> = c
                     .query_first(format!(
                         "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
@@ -430,7 +430,7 @@ fn group2_guild_and_bazaar() {
             put(&mut promote, 64, 64, mem);
             promote[132..136].copy_from_slice(&3u32.to_le_bytes());
             b.send_raw(ops::OP_GuildPromote, promote);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             let r: Option<u32> = c
                 .query_first(format!(
                     "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{lead}')"
@@ -445,7 +445,7 @@ fn group2_guild_and_bazaar() {
             a.send_raw(ops::OP_GuildPromote, promote);
             let mut now = None;
             for _ in 0..20 {
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
                 let r: Option<u32> = c
                     .query_first(format!(
                         "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
@@ -503,7 +503,7 @@ fn group2_guild_and_bazaar() {
             a.send_raw(ops::OP_GuildPublicNote, note);
             let mut stored: Option<String> = None;
             for _ in 0..20 {
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
                 stored = c
                     .query_first(format!(
                         "SELECT COALESCE(public_note, '') FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
@@ -532,7 +532,7 @@ fn group2_guild_and_bazaar() {
                 async move {
                     let mut c = st.conn().await;
                     for _ in 0..20 {
-                        tokio::time::sleep(Duration::from_millis(300)).await;
+                        eq_bot::time::sleep(Duration::from_millis(300)).await;
                         let n: Option<u32> = c.query_first(sql.as_str()).await.unwrap();
                         if n == Some(1) {
                             return true;
@@ -616,7 +616,7 @@ fn group2_bazaar_trader_buy() {
         s.send_raw(ops::OP_Trader, start);
         let mut listed: Vec<(u32, u32, u32)> = vec![];
         for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             listed = c
                 .query(format!(
                     "SELECT item_id, item_cost, item_sn FROM {p}trader WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{seller}')"
@@ -690,13 +690,13 @@ fn group2_bazaar_trader_buy() {
             |b: &eq_bot::Bot| b.op_count(ops::OP_TraderBuy) + b.op_count(ops::OP_TraderShop);
         let before = answers(&b);
         b.send_raw(ops::OP_TraderShop, buy(1));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert!(answers(&b) > before, "the refused purchase is answered");
         let before = answers(&b);
         b.send_raw(ops::OP_TraderShop, buy(500));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert!(answers(&b) > before, "the purchase is answered");
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         // four are left on the listing, and the sale is in the bazaar pages once world has logged it
         let v = st
             .api_get(&format!("/bazaar/listings?seller={seller}"))
@@ -723,7 +723,7 @@ fn group2_bazaar_trader_buy() {
         );
         b.camp(Duration::from_millis(300)).await.expect("camp");
         s.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let got: Vec<(u32, u32)> = c
             .query(format!(
                 "SELECT item_id, charges FROM {p}inventory WHERE item_id = 1425 AND character_id = (SELECT id FROM {p}character_data WHERE name = '{buyer}')"
@@ -776,7 +776,7 @@ fn clicky_then_move() {
             bot.move_item((0, 33), (0, to), 0);
         };
         through_cursor(25, 26);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let since = bot.op_count(ops::OP_ItemVerifyReply);
         let mut req = main_slot(31);
         req.extend(0u32.to_le_bytes());
@@ -785,13 +785,13 @@ fn clicky_then_move() {
             bot.wait_op(ops::OP_ItemVerifyReply, since, Duration::from_secs(5))
                 .await
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         through_cursor(27, 28);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         through_cursor(31, 32);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         bot.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let rows: Vec<(u32, u32)> = c
             .query(format!(
                 "SELECT slot_id, item_id FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}') ORDER BY slot_id"
@@ -902,7 +902,7 @@ fn group3_aa_tribute_feign() {
         let n0 = bot.with_model(|m| m.texts.len());
         let since = bot.op_count(ops::OP_AAAction);
         bot.send_raw(ops::OP_AAAction, aa(6001));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let said = bot.with_model(|m| m.texts[n0..].to_vec());
         assert!(
             said.iter().any(|t| t.contains("again in")),
@@ -912,10 +912,10 @@ fn group3_aa_tribute_feign() {
 
         // ---- feign death: the first use starts the re-use timer, the second is refused
         bot.send_raw(ops::OP_FeignDeath, vec![]);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let n0 = bot.with_model(|m| m.texts.len());
         bot.send_raw(ops::OP_FeignDeath, vec![]);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let said = bot.with_model(|m| m.texts[n0..].to_vec());
         assert!(
             said.iter()
@@ -925,9 +925,9 @@ fn group3_aa_tribute_feign() {
 
         // ---- tribute: the toggle turns it on (nothing selected: no points are needed), the state is saved
         bot.send_raw(ops::OP_TributeToggle, 1u32.to_le_bytes().to_vec());
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         bot.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let saved: Option<(u32, u32)> = c
             .query_first(format!(
                 "SELECT tribute_active, tribute_time_remaining FROM {p}character_data WHERE name = '{name}'"
@@ -983,7 +983,7 @@ fn group3_zoning_after_the_client_list_entry_would_have_gone_stale() {
         let name = "Stalebot";
         let mut bot = st.new_character("stalebot", name).await;
         st.enter(&mut bot, name).await;
-        tokio::time::sleep(Duration::from_secs(26)).await;
+        eq_bot::time::sleep(Duration::from_secs(26)).await;
         zone_via_line(&bot, 3);
         bot.wait_until(
             |m| m.me.zone_id == 3 && m.zoned_in(),
@@ -1039,7 +1039,7 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         )
         .await
         .expect("zoned to B");
-        tokio::time::sleep(Duration::from_secs(15)).await;
+        eq_bot::time::sleep(Duration::from_secs(15)).await;
 
         // B -> C: the only free process is the one that ran A
         zone_via_line(&bot, 4);
@@ -1049,7 +1049,7 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         )
         .await
         .unwrap_or_else(|_| panic!("zoned to C: {:?}", bot.with_model(|m| m.me.clone())));
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let seen: Vec<String> = bot.with_model(|m| {
             m.spawns
                 .values()
@@ -1156,7 +1156,7 @@ fn group3_ldon_adventure_request() {
         // hostile requests first: a short body, an entity that is no NPC, a hard adventure nobody offers
         lead.send_raw(ops::OP_AdventureRequest, vec![1, 2, 3]);
         lead.send_raw(ops::OP_AdventureRequest, req(1, 0xFFFF));
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(lead.op_count(ops::OP_AdventureDetails), 0);
 
         // the group of two asks for a normal adventure: world offers the one template (OP_AdventureDetails)
@@ -1240,7 +1240,7 @@ fn group3_kill_an_npc_and_see_its_loot() {
         .await
         .expect("the looter dies");
         bot.auto_attack(false);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
 
         // open the corpse: the ration is offered in a loot slot
         let items0 = bot.op_count(ops::OP_ItemPacket);
@@ -1299,7 +1299,7 @@ fn group3_a_summoned_npcs_corpse_can_be_looted() {
             .await
             .expect("target");
         bot.say("#summon");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let near = bot.with_model(|m| {
             let s = m
                 .spawns
@@ -1317,7 +1317,7 @@ fn group3_a_summoned_npcs_corpse_can_be_looted() {
         )
         .await
         .expect("the looter dies");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         // both commands went zone -> world -> the event feed, in order, with who and where
         let (f, ..) = eq_events::parse_query("type=GM_COMMAND&character=zumbot");
         let seen = st.events.after(0, &f);
@@ -1438,7 +1438,7 @@ fn group4_parcels_send_and_retrieve() {
             ops::OP_ShopSendParcel,
             parcel_send(merchant, 23, 2, "Nobodyherenow", "x"),
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert!(
             a.op_count(ops::OP_ShopSendParcel) + a.op_count(ops::OP_FinishTrade) > since,
             "the window is answered"
@@ -1457,7 +1457,7 @@ fn group4_parcels_send_and_retrieve() {
         );
         let mut rows: Vec<(u32, u32, String, String)> = vec![];
         for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             rows = c
                 .query(format!(
                     "SELECT item_id, quantity, from_name, note FROM {p}character_parcels WHERE char_id = {}",
@@ -1515,7 +1515,7 @@ fn group4_parcels_send_and_retrieve() {
         b.send_raw(ops::OP_ShopRetrieveParcel, get);
         let mut gone = false;
         for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             let n: Option<u32> = c
                 .query_first(format!("SELECT COUNT(*) FROM {p}character_parcels"))
                 .await
@@ -1528,7 +1528,7 @@ fn group4_parcels_send_and_retrieve() {
         assert!(gone, "the retrieved parcel's row is deleted");
         b.camp(Duration::from_millis(300)).await.expect("camp");
         a.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let got: Vec<(u32, u32)> = c
             .query(format!(
                 "SELECT item_id, charges FROM {p}inventory WHERE item_id = 1425 AND character_id = {}",
@@ -1558,12 +1558,12 @@ fn group4_petition_submit_and_the_gm_is_told() {
             |what: &str| format!("SELECT {what} FROM {p}petitions WHERE charname = '{player}'");
 
         // world sends a GM-only emote to the zones its cache of GMs lists (rebuilt every 6 s)
-        tokio::time::sleep(Duration::from_secs(8)).await;
+        eq_bot::time::sleep(Duration::from_secs(8)).await;
         // /petition: the row is stored with the character's details, the GM is told on the emote channel
         a.send_raw(ops::OP_Petition, b"My sword is stuck in a wall\0".to_vec());
         let mut text: Option<String> = None;
         for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             text = c.query_first(row("petitiontext")).await.unwrap();
             if text.is_some() {
                 break;
@@ -1595,7 +1595,7 @@ fn group4_petition_submit_and_the_gm_is_told() {
                 seen = true;
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(250)).await;
+            eq_bot::time::sleep(Duration::from_millis(250)).await;
         }
         assert!(
             seen,
@@ -1610,7 +1610,7 @@ fn group4_petition_submit_and_the_gm_is_told() {
 
         // one petition per account: a second one is not stored and the player is told to wait
         a.send_raw(ops::OP_Petition, b"A second petition\0".to_vec());
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let n: Option<u32> = c
             .query_first(format!("SELECT COUNT(*) FROM {p}petitions"))
             .await
@@ -1627,7 +1627,7 @@ fn group4_petition_submit_and_the_gm_is_told() {
         let mut b = st.new_character("quietone", "Quietone").await;
         st.enter(&mut b, "Quietone").await;
         b.send_raw(ops::OP_Petition, vec![0u8]);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let n: Option<u32> = c
             .query_first(format!("SELECT COUNT(*) FROM {p}petitions"))
             .await
@@ -1705,7 +1705,7 @@ fn group4_gm_opcodes_are_refused_for_a_player() {
         a.send_raw(ops::OP_GMKill, two(129, 0.0));
         a.send_raw(ops::OP_GMSummon, two(152, 1000.0));
         a.send_raw(ops::OP_GMGoto, two(152, 0.0));
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         assert_eq!(b.op_count(ops::OP_GMKick), 0, "the victim was not kicked");
         assert_eq!(b.op_count(ops::OP_GMKill), 0, "the victim was not killed");
         assert_eq!(zone_changes(&b), zc_b, "the victim was not summoned");
@@ -1778,7 +1778,7 @@ async fn two_member_guild(
     a.send_raw(ops::OP_GuildCreate, b"Bank Guild\0".to_vec());
     let mut gid = 0u32;
     for _ in 0..20 {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         let g: Option<u32> = c
             .query_first(format!(
                 "SELECT id FROM {p}guilds WHERE name = 'Bank Guild'"
@@ -1806,7 +1806,7 @@ async fn two_member_guild(
     acc[132..136].copy_from_slice(&gid.to_le_bytes());
     b.send_raw(ops::OP_GuildInviteAccept, acc);
     for _ in 0..20 {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         let r: Option<u32> = c
             .query_first(format!(
                 "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
@@ -1864,7 +1864,7 @@ async fn until_bank<F: Fn(&[BankRow]) -> bool>(st: &Stack, gid: u32, f: F) -> Ve
         if f(&rows) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     rows
 }
@@ -1892,7 +1892,7 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
         // outside the guild hall the bank only answers with an ack and changes nothing
         let acks = a.op_count(ops::OP_GuildBank);
         a.move_item((0, 23), (0, 33), 0);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         a.send_raw(ops::OP_GuildBank, bank_msg(4, 0, 0, 0));
         assert!(
             a.wait_op(ops::OP_GuildBank, acks, Duration::from_secs(5))
@@ -1904,7 +1904,7 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
             "nothing banked outside the hall"
         );
         a.move_item((0, 33), (0, 23), 0);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
 
         // both walk into the guild hall
         for bot in [&a, &b] {
@@ -1918,11 +1918,11 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
             .await
             .expect("in the guild hall");
         }
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
 
         // the leader (a banker) puts the sword on the cursor and deposits it
         a.move_item((0, 23), (0, 33), 0);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let acks = a.op_count(ops::OP_GuildBank);
         a.send_raw(ops::OP_GuildBank, bank_msg(4, 0, 0, 0));
         assert!(
@@ -1938,9 +1938,9 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
 
         // the recruit may not deposit: an item on its cursor stays there and nothing is banked
         b.move_item((0, 23), (0, 33), 0);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         b.send_raw(ops::OP_GuildBank, bank_msg(4, 0, 0, 0));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(
             bank_rows(&st, gid).await.len(),
             1,
@@ -1951,11 +1951,11 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
             "and told why"
         );
         b.move_item((0, 33), (0, 23), 0);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
 
         // the recruit may not promote either; the leader promotes the sword to the main area
         b.send_raw(ops::OP_GuildBank, bank_msg(2, 0, 0, 0));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(
             bank_rows(&st, gid).await[0].0,
             0,
@@ -1976,7 +1976,7 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
         let rows = until_bank(&st, gid, |r| r.first().is_some_and(|x| x.5 == 3)).await;
         assert_eq!(rows[0].5, 3, "public permission stored");
         b.send_raw(ops::OP_GuildBank, bank_msg(6, slot, 1, 1));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(
             bank_rows(&st, gid).await.len(),
             1,
@@ -1997,7 +1997,7 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
         let p = st.prefix.clone();
         let cid = |n: &str| format!("(SELECT id FROM {p}character_data WHERE name = '{n}')");
         for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             let r: Option<u32> = c
                 .query_first(format!(
                     "SELECT rank FROM {p}guild_members WHERE char_id = {}",
@@ -2009,13 +2009,13 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
                 break;
             }
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         b.send_raw(ops::OP_GuildBank, bank_msg(6, slot, 1, 1));
         let rows = until_bank(&st, gid, |r| r.is_empty()).await;
         assert!(rows.is_empty(), "the officer withdrew the sword: {rows:?}");
         b.camp(Duration::from_millis(300)).await.expect("camp");
         a.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let got: Vec<(u32, u32)> = c
             .query(format!(
                 "SELECT slot_id, item_id FROM {p}inventory WHERE item_id = 5013 AND character_id = {} ORDER BY slot_id",
@@ -2147,7 +2147,7 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
         );
         let mut line: Vec<(u32, u32, u32)> = vec![];
         for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             line = c
                 .query(format!(
                     "SELECT item_id, item_qty, item_price FROM {p}buyer_buy_lines WHERE buyer_id = (SELECT id FROM {p}buyer WHERE char_id = {})",
@@ -2188,7 +2188,7 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
                 .await,
             "the seller is shown the buyer's window"
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
 
         // selling more than the line wants is refused whole: nothing moves
         let answers = s.op_count(ops::OP_BuyerItems);
@@ -2196,7 +2196,7 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
             ops::OP_BuyerItems,
             rof2_sell(buyer_entity, 0, 1425, "Tundrabear Sandwich", 5),
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert!(
             s.op_count(ops::OP_BuyerItems) > answers,
             "the refusal is answered"
@@ -2225,7 +2225,7 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
                 .await,
             "the sale is answered"
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         // one is left on the buy line, and the sale is in the bazaar pages once world has logged it
         let v = st.api_get(&format!("/bazaar/buylines?buyer={buyer}")).await;
         assert_eq!(v["buy_lines"][0]["quantity"], 1, "{v}");
@@ -2245,7 +2245,7 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
         );
         a.camp(Duration::from_millis(300)).await.expect("camp");
         s.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let got: Vec<(u32, u32)> = c
             .query(format!(
                 "SELECT item_id, charges FROM {p}inventory WHERE item_id = 1425 AND character_id = {}",
@@ -2586,7 +2586,7 @@ fn group5_world_container_combine() {
         for (from, to) in [(23u32, 4000u32), (24, 4001)] {
             bot.move_item_slot(from, 33, 0);
             bot.move_item_slot(33, to, 0);
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         let combine = bot.op_count(ops::OP_TradeSkillCombine);
         let cleared = bot.op_count(ops::OP_ClearObject);
@@ -2635,7 +2635,7 @@ fn group5_world_container_combine() {
             if left == 0 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(250)).await;
+            eq_bot::time::sleep(Duration::from_millis(250)).await;
         }
         assert_eq!(left, 0, "object_contents of the forge is empty");
         let made = bot.with_model(|m| m.inv.get(&33).copied());
@@ -2694,11 +2694,11 @@ fn group5_shield_armor_class() {
         let without = shield_ac_reading(&bot).await;
         bot.move_item_slot(23, 33, 0);
         bot.move_item_slot(33, 14, 0);
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        eq_bot::time::sleep(Duration::from_millis(600)).await;
         let with = shield_ac_reading(&bot).await;
         bot.move_item_slot(14, 33, 0);
         bot.move_item_slot(33, 23, 0);
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        eq_bot::time::sleep(Duration::from_millis(600)).await;
         let off = shield_ac_reading(&bot).await;
         eprintln!(
             "display AC / raw AC: without {without:?}, with the shield {with:?}, taken off {off:?}"
@@ -2776,7 +2776,7 @@ fn group6_doors_open_lock_key_and_teleport() {
         let moves0 = bot.op_count(ops::OP_MoveDoor);
         let n0 = bot.with_model(|m| (m.texts.len(), m.messages.len()));
         bot.click_door(203);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(
             bot.op_count(ops::OP_MoveDoor),
             moves0,
@@ -2815,7 +2815,7 @@ fn group6_doors_open_lock_key_and_teleport() {
             .await,
             "the teleport door sends the client to its destination"
         );
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         bot.wait_until(
             |m| m.me.zone_id == 3 && m.zoned_in(),
             Duration::from_secs(60),
@@ -2932,7 +2932,7 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
         )
         .await
         .expect("the victim is back in the zone at its bind");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let rules: Vec<(String, String)> = c
             .query(format!("SELECT rule_name, rule_value FROM {p}rule_values WHERE rule_name LIKE 'Character:%Corpse%' OR rule_name LIKE '%DeathItemLoss%'"))
             .await
@@ -3010,11 +3010,11 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
         answer[224..228].copy_from_slice(&1u32.to_le_bytes());
         a.send_raw(ops::OP_RezzAnswer, answer);
         // the answer moves the player to the corpse: a zone change (the bot follows it)
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         a.wait_until(|m| m.zoned_in(), Duration::from_secs(30))
             .await
             .expect("the victim is back in the zone");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let (x1, y1) = a.with_model(|m| (m.me.x, m.me.y));
         assert!(
             ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt() < 30.0,
@@ -3033,14 +3033,14 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
             if rezzed == Some(1) {
                 break;
             }
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
         }
         assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
 
         // ---- consent (OP_Consent / OP_ConsentDeny, the name the client types) on the corpse, now that the
         // owner is alive again (a dead client left lying is dropped): the owner and the player named are told
         // (Client::consent_throttle_timer: one consent every 2 s, from the client's creation at the zone-in)
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         for (op, what) in [
             (ops::OP_Consent, "given"),
             (ops::OP_ConsentDeny, "taken back"),
@@ -3060,7 +3060,7 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
                 "consent {what}: the owner and the GM are told"
             );
             // Client::consent_throttle_timer: one consent every 2 s
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            eq_bot::time::sleep(Duration::from_millis(2500)).await;
         }
 
         // ---- the items are still on the corpse: loot them back
@@ -3088,7 +3088,7 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
         );
         a.end_loot(cid);
         a.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         let back: u32 = c
             .query_first(format!(
                 "SELECT COUNT(*) FROM {p}inventory WHERE item_id = 1425"
@@ -3179,7 +3179,7 @@ fn group6_tribute_master_donation_and_tier_choice() {
                 .await,
             "the platinum donation is answered"
         );
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let row: Option<(u32, u32)> = c
             .query_first(format!(
                 "SELECT tribute_points, career_tribute_points FROM {p}character_data WHERE name = '{name}'"
@@ -3226,7 +3226,7 @@ fn group6_tribute_master_donation_and_tier_choice() {
             "the tribute item is summoned"
         );
         bot.camp(Duration::from_millis(300)).await.expect("camp");
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         let row: Option<(u32, u32, u32)> = c
             .query_first(format!(
                 "SELECT tribute_points, career_tribute_points, tribute_active FROM {p}character_data WHERE name = '{name}'"
@@ -3363,7 +3363,7 @@ fn pvp_case(spell: bool) {
             k.with_model(|m| m.texts.clone()),
             k.with_model(|m| m.messages.clone())
         );
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
 
         // ---- the killer may loot: one item only
         let corpse = v
@@ -3387,9 +3387,9 @@ fn pvp_case(spell: bool) {
         let n0 = k.with_model(|m| m.texts.len());
         // the item sits on the cursor: put it away so the next refusal is the reward rule
         k.destroy_cursor();
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         k.loot_item(corpse, 24);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let said = k.with_model(|m| m.texts[n0..].to_vec());
         assert!(
             said.iter()
@@ -3443,7 +3443,7 @@ fn group6_zone_state_is_restored_after_the_zone_slept() {
         };
         let mut gm = st.new_gm("stategm", name).await;
         st.enter(&mut gm, name).await;
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        eq_bot::time::sleep(Duration::from_secs(4)).await;
         let before = gm.with_model(live);
         assert!(before > 1, "the zone has NPCs: {before}");
         let victim = gm
@@ -3473,7 +3473,7 @@ fn group6_zone_state_is_restored_after_the_zone_slept() {
         )
         .await
         .expect("the NPC dies");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(gm.with_model(live), before - 1);
         gm.camp(Duration::from_millis(300)).await.expect("camp");
 
@@ -3493,7 +3493,7 @@ fn group6_zone_state_is_restored_after_the_zone_slept() {
             if rows > 0 {
                 break;
             }
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
         }
         assert!(rows > 0, "the zone saved its state when it went to sleep");
 
@@ -3501,7 +3501,7 @@ fn group6_zone_state_is_restored_after_the_zone_slept() {
         let mut again = eq_bot::Bot::connect(st.config()).await.expect("connect");
         again.login("stategm", "stategmpw").await.expect("login");
         st.enter(&mut again, name).await;
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        eq_bot::time::sleep(Duration::from_secs(4)).await;
         let after = again.with_model(live);
         assert_eq!(
             after,

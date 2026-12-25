@@ -190,7 +190,7 @@ fn group7c_spell_getters() {
         }
         script += "    eq.set_data('g7c:done', '1')\n  end\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Spellbot").await;
         bot.say("#g7css");
         let mut have: HashMap<String, String> = HashMap::new();
@@ -208,7 +208,7 @@ fn group7c_spell_getters() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the script never finished");
         let norm = |s: &str| -> String {

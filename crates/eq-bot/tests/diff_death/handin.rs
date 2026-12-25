@@ -169,7 +169,7 @@ async fn hand_in(
     {
         return Err(format!("the trade with {npc} did not finish"));
     }
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    eq_bot::time::sleep(Duration::from_millis(2500)).await;
     Ok(())
 }
 
@@ -261,9 +261,9 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
             Some(text) => {
                 let id = super::super::walk_to_npc(bot, npc, 5.0).await?;
                 bot.target_id(id);
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
                 bot.say(text);
-                tokio::time::sleep(Duration::from_millis(2500)).await;
+                eq_bot::time::sleep(Duration::from_millis(2500)).await;
             }
             None => hand_in(bot, npc, &items, &coin).await?,
         }

@@ -58,7 +58,7 @@ fn a_heal_rotation_of_two_clerics_heals_its_target() {
                 )
                 .await
                 .expect("the bot is in the zone");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             owner.group_invite(name);
             // the group rows hold the bot (the test client lists a group from the full group update only, which
             // a member's join does not send)
@@ -78,7 +78,7 @@ fn a_heal_rotation_of_two_clerics_heals_its_target() {
                         found = true;
                         break;
                     }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    eq_bot::time::sleep(Duration::from_millis(500)).await;
                 }
                 assert!(found, "{name} joined the group");
             }
@@ -110,7 +110,7 @@ fn a_heal_rotation_of_two_clerics_heals_its_target() {
                 });
         }
         owner.say("^healrotationstart Healone");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         assert!(
             !said(&owner, "not a current member"),
             "the rotation took its members: {:?}",

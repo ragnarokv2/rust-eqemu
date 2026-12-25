@@ -29,7 +29,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -153,7 +153,7 @@ end
 "#
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         // a GM spawns the NPC and kills it (the path the EntityList scenario proved), the script works on its corpse
         let mut bot = st.new_gm("corgm", "Corgm").await;
         st.enter(&mut bot, "Corgm").await;
@@ -172,7 +172,7 @@ end
             .expect("the NPC spawns");
         let npc = bot.with_model(npc_id).unwrap();
         bot.target_id(npc);
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let deaths = bot.op_count(eq_rof2::ops::OP_Death);
         bot.say("#damage 99999");
         assert!(
@@ -180,12 +180,12 @@ end
                 .await,
             "the NPC dies"
         );
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let mut have = HashMap::new();
         for r in 3..=7 {
             bot.say(&format!("#g7cc{r}"));
             have.extend(wait_key(&mut c, &p, &format!("doneg7cc{r}")).await);
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
         }
         let a = |k: &str| have.get(&format!("n{k}")).cloned().unwrap_or_default();
         let mut bad: Vec<String> = Vec::new();

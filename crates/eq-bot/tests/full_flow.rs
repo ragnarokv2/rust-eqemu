@@ -232,8 +232,8 @@ fn free_tcp() -> u16 {
 }
 
 async fn wait_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, needle: &str, secs: u64) {
-    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
-    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = eq_clock::real::timeout_at(end, rx.recv()).await {
         if l.contains(needle) {
             return;
         }
@@ -245,6 +245,7 @@ async fn wait_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, needle:
 fn login_binary() -> std::path::PathBuf {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["build", "-p", "rust-login", "--message-format=json"])
+        .args(eq_bot::time::cargo_features())
         .output()
         .expect("run cargo");
     assert!(out.status.success(), "cargo build -p rust-login");
@@ -708,7 +709,7 @@ end
                 })
         })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
 
     // ---- the bot
     let mut cfg = Config::new(world_udp);
@@ -776,7 +777,7 @@ end
     bot.move_to_and_wait(x0 + 12.0, y0, z0, Duration::from_secs(10))
         .await
         .expect("move");
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
 
     // target an NPC
     let npc = bot
@@ -807,7 +808,7 @@ end
 
     // camp: OP_Camp then OP_Logout; the zone answers and we are disconnected
     bot.camp(Duration::from_millis(300)).await.expect("camp");
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let row: Option<(f32, u8)> = c
         .query_first(format!(
             "SELECT x, ingame FROM {prefix}character_data WHERE name = '{name}'"
@@ -825,7 +826,7 @@ end
     drop(bot);
 
     // the scenario runner (what eq-bot-run runs) on the same account: it plays the character made above
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let mut cfg = Config::new(world_udp);
     cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
     cfg.timeout = Duration::from_secs(20);
@@ -869,7 +870,7 @@ end
         .await
         .unwrap();
     }
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     for (set, user, pass, character) in [
         (eq_bot::scenario::GM_REFUSED, "botuser", "botpass", name),
         (eq_bot::scenario::GM, "gmuser", "gmpass", "Gmbot"),
@@ -898,7 +899,7 @@ end
             ))
             .await
             .unwrap();
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
         }
         let mut ctx = eq_bot::scenario::Ctx {
             cfg,
@@ -914,7 +915,7 @@ end
         let report = eq_bot::scenario::report("test", &out);
         assert_eq!(report["ok"], true, "{character}: {report:#}");
         drop(ctx);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
     }
 
     // ---- a spell: a level 20 wizard casts a direct damage spell at an NPC and the NPC takes it
@@ -1110,12 +1111,12 @@ end
             let (mx, my, mz) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
             for i in 0..3 {
                 bot.move_to(mx + 0.3 * (i + 1) as f32, my, mz);
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             // everything the zone says for the next four seconds
             let (mut began, mut interrupted) = (false, false);
-            let end = tokio::time::Instant::now() + Duration::from_secs(4);
-            while let Ok(Some(e)) = tokio::time::timeout_at(end, ev2.next()).await {
+            let end = eq_clock::real::now() + Duration::from_secs(4);
+            while let Ok(Some(e)) = eq_clock::real::timeout_at(end, ev2.next()).await {
                 match e {
                     Event::Other(o) if o == eq_rof2::ops::OP_BeginCast.0 => began = true,
                     Event::Other(o) if o == eq_rof2::ops::OP_InterruptCast.0 => interrupted = true,
@@ -1128,7 +1129,7 @@ end
             if interrupted || !began {
                 bad.push((*song, *tt));
             }
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500)).await;
         }
         let _ = (me, &mut ev);
         assert!(bad.is_empty(), "songs interrupted or not begun: {bad:?}");
@@ -1348,7 +1349,7 @@ end
         // (1 point a cast on an NPC that regenerates: a slow runner fizzles many casts, so 60 s of tries)
         for _ in 0..40 {
             bots[3].cast_spell(sid, u32::from(npc), 0);
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500)).await;
             if !seen_hater {
                 seen_hater =
                     bots[0].with_model(|m| m.xtargets.iter().any(|(id, _)| *id == u32::from(npc)));
@@ -1459,7 +1460,7 @@ end
         // no duel, no flag: the first swings at the second and nothing lands
         bots[0].target_id(ids[1] as u16);
         bots[0].auto_attack(true);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         assert_eq!(
             bots[1].op_count(ops::OP_Damage),
             0,
@@ -1651,7 +1652,7 @@ end
         assert_eq!(i0, i1, "one instance for the expedition");
 
         // zoned in for good (the zone drops chat sent while the client is still connecting)
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        eq_bot::time::sleep(Duration::from_secs(4)).await;
         // inside the instance the script finds the expedition three ways, all the same one
         let dz_id: u32 = c
             .query_first(format!("SELECT id FROM {prefix}dynamic_zones"))
@@ -1684,7 +1685,7 @@ end
         let mut rm = vec![0u8; 72];
         rm[8..8 + names[1].len()].copy_from_slice(names[1].as_bytes());
         bots[0].send_raw(ops::OP_DzRemovePlayer, rm);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let members_now: Option<u32> = c
             .query_first(format!("SELECT COUNT(*) FROM {prefix}dynamic_zone_members"))
             .await
@@ -1759,7 +1760,7 @@ end
             bots.push(bot);
         }
         // zoned in for good (the zone drops chat sent while the client is still connecting)
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        eq_bot::time::sleep(Duration::from_secs(4)).await;
         let count = |sql: String| {
             let pool = pool.clone();
             async move {
@@ -1839,7 +1840,7 @@ end
             if count(tdz.clone()).await == 1 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(250)).await;
+            eq_bot::time::sleep(Duration::from_millis(250)).await;
         }
         assert_eq!(count(tdz).await, 1, "a dynamic zone of the shared task");
         bots[1].say("enter");
@@ -1850,7 +1851,7 @@ end
             )
             .await
             .expect("the second member zoned into the task's instance");
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        eq_bot::time::sleep(Duration::from_secs(4)).await;
         bots[1].say("taskinfo");
         bots[1]
             .wait_until(
@@ -1896,7 +1897,7 @@ end
                 if count(sql.clone()).await == want {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                eq_bot::time::sleep(Duration::from_millis(250)).await;
             }
             count(sql).await
         };
@@ -2044,10 +2045,10 @@ end
         // the zone saves behind the packets: wait for the rows
         macro_rules! until_db {
             ($what:expr, $cond:expr) => {{
-                let t0 = std::time::Instant::now();
+                let t0 = eq_clock::real::now();
                 while !$cond {
                     assert!(t0.elapsed() < Duration::from_secs(10), "timeout: {}", $what);
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    eq_bot::time::sleep(Duration::from_millis(100)).await;
                 }
             }};
         }
@@ -2176,9 +2177,9 @@ end
         eq_bot::scenario::gm_say(&gm, "version", "script v1")
             .await
             .expect("the script answers");
-        tokio::time::sleep(Duration::from_millis(1500)).await; // the watcher has seen the file
+        eq_bot::time::sleep(Duration::from_millis(1500)).await; // the watcher has seen the file
         std::fs::write(&player, script("v2")).unwrap();
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         eq_bot::scenario::gm_say(&gm, "version", "script v2")
             .await
             .expect("the watcher reloaded the edited script");
@@ -2210,13 +2211,13 @@ end
     let _ = std::fs::remove_dir_all(&qdir);
     // the servers are gone before the caller drops the tables
     world_task.abort();
-    let _ = tokio::time::timeout(Duration::from_secs(10), world_task).await;
+    let _ = eq_clock::real::timeout(Duration::from_secs(10), world_task).await;
     let _ = stop.send(());
     let _ = tokio::task::spawn_blocking(move || {
-        let until = std::time::Instant::now() + Duration::from_secs(10);
+        let until = eq_clock::real::now() + Duration::from_secs(10);
         for t in [zone_thread, zone_thread2, zone_thread3] {
-            while !t.is_finished() && std::time::Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(5));
+            while !t.is_finished() && eq_clock::real::now() < until {
+                eq_clock::real::thread_sleep(Duration::from_millis(5));
             }
             if t.is_finished() {
                 let _ = t.join();

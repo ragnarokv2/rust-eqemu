@@ -96,7 +96,7 @@ fn group7c_npc_handin_and_merchant() {
             ),
         )
         .unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let name = "Handbot";
         let mut bot = st.new_character("handbot", name).await;
         give(&st, name, 23, 1425, 1).await;
@@ -120,7 +120,7 @@ fn group7c_npc_handin_and_merchant() {
         // the ration is taken, the flask comes back with the "no need" line
         hand_in(&bot, npc, 23).await;
         hand_in(&bot, npc, 24).await;
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let mut c = st.conn().await;
         let mut bad: Vec<String> = Vec::new();
         for (id, want) in [(1425, "true"), (3646, "false")] {
@@ -159,7 +159,7 @@ fn group7c_npc_handin_and_merchant() {
         for (cmd, want) in [(None, 1u32), (Some("#g7cmc"), 0), (Some("#g7cmo"), 1)] {
             if let Some(cmd) = cmd {
                 bot.say(cmd);
-                tokio::time::sleep(Duration::from_millis(2500)).await;
+                eq_bot::time::sleep(Duration::from_millis(2500)).await;
             }
             let before = bot.with_model(|m| m.shop_commands.len());
             bot.open_shop(merchant);
@@ -176,7 +176,7 @@ fn group7c_npc_handin_and_merchant() {
                 ));
             }
             bot.close_shop();
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
         let _ = std::fs::remove_file(global.join("global_npc.lua"));

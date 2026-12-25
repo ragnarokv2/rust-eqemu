@@ -325,7 +325,7 @@ async fn second_character(
     )
     .await
     .map_err(|e| format!("b npcs: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     Ok((b, spec.name, cap))
 }
 
@@ -334,7 +334,7 @@ async fn second_character(
 async fn kill(bot: &mut Bot, name: &str) -> Result<u16, String> {
     let id = super::walk_to_npc(bot, name, 2.0).await?;
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     bot.auto_attack(true);
     let dead = bot
         .wait_until(
@@ -344,7 +344,7 @@ async fn kill(bot: &mut Bot, name: &str) -> Result<u16, String> {
         .await;
     bot.auto_attack(false);
     dead.map_err(|e| format!("{name} did not die: {e}"))?;
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    eq_bot::time::sleep(Duration::from_millis(2500)).await;
     Ok(id)
 }
 

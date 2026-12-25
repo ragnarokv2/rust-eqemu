@@ -110,7 +110,7 @@ impl Sampler {
                 let mut left = every;
                 while !left.is_zero() && !st.load(Ordering::Relaxed) {
                     let d = left.min(Duration::from_millis(100));
-                    std::thread::sleep(d);
+                    eq_clock::real::thread_sleep(d);
                     left -= d;
                 }
             }
@@ -320,8 +320,8 @@ mod tests {
             }],
             Duration::from_secs(30),
         );
-        std::thread::sleep(Duration::from_millis(50));
-        let t = std::time::Instant::now();
+        eq_clock::real::thread_sleep(Duration::from_millis(50));
+        let t = eq_clock::real::now();
         let u = s.finish();
         assert!(t.elapsed() < Duration::from_secs(2));
         assert_eq!(u.len(), 1);

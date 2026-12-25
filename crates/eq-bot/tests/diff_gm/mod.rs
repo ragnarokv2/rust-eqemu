@@ -127,7 +127,7 @@ pub async fn run_lines(c: &mut Ctx, lines: &[L]) {
             }
         }
         if !matches!(l.t, T::Keep) {
-            tokio::time::sleep(Duration::from_millis(350)).await;
+            eq_bot::time::sleep(Duration::from_millis(350)).await;
         }
         let text = l.text.replace("{b1}", &c.names[other]);
         if let Some(rest) = text.strip_prefix('/') {

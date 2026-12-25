@@ -42,7 +42,7 @@ fn group7_proximity_say_and_test_buff_events() {
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("saybuffgm", "Saybuffgm").await;
         st.enter(&mut gm, "Saybuffgm").await;
@@ -67,7 +67,7 @@ fn group7_proximity_say_and_test_buff_events() {
         let npc = gm
             .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(1000)).await;
+        eq_bot::time::sleep(Duration::from_millis(1000)).await;
         gm.say("good morning");
         gm.send_raw(ops::OP_TestBuff, vec![]);
         // a fight, then a hail to the engaged NPC (its target): EVENT_AGGRO_SAY instead of EVENT_SAY
@@ -81,9 +81,9 @@ fn group7_proximity_say_and_test_buff_events() {
             .expect("walk next to it");
         gm.face(nx, ny);
         gm.auto_attack(true);
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        eq_bot::time::sleep(Duration::from_secs(4)).await;
         gm.say("hail rat");
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         gm.auto_attack(false);
 
         for (key, want) in [
@@ -99,7 +99,7 @@ fn group7_proximity_say_and_test_buff_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             assert_eq!(v.as_deref(), Some(want), "{key}");
         }

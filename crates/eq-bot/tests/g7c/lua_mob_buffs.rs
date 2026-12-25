@@ -90,7 +90,7 @@ function event_command(e)
         }
         script += "  end\n  eq.set_data('g7c:done' .. e.command, '1')\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("buffxbot", "Buffxbot").await;
         c.query_drop(format!(
             "UPDATE {p}character_data SET level = 20 WHERE name = 'Buffxbot'"
@@ -115,7 +115,7 @@ function event_command(e)
         }
         for (cmd, read) in cmds {
             let key = format!("done{}", ask(cmd));
-            tokio::time::sleep(Duration::from_millis(if read { 300 } else { 2500 })).await;
+            eq_bot::time::sleep(Duration::from_millis(if read { 300 } else { 2500 })).await;
             for _ in 0..100 {
                 let rows: Vec<(String, String)> = c
                     .query(format!(
@@ -130,7 +130,7 @@ function event_command(e)
                 if have.contains_key(&key) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(have.contains_key(&key), "{key} never answered");
         }

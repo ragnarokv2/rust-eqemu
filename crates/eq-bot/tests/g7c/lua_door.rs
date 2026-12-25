@@ -195,12 +195,12 @@ fn group7c_door_methods() {
             "  elseif e.command == 'g7cdo' then\n    d = el:GetDoorsByDBID({changed_a})\n    d:ForceOpen(e.self)\n  elseif e.command == 'g7cdq' then\n    d = el:GetDoorsByDBID({changed_a})\n    d:ForceClose(e.self)\n  elseif e.command == 'g7cdp' then\n    d = el:GetDoorsByDBID({changed_a})\n    d:ForceOpen(e.self, true)\n    d:ForceClose(e.self, true)\n  elseif e.command == 'g7cdd' then\n    d = el:GetDoorsByDBID({saved})\n    d:SetLockPick(77)\n    d:SetKeyItem(1426)\n    d:CreateDatabaseEntry()\n    eq.set_data('g7c:done3', '1')\n  end\nend\n"
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Doorbot").await;
         let mut have: HashMap<String, String> = HashMap::new();
         for (cmd, done) in [("#g7cdg", "done1"), ("#g7cds", ""), ("#g7cdr", "done2")] {
             bot.say(cmd);
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             if done.is_empty() {
                 continue;
             }
@@ -218,7 +218,7 @@ fn group7c_door_methods() {
                 if have.contains_key(done) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(have.contains_key(done), "{cmd} never answered");
         }
@@ -226,7 +226,7 @@ fn group7c_door_methods() {
         for cmd in ["#g7cdo", "#g7cdq", "#g7cdp"] {
             let moved = bot.op_count(eq_rof2::ops::OP_MoveDoor);
             bot.say(cmd);
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             assert!(
                 bot.op_count(eq_rof2::ops::OP_MoveDoor) > moved,
                 "{cmd}: no OP_MoveDoor reached the client"
@@ -234,7 +234,7 @@ fn group7c_door_methods() {
         }
         // CreateDatabaseEntry: the row of the door has the two changed values
         bot.say("#g7cdd");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
+        eq_bot::time::sleep(Duration::from_millis(4000)).await;
         let saved_row: Option<(i32, i32)> = c
             .query_first(format!(
                 "SELECT lockpick, keyitem FROM {p}doors WHERE id = {saved}"

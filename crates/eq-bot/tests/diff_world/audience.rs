@@ -66,14 +66,14 @@ pub async fn run(side: Side, attempts: usize) -> Heard {
         for h in hs {
             listeners.push(h.await.map_err(|e| e.to_string())??);
         }
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let monk_name = monk.with_model(|m| m.me.name.clone());
         let marks: Vec<usize> = listeners.iter().map(|(_, c)| cap_len(c)).collect();
         let mark = cap_len(&mcap);
         for _ in 0..attempts {
             monk.send_raw(eq_rof2::ops::OP_FeignDeath, vec![]);
             out.attempts += 1;
-            tokio::time::sleep(Duration::from_secs(10)).await;
+            eq_bot::time::sleep(Duration::from_secs(10)).await;
         }
         let count = |c: &Capture, from: usize| {
             received(c, from)

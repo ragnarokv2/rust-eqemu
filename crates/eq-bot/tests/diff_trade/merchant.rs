@@ -270,7 +270,7 @@ pub async fn step(
         match second_character(cfg_b, spec, &[]).await {
             Ok((mut b, _, cap_b)) => {
                 let r = run(bot, cap, &mut b, &cap_b, &mut w).await;
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                eq_bot::time::sleep(Duration::from_secs(1)).await;
                 let _ = b.camp(Duration::from_millis(300)).await;
                 r
             }

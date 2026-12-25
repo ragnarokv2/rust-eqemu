@@ -3,7 +3,7 @@
 //! fragmented packets and the keepalive are all eq-stream's; this adds the socket and the timer.
 
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_stream::{Connection, Status};
 use tokio::net::UdpSocket;
@@ -19,7 +19,7 @@ pub struct Captured {
     /// the body after the 2 byte opcode
     pub body: Vec<u8>,
     /// when the bot saw it (the statistical scenarios group swings of one tick)
-    pub at: std::time::Instant,
+    pub at: eq_clock::Instant,
 }
 pub type Capture = std::sync::Arc<std::sync::Mutex<Vec<Captured>>>;
 
@@ -54,29 +54,29 @@ impl Link {
             Ok::<_, std::io::Error>(sock)
         };
         let mut sock = open().await.map_err(|e| e.to_string())?;
-        let mut conn = Connection::new_client(rand::random(), Instant::now());
+        let mut conn = Connection::new_client(rand::random(), eq_clock::real::now());
         let mut buf = vec![0u8; 4096];
-        let end = tokio::time::Instant::now() + timeout;
+        let end = eq_clock::real::now() + timeout;
         while conn.status != Status::Connected {
             for d in conn.outgoing.drain(..) {
                 let _ = sock.send(&d).await;
             }
-            if tokio::time::Instant::now() >= end {
+            if eq_clock::real::now() >= end {
                 return Err(format!("no session with {server}"));
             }
             // the stream gives up on an unanswered request after 5 s; a zone that boots longer is asked again,
             // from a new port: the server keeps an address's first connect code and refuses another
             if conn.status == Status::Disconnecting {
                 sock = open().await.map_err(|e| e.to_string())?;
-                conn = Connection::new_client(rand::random(), Instant::now());
+                conn = Connection::new_client(rand::random(), eq_clock::real::now());
                 continue;
             }
             if let Ok(Ok(n)) =
-                tokio::time::timeout(Duration::from_millis(20), sock.recv(&mut buf)).await
+                eq_clock::real::timeout(Duration::from_millis(20), sock.recv(&mut buf)).await
             {
-                conn.process_packet(&buf[..n], Instant::now());
+                conn.process_packet(&buf[..n], eq_clock::real::now());
             }
-            conn.tick(Instant::now());
+            conn.tick(eq_clock::real::now());
         }
         let (tx, cmd_rx) = unbounded_channel();
         let (app_tx, rx) = unbounded_channel();
@@ -117,7 +117,7 @@ impl Link {
                 sent,
                 wire,
                 body: body.to_vec(),
-                at: std::time::Instant::now(),
+                at: eq_clock::Instant::now(),
             });
         }
     }
@@ -137,25 +137,25 @@ async fn run(
     app: UnboundedSender<Vec<u8>>,
 ) {
     let mut buf = vec![0u8; 4096];
-    let mut tick = tokio::time::interval(Duration::from_millis(10));
+    let mut tick = eq_clock::real::interval(Duration::from_millis(10));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
             r = sock.recv(&mut buf) => {
                 if let Ok(n) = r {
-                    conn.process_packet(&buf[..n], Instant::now());
+                    conn.process_packet(&buf[..n], eq_clock::real::now());
                 }
             }
             c = cmd.recv() => match c {
-                Some(p) if !p.is_empty() => conn.queue_packet(&p, Instant::now()),
-                _ => conn.close(Instant::now()),
+                Some(p) if !p.is_empty() => conn.queue_packet(&p, eq_clock::real::now()),
+                _ => conn.close(eq_clock::real::now()),
             },
             _ = tick.tick() => {}
         }
-        let alive = conn.tick(Instant::now());
+        let alive = conn.tick(eq_clock::real::now());
         while let Some(p) = conn.incoming.pop_front() {
             if app.send(p).is_err() {
-                conn.close(Instant::now());
+                conn.close(eq_clock::real::now());
             }
         }
         for d in conn.outgoing.drain(..) {
@@ -181,11 +181,11 @@ mod tests {
             .local_addr()
             .unwrap();
         let link = tokio::spawn(Link::connect(port, Duration::from_secs(10)));
-        tokio::time::sleep(Duration::from_millis(5500)).await;
+        crate::time::sleep(Duration::from_millis(5500)).await;
         let sock = UdpSocket::bind(port).await.unwrap();
         let mut buf = vec![0u8; 4096];
         let (n, from) = sock.recv_from(&mut buf).await.unwrap();
-        let now = Instant::now();
+        let now = eq_clock::real::now();
         let mut c = Connection::new_server(&buf[..n], 1, now, Opts::default()).unwrap();
         c.process_packet(&buf[..n], now);
         for d in c.outgoing.drain(..) {
@@ -201,12 +201,12 @@ mod tests {
         let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let server = sock.local_addr().unwrap();
         let zone = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(5500)).await;
+            crate::time::sleep(Duration::from_millis(5500)).await;
             let mut sessions = std::collections::HashMap::new();
             let mut buf = vec![0u8; 4096];
             loop {
                 let (n, from) = sock.recv_from(&mut buf).await.unwrap();
-                let now = Instant::now();
+                let now = eq_clock::real::now();
                 let c = sessions.entry(from).or_insert_with(|| {
                     Connection::new_server(&buf[..n], 1, now, Opts::default()).unwrap()
                 });
@@ -225,12 +225,12 @@ mod tests {
     struct Pair {
         c: Connection,
         s: Connection,
-        now: Instant,
+        now: std::time::Instant,
     }
 
     impl Pair {
         fn new() -> Pair {
-            let now = Instant::now();
+            let now = eq_clock::real::now();
             let mut c = Connection::new_client(0x0102_0304, now);
             let req = c.outgoing.remove(0);
             let s = Connection::new_server(&req, 0xfeed_beef, now, Opts::default()).unwrap();

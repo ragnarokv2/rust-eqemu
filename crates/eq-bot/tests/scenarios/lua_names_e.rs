@@ -78,7 +78,7 @@ async fn bucket(st: &Stack, key: &str) -> Option<String> {
         if v.is_some() {
             return v;
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        eq_bot::time::sleep(Duration::from_millis(250)).await;
     }
     None
 }
@@ -145,7 +145,7 @@ fn hand_ins_collected_items_and_the_item_and_spell_of_a_script() {
             st.enter(&mut gm, name).await;
             let dummy = spawn_dummy(&mut gm, 1900094, "Dummy_NamesE").await;
             gm.target_id(dummy);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             // the ration is taken by eq.handin, the flask is not on its list; the script goes on after
             // eq.send_player_handin_event both times
             hand_in(&gm, u32::from(dummy), 23).await;
@@ -167,22 +167,22 @@ fn hand_ins_collected_items_and_the_item_and_spell_of_a_script() {
             let removed = bucket(&st, "namese:removed").await.expect("the removal");
             assert_eq!(before, removed, "the removal reports the count it took");
             assert_eq!(before, "2", "the two rations in the bags");
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             gm.say("#namescount 2");
             assert_eq!(bucket(&st, "namese:count2").await.as_deref(), Some("0"));
             // the item click: the script of the item reads the clicked item; an encounter that registered a
             // handler hears it until it unloads
             gm.say("#namesload");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             click(&gm, 28);
             assert_eq!(
                 bucket(&st, "namese:qitem").await.as_deref(),
                 Some("7883 28")
             );
             assert_eq!(bucket(&st, "namese:enc").await.as_deref(), Some("1"));
-            tokio::time::sleep(Duration::from_secs(4)).await;
+            eq_bot::time::sleep(Duration::from_secs(4)).await;
             gm.say("#namesunload");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             click(&gm, 28);
             let mut clicks = None;
             for _ in 0..40 {
@@ -190,7 +190,7 @@ fn hand_ins_collected_items_and_the_item_and_spell_of_a_script() {
                 if clicks.as_deref() == Some("2") {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                eq_bot::time::sleep(Duration::from_millis(250)).await;
             }
             assert_eq!(
                 clicks.as_deref(),
@@ -205,7 +205,7 @@ fn hand_ins_collected_items_and_the_item_and_spell_of_a_script() {
             // the spell script reads its spell
             let me = gm.with_model(|m| m.me.id);
             gm.target_id(me);
-            tokio::time::sleep(Duration::from_millis(800)).await;
+            eq_bot::time::sleep(Duration::from_millis(800)).await;
             gm.say("#castspell 202");
             assert_eq!(bucket(&st, "namese:qspell").await.as_deref(), Some("202"));
             gm.camp(Duration::from_millis(500)).await.expect("camp");

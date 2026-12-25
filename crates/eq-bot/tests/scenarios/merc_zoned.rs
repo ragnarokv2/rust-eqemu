@@ -50,7 +50,7 @@ end\n";
                 cmd.extend_from_slice(&v.to_le_bytes());
             }
             gm.send_raw(ops::OP_MercenaryCommand, cmd);
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
             gm.say("mercstance");
             gm.wait_until(
                 |m| m.texts.iter().any(|t| t == "MERCSTANCE 3"),
@@ -82,7 +82,7 @@ end\n";
             .await
             .expect("the owner zoned");
             // `Mercs:SuspendIntervalMS`: a merc cannot be unsuspended at once; the zone change took part of it
-            tokio::time::sleep(Duration::from_secs(10)).await;
+            eq_bot::time::sleep(Duration::from_secs(10)).await;
             gm.with_model(|m| {
                 assert!(
                     !m.spawns.values().any(|s| s.info.name == name),

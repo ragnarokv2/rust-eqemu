@@ -30,7 +30,7 @@ async fn bucket(st: &Stack, key: &str) -> Option<String> {
         if v.is_some() {
             return v;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_bot::time::sleep(Duration::from_millis(200)).await;
     }
     None
 }
@@ -48,7 +48,7 @@ fn write_player() -> std::path::PathBuf {
 fn group7_environmental_damage_event() {
     run_with(vec![], |st| async move {
         let global = write_player();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("envevbot", "Envevbot").await;
         st.enter(&mut bot, "Envevbot").await;
         let mut b = vec![0u8; 39];
@@ -71,7 +71,7 @@ fn group7_inspect_event() {
     ];
     run_with(tweaks, |st| async move {
         let global = write_player();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut gm = st.new_gm("inspectgm", "Inspectgm").await;
         st.enter(&mut gm, "Inspectgm").await;
         let known: std::collections::HashSet<u16> =
@@ -87,7 +87,7 @@ fn group7_inspect_event() {
             .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
             .unwrap();
         gm.target_id(chest);
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         gm.send_raw(ops::OP_LDoNInspect, vec![]);
         let v = bucket(&st, "g7e:inspect").await.expect("the inspect event");
         assert!(v.starts_with("a_g_chest"), "{v}");

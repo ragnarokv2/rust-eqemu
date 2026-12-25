@@ -25,7 +25,7 @@ pub async fn seed_position(ctx: &Ctx, name: &str) -> bool {
 /// The stats button: OP_PopupResponse with POPUPID_UPDATE_SHOWSTATSWINDOW, answered by the report as a popup
 /// (OP_OnLevelMessage). Returns the report as lines of text (the table cells and the lines of a row side by side).
 pub async fn stats_window(bot: &mut Bot) -> Vec<String> {
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let before = bot.op_count(eq_rof2::ops::OP_OnLevelMessage);
     let mut b = vec![];
     b.extend(0u32.to_le_bytes());
@@ -38,7 +38,7 @@ pub async fn stats_window(bot: &mut Bot) -> Vec<String> {
             Duration::from_secs(5),
         )
         .await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     if !got {
         return vec!["no stats window".into()];
     }
@@ -392,7 +392,7 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
         .expect("login");
     let from = mark(&cap);
     let r = bot.enter_world(name).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let mut out = vec![];
     if let Err(e) = &r {
         out.push(Obs {
@@ -452,7 +452,7 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
         });
     }
     let _ = bot.camp(Duration::from_millis(300)).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     out.push(Obs {
         label: format!("rows {}", p.label),
         entries: vec![],
@@ -464,15 +464,15 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
 /// A bit more than the zone's 6 second tick: the C++ recalculates the attack rating, the maximums and the regeneration
 /// on that tick (`Client::Process`), so a window asked for sooner shows a state that depends on where the tick fell.
 async fn settle() {
-    tokio::time::sleep(Duration::from_millis(6600)).await;
+    eq_bot::time::sleep(Duration::from_millis(6600)).await;
 }
 
 /// What a client does to move an item: up to the cursor (slot 33), then down to where it goes.
 async fn put_on(bot: &Bot, from: u32, to: u32) {
     bot.move_item_slot(from, 33, 0);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     bot.move_item_slot(33, to, 0);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
 }
 
 /// What `sitem` tries one at a time: a column of `items` and the item that has the most of it among those every race
@@ -627,7 +627,7 @@ pub async fn items(ctx: &Ctx) -> Vec<Obs> {
             });
             continue;
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         eprintln!(
             "diff_stats sitem: {label}: the bot's inventory {:?}",
             bot.with_model(|m| m.inv.clone())
@@ -682,7 +682,7 @@ pub async fn items(ctx: &Ctx) -> Vec<Obs> {
             notes: window_lines(&since(&cap, from, "zone")),
         });
         let _ = bot.camp(Duration::from_millis(300)).await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
     }
     obs
 }

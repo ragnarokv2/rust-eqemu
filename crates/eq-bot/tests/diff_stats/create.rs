@@ -346,7 +346,7 @@ async fn odd(ctx: &Ctx, all: &[Combo], obs: &mut Vec<Obs>) {
         let from = mark(&cap);
         for (op, body) in sends {
             let _ = bot.world_send(*op, body);
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            eq_bot::time::sleep(Duration::from_millis(400)).await;
         }
         let closed = bot.world_closed(Duration::from_secs(2)).await;
         obs.push(Obs {

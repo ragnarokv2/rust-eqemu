@@ -17,6 +17,7 @@ pub mod net;
 pub mod procstat;
 pub mod scenario;
 pub mod soak;
+pub mod time;
 pub mod wire;
 
 pub use bot::{Bot, BotError, CharSpec, Config, Events};

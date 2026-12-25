@@ -221,7 +221,7 @@ fn sweep_blocking(user: &str, name: &str, list: &'static [eq_rof2::EmuOp]) {
         for (i, op) in list.iter().enumerate() {
             for sz in SIZES {
                 gm.send_raw(*op, vec![0u8; *sz]);
-                tokio::time::sleep(Duration::from_millis(60)).await;
+                eq_bot::time::sleep(Duration::from_millis(60)).await;
             }
             gm_say(&gm, "#loc", "Location for")
                 .await

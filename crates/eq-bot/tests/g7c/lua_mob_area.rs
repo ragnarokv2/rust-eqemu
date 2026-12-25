@@ -303,7 +303,7 @@ fn group7c_mob_area_damage_calls() {
     ];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();
         let mut gm = st.new_gm("areagm", "Hategm").await;
         st.enter(&mut gm, "Hategm").await;
@@ -324,7 +324,7 @@ fn group7c_mob_area_damage_calls() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the NPC script never answered");
         let mut bad = Vec::new();

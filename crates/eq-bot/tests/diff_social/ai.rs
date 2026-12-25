@@ -122,7 +122,7 @@ fn aggro_script(c: &mut Ctx) -> Fut<'_> {
     Box::pin(async move {
         let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
         // the NPCs scan for somebody to fight on their own timers
-        tokio::time::sleep(Duration::from_secs(25)).await;
+        eq_bot::time::sleep(Duration::from_secs(25)).await;
         c.step("stand").await;
         observe(c, &offsets(AGGRO_NPCS), start, "");
         Ok(())
@@ -226,7 +226,7 @@ const ASSIST_NPCS: &[Def] = &[
 fn assist_script(c: &mut Ctx) -> Fut<'_> {
     Box::pin(async move {
         let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
-        tokio::time::sleep(Duration::from_secs(8)).await;
+        eq_bot::time::sleep(Duration::from_secs(8)).await;
         c.step("quiet").await;
         observe(c, &offsets(ASSIST_NPCS), start, "before ");
         let id = c.npc_id(0, "Victim").ok_or("no victim")?;
@@ -237,11 +237,11 @@ fn assist_script(c: &mut Ctx) -> Fut<'_> {
             .await
             .map_err(|e| format!("walk to the victim: {e}"))?;
         c.bots[0].target_id(id);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         c.bots[0].auto_attack(true);
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         c.bots[0].auto_attack(false);
-        tokio::time::sleep(Duration::from_secs(15)).await;
+        eq_bot::time::sleep(Duration::from_secs(15)).await;
         c.step("pulled").await;
         observe(c, &offsets(ASSIST_NPCS), start, "after ");
         Ok(())
@@ -312,13 +312,13 @@ fn flee_script(c: &mut Ctx) -> Fut<'_> {
                 .await
                 .map_err(|e| format!("walk to {name}: {e}"))?;
             c.bots[0].target_id(id);
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
             // hate first (#damage adds none the NPC would answer), then the hit points down by the GM command
             c.bots[0].auto_attack(true);
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500)).await;
             c.bots[0].auto_attack(false);
             c.bots[0].say("#damage 600");
-            tokio::time::sleep(Duration::from_secs(8)).await;
+            eq_bot::time::sleep(Duration::from_secs(8)).await;
             observe(c, &[(name, *off)], start, "at 40% ");
             // Not to 250 of 1000: that is the edge of a 25 % step of `hp_bucket`, so whether the bot's one swing had
             // landed (it only faces Fleepercent) decided the note, on either stack. Below `Combat:FleeHPRatio` (25)
@@ -330,7 +330,7 @@ fn flee_script(c: &mut Ctx) -> Fut<'_> {
                 _ => ("#damage 100", "at 30% "),
             };
             c.bots[0].say(damage);
-            tokio::time::sleep(Duration::from_secs(8)).await;
+            eq_bot::time::sleep(Duration::from_secs(8)).await;
             observe(c, &[(name, *off)], start, label);
             c.step(&format!("fought {name}")).await;
         }
@@ -395,7 +395,7 @@ fn leash_script(c: &mut Ctx) -> Fut<'_> {
         let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
         let z = c.bots[0].with_model(|m| m.me.z);
         // they aggro the bot where it stands; then it walks away, far past the leash
-        tokio::time::sleep(Duration::from_secs(12)).await;
+        eq_bot::time::sleep(Duration::from_secs(12)).await;
         c.step("pulled").await;
         for step in 1..=6 {
             c.bots[0]
@@ -408,12 +408,12 @@ fn leash_script(c: &mut Ctx) -> Fut<'_> {
                 .await
                 .map_err(|e| format!("walk away: {e}"))?;
         }
-        tokio::time::sleep(Duration::from_secs(25)).await;
+        eq_bot::time::sleep(Duration::from_secs(25)).await;
         c.step("far away").await;
         tethered_home(c, start).await;
         observe(c, &offsets(LEASH_NPCS), start, "far ");
         // and it stands there long enough for the leashed ones to be home again
-        tokio::time::sleep(Duration::from_secs(25)).await;
+        eq_bot::time::sleep(Duration::from_secs(25)).await;
         c.step("later").await;
         tethered_home(c, start).await;
         observe(c, &offsets(LEASH_NPCS), start, "later ");

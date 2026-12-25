@@ -144,7 +144,7 @@ fn a_bot_script_applies_spells_reads_stats_and_deletes_its_bot() {
                 "{none}"
             );
             owner.say("buff");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let all = ask("has", "HAS ").await;
             assert!(
                 all.contains("courage=true dexterous=true strength=true"),
@@ -152,7 +152,7 @@ fn a_bot_script_applies_spells_reads_stats_and_deletes_its_bot() {
             );
             // a duration of one tick (6 s) for each
             owner.say("short");
-            tokio::time::sleep(Duration::from_secs(14)).await;
+            eq_bot::time::sleep(Duration::from_secs(14)).await;
             let gone = ask("has", "HAS ").await;
             assert!(
                 gone.contains("courage=false dexterous=false strength=false"),
@@ -164,7 +164,7 @@ fn a_bot_script_applies_spells_reads_stats_and_deletes_its_bot() {
                 "{alone}"
             );
             owner.group_invite("Botspell");
-            tokio::time::sleep(Duration::from_secs(3)).await;
+            eq_bot::time::sleep(Duration::from_secs(3)).await;
             let grouped = ask("group", "GROUP ").await;
             assert!(
                 grouped.contains("grouped=true valid=true count=2"),
@@ -174,7 +174,7 @@ fn a_bot_script_applies_spells_reads_stats_and_deletes_its_bot() {
             let reload = ask("reload", "RELOAD ").await;
             assert!(reload.contains("spells=false"), "{reload}");
             owner.say("delete");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let p = st.prefix.clone();
             let left: Option<u64> = st
                 .conn()

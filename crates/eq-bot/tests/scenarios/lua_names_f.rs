@@ -71,7 +71,7 @@ async fn until<T: mysql_async::prelude::FromRow + PartialEq + std::fmt::Debug + 
         if got == want {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        eq_bot::time::sleep(Duration::from_millis(250)).await;
     }
     got
 }
@@ -93,8 +93,10 @@ fn zone_wide_calls_of_a_script() {
          (99101, '{short}', 99101, 'names here', 1440, 0, 12, 1, 1, 4000, 0, 0, 1, 0), \
          (99102, 'qeynos2', 99102, 'names there', 1440, 0, 12, 1, 1, 4000, 0, 0, 1, 0)"
             .to_string(),
-        "INSERT INTO {p}instance_list (id, zone, version, is_global, start_time, duration, never_expires) VALUES (6001, 2, 0, 0, UNIX_TIMESTAMP(), 3600, 1)"
-            .to_string(),
+        format!(
+            "INSERT INTO {{p}}instance_list (id, zone, version, is_global, start_time, duration, never_expires) VALUES (6001, 2, 0, 0, {}, 3600, 1)",
+            eq_clock::sql_unix_time()
+        ),
     ];
     run_with_quests(
         tweaks,
@@ -141,7 +143,7 @@ fn zone_wide_calls_of_a_script() {
                 if logged {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                eq_bot::time::sleep(Duration::from_millis(250)).await;
             }
             eq_log::instance().capture_console(None);
             assert!(logged, "the zone logs the missing webhook");
@@ -164,7 +166,7 @@ fn zone_wide_calls_of_a_script() {
                 "a consider is answered"
             );
             a.say("clear");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let replies = a.op_count(ops::OP_Consider);
             consider(&a, dummy);
             assert!(
@@ -180,7 +182,7 @@ fn zone_wide_calls_of_a_script() {
                 "the script hears the cleared opcode"
             );
             a.say("map");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let replies = a.op_count(ops::OP_Consider);
             consider(&a, dummy);
             assert!(
@@ -224,7 +226,7 @@ fn zone_wide_calls_of_a_script() {
             .await
             .expect("the group invite");
             b.group_accept("Namesfa");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             b.say("flaggroup");
             let q = format!(
                 "SELECT COUNT(*) FROM {p}instance_list_player WHERE id = 6001 AND charid = {b_id}"
@@ -242,9 +244,9 @@ fn zone_wide_calls_of_a_script() {
                 .await
                 .unwrap();
             a.group_disband();
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             a.raid_invite("Namesfb");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             b.raid_accept("Namesfa");
             a.wait_until(|m| m.raid.contains_key("Namesfb"), Duration::from_secs(10))
                 .await

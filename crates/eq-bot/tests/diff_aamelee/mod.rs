@@ -78,7 +78,7 @@ async fn gm_member(cfg: Config, spec: &CharSpec) -> Result<(Bot, String), String
     )
     .await
     .map_err(|e| format!("b npcs: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     Ok((b, spec.name))
 }
 
@@ -284,9 +284,9 @@ fn is_regen_report(e: &diff::Entry) -> bool {
 /// its window of about 3 s holds none of its own, on either stack. False when none came (a class with no mana).
 async fn wait_for_regen_tic(cap: &Capture, limit: Duration) -> bool {
     let from = cap.lock().unwrap().len();
-    let end = tokio::time::Instant::now() + limit;
-    while tokio::time::Instant::now() < end {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    let end = eq_clock::real::now() + limit;
+    while eq_clock::real::now() < end {
+        eq_bot::time::sleep(Duration::from_millis(50)).await;
         let seen = diff::trace(&cap.lock().unwrap()[from..])
             .iter()
             .any(is_regen_report);
@@ -356,7 +356,7 @@ pub async fn step(
     .await
     .map_err(|e| format!("no invite: {e}"))?;
     b.group_accept(&name_a);
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    eq_bot::time::sleep(Duration::from_millis(1500)).await;
     let npc = super::walk_to_npc(bot, "Dummy", 4.0).await?;
     let me = u32::from(bot.with_model(|m| m.me.id));
     let (home, npc_pos) = bot.with_model(|m| {
@@ -384,9 +384,9 @@ pub async fn step(
         // from none (the member, a GM, nukes them by target: the character, itself, the Dummy)
         for who in [me as u16, id_b, npc] {
             b.target_id(who);
-            tokio::time::sleep(Duration::from_millis(350)).await;
+            eq_bot::time::sleep(Duration::from_millis(350)).await;
             b.say("#nukebuffs");
-            tokio::time::sleep(Duration::from_millis(350)).await;
+            eq_bot::time::sleep(Duration::from_millis(350)).await;
         }
         if let Err(e) = bot
             .move_to_and_wait(spot.0, spot.1, spot.2, Duration::from_secs(20))
@@ -400,17 +400,17 @@ pub async fn step(
         bot.face(npc_pos.0, npc_pos.1);
         let t = target_of(r, me, u32::from(npc));
         bot.target_id(t as u16);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         // start just after a regen tic: the tics of the two stacks fall at their own phases, and a tic inside the window
         // is a mana report with the casting spell id, a buff tic (offset 19 of OP_BuffCreate), an HP update
         if tics {
             tics = wait_for_regen_tic(cap, Duration::from_secs(7)).await;
         }
         let start = cap.lock().unwrap().len();
-        let t0 = std::time::Instant::now();
+        let t0 = eq_clock::Instant::now();
         bot.aa_activate(r.rank_id, t);
         let wait = 3000 + u64::from(r.cast_time);
-        tokio::time::sleep(Duration::from_millis(wait)).await;
+        eq_bot::time::sleep(Duration::from_millis(wait)).await;
         let mid = cap.lock().unwrap().len();
         let timeline: Vec<String> = {
             let c = cap.lock().unwrap();
@@ -439,7 +439,7 @@ pub async fn step(
             .collect::<Vec<_>>();
         let second = if r.recast >= 10 {
             bot.aa_activate(r.rank_id, t);
-            tokio::time::sleep(Duration::from_millis(1200)).await;
+            eq_bot::time::sleep(Duration::from_millis(1200)).await;
             let end = cap.lock().unwrap().len();
             // a refused activation is a message; regen tics and fades inside a second are no part of it
             Some(
@@ -462,7 +462,7 @@ pub async fn step(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert((class, rust), windows);
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     Ok(())
 }

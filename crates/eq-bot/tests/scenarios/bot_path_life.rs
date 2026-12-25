@@ -101,7 +101,7 @@ fn bots_of_every_class_group_zone_survive_a_disconnect_and_a_death() {
                 if rows == i + 2 {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                eq_bot::time::sleep(Duration::from_millis(100)).await;
             }
             assert_eq!(rows, i + 2, "{name} joined the group");
         }
@@ -125,12 +125,12 @@ fn bots_of_every_class_group_zone_survive_a_disconnect_and_a_death() {
             )
             .await
             .unwrap_or_else(|_| panic!("after zoning only {:?}", spawned(&owner)));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(spawned(&owner).len(), grouped.len(), "the others camped");
 
         // no camp: the client is gone
         drop(owner);
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         let mut owner = eq_bot::Bot::connect(st.config()).await.expect("connect");
         owner
             .login("pathowner", "pathownerpw")
@@ -161,7 +161,7 @@ fn bots_of_every_class_group_zone_survive_a_disconnect_and_a_death() {
             .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
             .await
             .expect("the owner is back");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         if !spawned(&owner).contains(&"Pathwar") {
             spawn(&owner, "Pathwar").await;
         }
@@ -174,11 +174,11 @@ fn bots_of_every_class_group_zone_survive_a_disconnect_and_a_death() {
                 .unwrap()
         });
         owner.target_id(bot as _);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         owner.say("^delete confirm");
         heard(&owner, "Successfully deleted bot 'Pathwar'").await;
         owner.say("^spawn Pathwar");
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert!(!spawned(&owner).contains(&"Pathwar"));
     });
 }
@@ -232,13 +232,13 @@ fn a_bot_stays_its_owners_through_a_death_with_a_corpse() {
         .expect("the reaper sees its target");
         let target = gm.with_model(|m| m.spawn_by_name("Mortal").unwrap().info.id);
         gm.target_id(target as _);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         gm.say("#kill");
         owner
             .wait_until(|m| m.me.id != id && m.zoned_in(), Duration::from_secs(30))
             .await
             .expect("the owner died, left a corpse and is back with another id");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let bots = |b: &eq_bot::Bot| {
             b.with_model(|m| {
                 m.spawns
@@ -250,14 +250,14 @@ fn a_bot_stays_its_owners_through_a_death_with_a_corpse() {
         // this client comes back through a zone change, which camps an ungrouped bot: none is left behind
         assert_eq!(bots(&gm), 0, "no Pathwar stays at the corpse");
         spawn(&owner, "Pathwar").await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(bots(&gm), 1, "one Pathwar in the zone");
 
         owner.say("^inventoryremove 2 byname Pathwar");
         heard(&owner, "I have unequipped").await;
         owner.say("^inventoryremove 2 byname Pathwar");
         heard(&owner, "already unequipped").await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let caps: Option<u32> = c
             .query_first(format!(
                 "SELECT COUNT(*) FROM {p}inventory WHERE item_id = {CAP}"
@@ -274,7 +274,7 @@ fn a_bot_stays_its_owners_through_a_death_with_a_corpse() {
             )
             .await
             .expect("the owner zoned");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         assert_eq!(bots(&gm), 0, "the bot left with its owner");
     });
 }

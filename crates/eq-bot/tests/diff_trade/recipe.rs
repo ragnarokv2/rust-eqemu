@@ -555,7 +555,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
         let from = mark(cap);
         put(bot, bag(24, at), bag(24, at + 1)).await;
         bot.combine_world();
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let t = since(cap, from);
         let failed = outcome(&t) == Some(336);
         if failed || tries == 2 {

@@ -1,7 +1,7 @@
 //! The scenarios `eq-bot-run` runs, in order, on one bot session. Each returns a short detail
 //! string on success. Add one by adding a name to `ALL` and an arm to `run_one`.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::bot::{Bot, BotError, Config};
 use crate::model::Event;
@@ -388,7 +388,7 @@ pub async fn run(names: &[&str], c: &mut Ctx) -> Vec<Outcome> {
             });
             continue;
         }
-        let t0 = Instant::now();
+        let t0 = eq_clock::real::now();
         let r = run_one(n, c).await;
         failed = r.is_err();
         out.push(Outcome {

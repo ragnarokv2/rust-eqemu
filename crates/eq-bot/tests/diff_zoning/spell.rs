@@ -115,7 +115,7 @@ async fn cast(
         let from = mark(cap);
         let me = bot.with_model(|m| m.me.id);
         bot.target_id(me);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         bot.cast_spell(spell, u32::from(me), gem);
         // a Translocate asks for an answer before the client moves
         if spell == 1336 {
@@ -125,7 +125,7 @@ async fn cast(
                     if let Some(e) = t.iter().rev().find(|e| e.op == "OP_Translocate" && !e.sent) {
                         return Some(e.body.clone());
                     }
-                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    eq_bot::time::sleep(Duration::from_millis(250)).await;
                 }
                 None
             }
@@ -143,7 +143,7 @@ async fn cast(
             return Ok(from);
         }
         // the spell bar frees itself after a fizzle; the mana is plentiful
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
     }
     Err(format!(
         "spell {spell} did not take effect; {}; messages {:?}",
@@ -193,7 +193,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
         if to != 0 {
             in_zone(bot, to, 0, 40).await?;
         } else {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
         }
         let mut n = notes(&name).await;
         n.push(here(bot));

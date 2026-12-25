@@ -415,7 +415,7 @@ async fn saved_points(st: &Stack, bot: Bot, name: &str, points: i64) {
             if got == points {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            eq_bot::time::sleep(Duration::from_millis(100)).await;
             got = value(st, &sql).await;
         }
         assert_eq!(got, points, "{name} {column}");
@@ -538,9 +538,9 @@ fn ldon_the_portal_takes_the_group_with_the_stone_and_no_one_else() {
         // a stranger with a stone: the door does nothing, and asking for the instance outright does not either
         fetch_stone(&stranger).await;
         stranger.click_door(GUKTOP.door);
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         stranger.zone_to(KILL.zone_id as u16, instance);
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         let (zone, inside) = stranger.with_model(|m| (u32::from(m.me.zone_id), m.me.instance));
         assert!(
             zone != KILL.zone_id && inside != instance,
@@ -677,7 +677,7 @@ fn ldon_an_assassination_is_won_by_killing_the_boss_that_the_kills_bring() {
         let names = ["Slaylead", "Slaymate"];
         let [lead, mate] = started(&st, ASSASSINATE, names).await;
         kill(&lead, "Witness").await;
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(npc(&lead, "Lokta"), None, "no boss after one kill of two");
         kill(&lead, "Witness").await;
         let boss = seen(&lead, "Lokta").await;
@@ -760,12 +760,12 @@ fn ldon_a_rescue_is_won_by_leading_the_captive_to_the_way_in() {
                 .await
                 .expect("targeted");
             lead.say("Hail, Crakush");
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
         };
         // with a guard near, the captive stays
         hail().await;
         lead.move_to(RESCUE.dest[0], RESCUE.dest[1], RESCUE.dest[2]);
-        tokio::time::sleep(Duration::from_secs(8)).await;
+        eq_bot::time::sleep(Duration::from_secs(8)).await;
         assert_eq!(
             npc(&lead, "Crakush"),
             Some(captive),
@@ -1083,12 +1083,12 @@ fn ldon_a_second_adventure_and_the_leaderboard_after_a_win() {
 
         // as upstream: what world sends about a finished adventure names no player, so the zone drops it
         // and takes whoever has not zoned since for still on it: their next request goes unanswered
-        tokio::time::sleep(Duration::from_millis(5500)).await;
+        eq_bot::time::sleep(Duration::from_millis(5500)).await;
         let answers =
             || [ops::OP_AdventureInfo, ops::OP_AdventureDetails].map(|o| lead.op_count(o));
         let said = answers();
         request(&lead, 0).await;
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         assert_eq!(answers(), said);
 
         // the one who walks out asks: the dungeon just won is not offered again
@@ -1096,7 +1096,7 @@ fn ldon_a_second_adventure_and_the_leaderboard_after_a_win() {
         request(&mate, 2).await;
         hears(&mate, "The number of adventures returned was zero.").await;
         // any other kind, at once (one request every 5 seconds): the boss adventure of the other template
-        tokio::time::sleep(Duration::from_millis(5500)).await;
+        eq_bot::time::sleep(Duration::from_millis(5500)).await;
         accept(&mate).await;
         for b in [&lead, &mate] {
             told_soon(b, ops::OP_AdventureUpdate, &[0, ASSASSINATE.count]).await;
@@ -1176,7 +1176,7 @@ fn ldon_a_world_restart_loses_the_running_adventure() {
         back(&st, names).await;
         let updates = told(&lead, ops::OP_AdventureUpdate).len();
         kill(&lead, "Witness").await;
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
         assert_eq!(told(&lead, ops::OP_AdventureUpdate).len(), updates);
         assert!(told(&lead, ops::OP_AdventureFinish).is_empty());
         stats(&st, &names, 0, 0).await;
@@ -1207,7 +1207,7 @@ fn ldon_a_world_restart_loses_the_running_adventure() {
         // a fresh login drops the group (upstream's too); the other member still holds the old
         // one, leaves it, and they group again
         mate.group_disband();
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         group(&mut lead, names[0], &mut mate, names[1]).await;
         accept(&lead).await;
         assert!(
@@ -1257,7 +1257,7 @@ fn ldon_walking_out_and_dying_keep_the_adventure() {
 
         leave_dungeon(&lead, GUKTOP).await;
         // long enough for the empty instance to shut down
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         let since = lead.op_count(ops::OP_AdventureData);
         lead.click_door(GUKTOP.door);
         arrives(&lead, KILL.zone_id).await;
@@ -1269,7 +1269,7 @@ fn ldon_walking_out_and_dying_keep_the_adventure() {
         );
         told_soon(&lead, ops::OP_AdventureUpdate, &[1, KILL.count]).await;
         seen(&lead, "Witness").await;
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let witnesses = lead.with_model(|m| {
             let s = m.spawns.values();
             s.filter(|s| s.info.is_npc && s.info.name.contains("Witness"))

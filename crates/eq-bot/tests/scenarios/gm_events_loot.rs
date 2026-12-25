@@ -53,7 +53,7 @@ fn group7_consider_and_loot_events() {
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
         std::fs::write(global.join("global_zone.lua"), ZONE).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("quibblegm", "Quibblegm").await;
         st.enter(&mut gm, "Quibblegm").await;
@@ -75,9 +75,9 @@ fn group7_consider_and_loot_events() {
         gm.target_id(npc as u16);
         gm.send_raw(ops::OP_Consider, consider(me, npc));
         gm.say("#summon");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         gm.say("#damage 99999");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         gm.send_raw(ops::OP_ConsiderCorpse, consider(me, npc));
         let items0 = gm.op_count(ops::OP_ItemPacket);
         gm.loot_request(npc);
@@ -106,7 +106,7 @@ fn group7_consider_and_loot_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             let v = v.unwrap_or_else(|| panic!("no bucket g7l:{ev}"));
             assert!(v.contains(want), "{ev}: {v}");

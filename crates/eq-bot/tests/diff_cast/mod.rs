@@ -201,7 +201,7 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     let me = u32::from(bot.with_model(|m| m.me.id));
-    let secs = |n| tokio::time::sleep(Duration::from_secs(n));
+    let secs = |n| eq_bot::time::sleep(Duration::from_secs(n));
     match kind {
         "c_nuke_dot" => {
             for name in ["Dummy0", "Resister", "Partial"] {

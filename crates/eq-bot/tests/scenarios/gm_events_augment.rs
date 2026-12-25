@@ -62,7 +62,7 @@ fn group7_augment_events() {
         std::fs::write(items.join("1001.lua"), CAP).unwrap();
         std::fs::write(items.join("33045.lua"), AUGMENT).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Augevbot";
         let mut bot = st.new_character("augevbot", name).await;
@@ -70,7 +70,7 @@ fn group7_augment_events() {
         give(&st, name, 33, 33045, 1).await;
         st.enter(&mut bot, name).await;
         bot.send_raw(ops::OP_AugmentItem, augment(23, 0, 0));
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         bot.send_raw(ops::OP_AugmentItem, augment(23, 0, 1));
 
         let p = st.prefix.clone();
@@ -91,7 +91,7 @@ fn group7_augment_events() {
                 if v.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                eq_bot::time::sleep(Duration::from_millis(200)).await;
             }
             assert_eq!(v.as_deref(), Some(want), "{key}");
         }

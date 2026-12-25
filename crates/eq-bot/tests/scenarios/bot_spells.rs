@@ -679,7 +679,7 @@ fn an_enchanter_bot_mesmerizes_an_add_that_the_owner_hit() {
         // the bot fights the target, the owner hits the add
         owner.target_id(target);
         owner.say("^attack");
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         // (a mob a group member is attacking is engaged: the GM owner hurts the add once, which puts it on the add's hate list)
         owner.target_id(add);
         owner.say("#damage 1");
@@ -786,7 +786,7 @@ fn engaged_cast(
         if spell_type == 9 {
             // a dispel needs a buff on its target: the GM owner puts Courage (202) on the dummy (a GM may cast on anything)
             owner.say("#castspell 202");
-            tokio::time::sleep(Duration::from_secs(3)).await;
+            eq_bot::time::sleep(Duration::from_secs(3)).await;
         }
         let before = owner.with_model(begins);
         if commanded {
@@ -1101,12 +1101,12 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
         );
         answer[224..228].copy_from_slice(&1u32.to_le_bytes());
         victim.send_raw(eq_rof2::ops::OP_RezzAnswer, answer);
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         victim
             .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
             .await
             .expect("the victim is back in the zone");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         let (x1, y1) = victim.with_model(|m| (m.me.x, m.me.y));
         assert!(
             ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt() < 30.0,
@@ -1124,7 +1124,7 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
             if rezzed == Some(1) {
                 break;
             }
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
         }
         assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
     });

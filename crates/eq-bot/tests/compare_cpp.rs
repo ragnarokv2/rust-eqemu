@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eq_bot::CharSpec;
 use eq_bot::compare::{Comparison, Side};
@@ -420,7 +420,7 @@ impl Tail {
                 if last {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(500));
+                eq_clock::real::thread_sleep(Duration::from_millis(500));
             }
         });
         Tail {
@@ -457,10 +457,10 @@ fn count_in(path: &Path, needle: &str) -> usize {
 }
 
 async fn wait_until(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(secs);
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
     while !f() {
-        assert!(Instant::now() < end, "{what} within {secs} s");
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(eq_clock::real::now() < end, "{what} within {secs} s");
+        eq_bot::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
@@ -492,6 +492,11 @@ async fn start(
     host: Option<&HostPlan>,
     metrics: Option<u16>,
 ) -> Stack {
+    assert_eq!(
+        eq_clock::speed(),
+        1,
+        "the compared servers run in real time (docs/adr/0005-test-clock.md)"
+    );
     std::fs::create_dir_all(tmp.join("logs")).unwrap();
     if let Some(p) = patches {
         for f in std::fs::read_dir(p).unwrap().flatten() {
@@ -559,7 +564,7 @@ async fn start(
         std::fs::write(tmp.join(f), sodconf).unwrap();
     }
 
-    let t0 = Instant::now();
+    let t0 = eq_clock::real::now();
     if kind == Kind::Cpp {
         // the C++ zone reads items and spells from shared memory: part of its start
         let exe = format!("shared_memory{}", std::env::consts::EXE_SUFFIX);
@@ -1014,7 +1019,7 @@ fn rust_server_zone_scaling() {
         let span = (2 * zones + 10) as u16;
         // players come after the zones are up, not while they load: the connections a zone opened to load
         // are given back after `HOSTED_POOL_IDLE_SECS`
-        tokio::time::sleep(Duration::from_secs(env_num("EQBOT_SCALE_SETTLE", 15))).await;
+        eq_bot::time::sleep(Duration::from_secs(env_num("EQBOT_SCALE_SETTLE", 15))).await;
         // what the zones hold open once they are up, before any client
         let mut sampler = admin.get_conn().await.unwrap();
         let idle_conns: u64 = sampler
@@ -1022,7 +1027,7 @@ fn rust_server_zone_scaling() {
             .await
             .unwrap_or(None)
             .map_or(0, |n| n.1);
-        let (cpu0, t0) = (thread_cpu(pid), Instant::now());
+        let (cpu0, t0) = (thread_cpu(pid), eq_clock::real::now());
         let before = scrape_all(metrics_port, span);
         let mut runs = Vec::new();
         for (k, z) in rows.iter().enumerate().filter(|_| per_zone > 0) {
@@ -1065,10 +1070,11 @@ fn rust_server_zone_scaling() {
         let (mut max_conns, mut peak_clients) = (0u64, 0.0f64);
         let sampler = admin.get_conn().await.unwrap();
         let mut sampler = sampler;
-        let idle_until = Instant::now() + Duration::from_secs(secs);
-        while runs.iter().any(|r| !r.is_finished()) || Instant::now() < idle_until && per_zone == 0
+        let idle_until = eq_clock::real::now() + Duration::from_secs(secs);
+        while runs.iter().any(|r| !r.is_finished())
+            || eq_clock::real::now() < idle_until && per_zone == 0
         {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let n: Option<(String, u64)> = sampler
                 .query_first("SHOW STATUS LIKE 'Threads_connected'")
                 .await
@@ -1087,7 +1093,7 @@ fn rust_server_zone_scaling() {
             findings += rep.findings_count;
         }
         // what the zones still hold 20 s after the last client left
-        tokio::time::sleep(Duration::from_secs(20)).await;
+        eq_bot::time::sleep(Duration::from_secs(20)).await;
         let kept_conns: u64 = sampler
             .query_first::<(String, u64), _>("SHOW STATUS LIKE 'Threads_connected'")
             .await
@@ -1274,7 +1280,7 @@ fn zoning_latency() {
         let mut runs: Vec<(u16, Vec<f64>)> = Vec::new();
         let mut before: Option<String> = None;
         for hop in 0..hops {
-            tokio::time::sleep(Duration::from_millis(1500 + hop * 7 % 32)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500 + hop * 7 % 32)).await;
             let target = if hop % 2 == 0 { neighbour } else { start_zone };
             let from = capture.lock().unwrap().len();
             let mut ev = bot.events();
@@ -1302,11 +1308,11 @@ fn zoning_latency() {
                 .collect();
             runs.push((target, ms));
             if hop == 0 {
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                eq_bot::time::sleep(Duration::from_secs(1)).await;
                 before = db.query_first(&holdings).await.unwrap();
             }
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        eq_bot::time::sleep(Duration::from_secs(1)).await;
         let after: Option<String> = db.query_first(&holdings).await.unwrap();
         assert_eq!(
             before, after,

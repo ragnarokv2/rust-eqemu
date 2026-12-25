@@ -37,7 +37,7 @@ async fn forage_with_skill(
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-    tokio::time::sleep(Duration::from_millis(3000)).await;
+    eq_bot::time::sleep(Duration::from_millis(3000)).await;
     let mut bot = st.new_character(user, name).await;
     let p = st.prefix.clone();
     let mut c = st.conn().await;
@@ -55,7 +55,7 @@ async fn forage_with_skill(
         if v.is_some() {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_bot::time::sleep(Duration::from_millis(200)).await;
     }
     let _ = std::fs::remove_file(global.join("global_player.lua"));
     v

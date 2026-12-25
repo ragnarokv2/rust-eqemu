@@ -251,10 +251,10 @@ fn watch_for_missing_tables() {
 /// Wait for the threads to end, but not for ever: a zone thread that does not come back is left behind (the
 /// scenario's result is not held up by it).
 pub fn join_within(threads: impl Iterator<Item = std::thread::JoinHandle<()>>, limit: Duration) {
-    let until = std::time::Instant::now() + limit;
+    let until = eq_clock::real::now() + limit;
     for t in threads {
-        while !t.is_finished() && std::time::Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(5));
+        while !t.is_finished() && eq_clock::real::now() < until {
+            eq_clock::real::thread_sleep(Duration::from_millis(5));
         }
         if t.is_finished() {
             let _ = t.join();
@@ -319,8 +319,8 @@ async fn wait_for_start(
     needle: &str,
     secs: u64,
 ) -> bool {
-    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
-    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = eq_clock::real::timeout_at(end, rx.recv()).await {
         if l.contains(needle) {
             return true;
         }
@@ -336,8 +336,8 @@ pub async fn wait_for(
     needle: &str,
     secs: u64,
 ) {
-    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
-    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+    let end = eq_clock::real::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = eq_clock::real::timeout_at(end, rx.recv()).await {
         if l.contains(needle) {
             return;
         }
@@ -349,6 +349,7 @@ pub async fn wait_for(
 fn login_binary() -> std::path::PathBuf {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["build", "-p", "rust-login", "--message-format=json"])
+        .args(eq_bot::time::cargo_features())
         .output()
         .expect("run cargo");
     assert!(out.status.success(), "cargo build -p rust-login");
@@ -452,7 +453,7 @@ struct SlowShutdown(u64);
 
 impl rust_zone::hooks::ZoneHooks for SlowShutdown {
     fn shutdown<'a>(&'a self, _: &'a mut rust_zone::Server) -> rust_zone::hooks::Fut<'a, ()> {
-        Box::pin(tokio::time::sleep(Duration::from_millis(self.0)))
+        Box::pin(eq_bot::time::sleep(Duration::from_millis(self.0)))
     }
 }
 
@@ -923,7 +924,7 @@ end
     } else {
         zone_processes(zcfg, db_opts.into(), &pool, &prefix, zone_opts, stopped).await
     };
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
 
     Stack {
         pool,
@@ -1077,7 +1078,7 @@ impl Stack {
                 format!("{line}\r\n").into_bytes(),
             )))
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let mut out = Vec::new();
         while let Ok(b) = orx.try_recv() {
             out.extend(b);
@@ -1135,7 +1136,7 @@ impl Stack {
             if let Some(sale) = new {
                 return sale.clone();
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         panic!("no sale for {filter} since {since}: {last}");
     }
@@ -1181,7 +1182,7 @@ impl Stack {
         .await
         .unwrap();
         drop(first);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         let mut bot = Bot::connect(self.config())
             .await
             .expect("connect to loginserver");
@@ -1283,7 +1284,7 @@ where
             let before = missing_tables().len();
             f(st).await;
             // the zones are gone with the stack (`Stack::drop`); world is when its task has been dropped
-            let _ = tokio::time::timeout(Duration::from_secs(10), async {
+            let _ = eq_clock::real::timeout(Duration::from_secs(10), async {
                 while world_gone.changed().await.is_ok() {}
             })
             .await;

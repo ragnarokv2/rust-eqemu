@@ -97,14 +97,14 @@ fn group7c_client_task_calls() {
         }
         script += "end\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("ctaskbot", "Ctaskbot").await;
         st.enter(&mut bot, "Ctaskbot").await;
         let mut c = st.conn().await;
         let mut have: HashMap<String, String> = HashMap::new();
         for n in 1..=4 {
             bot.say(&format!("#g7cts{n}"));
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             bot.say(&format!("#g7ctg{n}"));
             for _ in 0..100 {
                 let rows: Vec<(String, String)> = c
@@ -120,7 +120,7 @@ fn group7c_client_task_calls() {
                 if have.contains_key(&format!("done{n}")) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                eq_bot::time::sleep(Duration::from_millis(300)).await;
             }
             assert!(
                 have.contains_key(&format!("done{n}")),

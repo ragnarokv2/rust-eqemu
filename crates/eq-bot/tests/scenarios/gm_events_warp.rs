@@ -24,7 +24,7 @@ fn group7_warp_event() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut bot = st.new_character("warpevbot", "Warpevbot").await;
         st.enter(&mut bot, "Warpevbot").await;
@@ -36,7 +36,7 @@ fn group7_warp_event() {
             );
         };
         update(1.0, 1000);
-        tokio::time::sleep(Duration::from_millis(3200)).await;
+        eq_bot::time::sleep(Duration::from_millis(3200)).await;
         update(5000.0, 1001);
 
         let p = st.prefix.clone();
@@ -48,7 +48,7 @@ fn group7_warp_event() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(v.as_deref(), Some("1"));
         let _ = std::fs::remove_file(global.join("global_player.lua"));

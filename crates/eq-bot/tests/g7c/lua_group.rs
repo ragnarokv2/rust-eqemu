@@ -27,7 +27,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -99,7 +99,7 @@ end
             .await
             .unwrap();
         }
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut a, "Grpone").await;
         st.enter(&mut b, "Grptwo").await;
         let mut ev_b = b.events();
@@ -111,7 +111,7 @@ end
         .await
         .expect("group invite");
         b.group_accept("Grpone");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
 
         let mut bad: Vec<String> = Vec::new();
         fn check(
@@ -151,7 +151,7 @@ end
         // roles given by the leader: tank (2), assist (1), puller (4), then the tank role taken away
         for (role, toggle) in [(1, 1), (2, 1), (3, 1), (1, 0)] {
             a.group_role("Grptwo", role, toggle);
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            eq_bot::time::sleep(Duration::from_millis(1500)).await;
         }
         a.say("#g7cg2");
         let have = wait_key(&mut c, &p, "Grpone:doneg7cg2").await;
@@ -159,7 +159,7 @@ end
 
         // SplitMoney: 100 platinum between two members
         a.say("#g7cgm");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         a.say("#g7cgm1");
         b.say("#g7cgm1");
         let have = wait_key(&mut c, &p, "Grptwo:doneg7cgm1").await;
@@ -187,7 +187,7 @@ end
 
         // GroupMessage, then SetLeader
         a.say("#g7cgl");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         if !b.with_model(|m| m.chat.iter().any(|x| x.text == "g7c-groupmsg")) {
             bad.push("GroupMessage: the member got no group line 'g7c-groupmsg'".to_string());
         }
@@ -197,7 +197,7 @@ end
 
         // TeleportGroup: the member that is not the sender goes to the point
         a.say("#g7cgt");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
+        eq_bot::time::sleep(Duration::from_millis(4000)).await;
         let (bx, by) = b.with_model(|m| (m.me.x, m.me.y));
         if (bx - 150.0).abs() > 5.0 || (by - 100.0).abs() > 5.0 {
             bad.push(format!(
@@ -207,7 +207,7 @@ end
 
         // DisbandGroup
         a.say("#g7cgd");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         a.say("#g7cgz");
         let have = wait_key(&mut c, &p, "Grpone:doneg7cgz").await;
         check(&mut bad, &have, "Grpone", "after", "true");

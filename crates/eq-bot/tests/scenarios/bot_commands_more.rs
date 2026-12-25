@@ -119,7 +119,7 @@ fn the_inventory_window_lists_the_cap_and_the_dye_changes_its_colour() {
 
         // these commands take their bot from the target (bot_appearance.cpp:235 passes no name)
         assert!(owner.target_name("Botone"));
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         let mut ev = owner.events();
         owner.say("^inventorywindow target");
         ev.wait_for(
@@ -343,7 +343,7 @@ end
             wait("script unequip 1001 1 2").await;
 
             assert!(gm.target_name("Botone"));
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
             gm.say("#castspell 202");
             let p = st.prefix.clone();
             let mut c = st.conn().await;
@@ -357,7 +357,7 @@ end
                     if v.is_some() {
                         break;
                     }
-                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    eq_bot::time::sleep(Duration::from_millis(200)).await;
                 }
                 assert_eq!(v.as_deref(), Some(want), "{ev}");
             }
@@ -494,7 +494,7 @@ fn a_bots_names_are_saved_and_a_clone_copies_them() {
             .await
             .expect("the bot is in the zone");
         assert!(owner.target_name("Botone"));
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         owner.say("^bottitle Sir");
         wait("Bot Title Saved.").await;
         owner.say("^botsuffix the_Bold");
@@ -526,7 +526,7 @@ fn a_bots_names_are_saved_and_a_clone_copies_them() {
             if clone.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(
             clone,
@@ -607,7 +607,7 @@ fn suspend_release_and_the_owner_options_are_saved() {
             if after.iter().filter(|&&(_, v)| v == 1).count() == 1 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
             after = rows(&mut c, &p).await;
         }
         assert_eq!(
@@ -652,7 +652,7 @@ fn a_bots_looks_are_saved() {
             .await
             .expect("the bot is in the zone");
         assert!(owner.target_name("Botone"));
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         owner.say("^bothaircolor 7");
         owner.say("^bothairstyle 3");
         owner.say("^boteyes 4");
@@ -689,7 +689,7 @@ fn a_bots_looks_are_saved() {
             if looks == Some((7, 3, 4, 4)) {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(
             looks,
@@ -861,7 +861,7 @@ fn the_base_settings_of_a_bot_are_saved_and_come_back() {
             "^sitmanapercent 45 byname Botone",
         ] {
             owner.say(line);
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         owner.say("^camp spawned");
         owner
@@ -971,7 +971,7 @@ fn the_spell_type_settings_of_a_bot_are_saved() {
             "^spellmaxhppct dots 77 byname Botone",
         ] {
             owner.say(line);
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         owner.say("^camp spawned");
         owner

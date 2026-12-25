@@ -56,11 +56,11 @@ pub async fn time_and_weather(side: Side, secs: u64) -> Clock {
             )]
         })
         .await?;
-        let t0 = Instant::now();
-        tokio::time::sleep(Duration::from_secs(secs)).await;
+        let t0 = eq_clock::Instant::now();
+        eq_bot::time::sleep(Duration::from_secs(secs)).await;
         drop(bot);
         let first = cap.lock().unwrap().iter().find(|c| !c.sent && op_name(c) == "OP_TimeOfDay").map(|c| c.at);
-        let unix_now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let unix_now = eq_clock::system_now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
         if let Some(f) = first {
             out.unix_first = unix_now - t0.elapsed().as_secs() as i64 + f.saturating_duration_since(t0).as_secs() as i64;
         }
@@ -238,7 +238,7 @@ pub async fn conditions(side: Side, secs: u64) -> Result<Sets, String> {
         )]
     })
     .await?;
-    let t0 = Instant::now();
+    let t0 = eq_clock::Instant::now();
     let me = bot.with_model(|m| m.me.id);
     let mut out: Sets = vec![];
     let mut last = BTreeMap::new();
@@ -262,7 +262,7 @@ pub async fn conditions(side: Side, secs: u64) -> Result<Sets, String> {
             out.push((t0.elapsed().as_secs_f64(), now.clone()));
             last = now;
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
     }
     Ok(out)
 }

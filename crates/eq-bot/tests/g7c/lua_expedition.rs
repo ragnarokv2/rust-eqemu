@@ -27,7 +27,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -109,7 +109,7 @@ function event_command(e)
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("expbot", "Expbot").await;
         st.enter(&mut bot, "Expbot").await;
         let zid: u32 = c
@@ -130,7 +130,7 @@ end
         let mut bad: Vec<String> = Vec::new();
         bot.say("#g7cx1");
         let mut have = wait_key(&mut c, &p, "doneg7cx1").await;
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let eq_ = |bad: &mut Vec<String>, have: &HashMap<String, String>, k: &str, want: &str| {
             let got = have.get(&format!("n{k}")).cloned().unwrap_or_default();
             if got != want {
@@ -159,7 +159,7 @@ end
 
         bot.say("#g7cx2");
         have.extend(wait_key(&mut c, &p, "doneg7cx2").await);
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         eq_(&mut bad, &have, "get", "true,G7c Exp");
         eq_(&mut bad, &have, "haslock", "true,false,true");
         // a lockout of 600 and a replay timer of 500 seconds, a little of which has run out
@@ -190,7 +190,7 @@ end
 
         bot.say("#g7cx3");
         have.extend(wait_key(&mut c, &p, "doneg7cx3").await);
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         // UpdateLockoutDuration(300) keeps the start and lasts 300; AddReplayLockoutDuration(100) adds to the 500
         let (boss, replay) = pair(&have, "lock2");
         if !(240..=300).contains(&boss) || !(540..=600).contains(&replay) {
@@ -201,7 +201,7 @@ end
 
         bot.say("#g7cx4");
         have.extend(wait_key(&mut c, &p, "doneg7cx4").await);
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         // AddLockoutDuration(50) on top of the 300
         range(&mut bad, &have, "lock3", 290, 350);
         let compass: Option<String> = c
@@ -255,13 +255,13 @@ function event_command(e)
 end
 "#;
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("tmplbot", "Tmplbot").await;
         st.enter(&mut bot, "Tmplbot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         bot.say("#g7cxt1");
         let have = wait_key(&mut c, &p, "doneg7cxt1").await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         let mut bad: Vec<String> = Vec::new();
         for (k, want) in [("valid", "true,G7c Template,1,3"), ("none", "false")] {
             let got = have.get(&format!("n{k}")).cloned().unwrap_or_default();

@@ -34,18 +34,18 @@ fn whisper_and_channel_messages() {
         let mut gm = st.new_gm("chatgm", "Chatgm").await;
         st.enter(&mut gm, "Chatgm").await;
         gm.say(&format!("#npctypespawn {TYPE}"));
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         // talk to the NPC (the player's target hears it)
         for _ in 0..20 {
             if gm.target_name("Oewhisperer") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         gm.say("oe-whisper");
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         gm.say("oe-chan");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let m = gm.model();
         let said: Vec<String> = m
             .chat

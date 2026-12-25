@@ -90,7 +90,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     let id = super::super::walk_to_npc(bot, "Zkiller", 2.0).await?;
     let window = bot.op_count(ops::OP_RespawnWindow);
     bot.target_id(id);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eq_bot::time::sleep(Duration::from_millis(300)).await;
     bot.auto_attack(true);
     if !bot
         .wait_op(ops::OP_RespawnWindow, window, Duration::from_secs(60))
@@ -99,7 +99,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
         return Err("the bot did not die: no respawn window".into());
     }
     bot.auto_attack(false);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     let corpse_id = bot
         .with_model(|m| m.dead.keys().next().copied())
         .ok_or("the player saw no death of its own")?;
@@ -111,7 +111,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     )
     .await
     .map_err(|e| format!("still dead after the respawn: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    eq_bot::time::sleep(Duration::from_secs(4)).await;
     w.push(Window {
         name: "respawn at the bind point in the same zone".into(),
         notes: state(&name, bot).await,
@@ -124,7 +124,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     memorize.extend(1u32.to_le_bytes());
     memorize.extend(0u32.to_le_bytes());
     bot.send_raw(ops::OP_MemorizeSpell, memorize);
-    tokio::time::sleep(Duration::from_secs(8)).await;
+    eq_bot::time::sleep(Duration::from_secs(8)).await;
     w.push(Window {
         name: "memorize the spell again after the death".into(),
         notes: notes(&name).await,
@@ -135,20 +135,20 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
     bot.move_to_and_wait(x + 45.0, y - 30.0, z, Duration::from_secs(30))
         .await
         .map_err(|e| format!("walk: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let mut from = 0;
     for _ in 0..4 {
         from = mark(cap);
         let fizzles = bot.with_model(|m| m.messages.iter().filter(|&&s| s == 173).count());
         let me = bot.with_model(|m| m.me.id);
         bot.target_id(me);
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        eq_bot::time::sleep(Duration::from_millis(500)).await;
         bot.cast_spell(3, u32::from(me), 0);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         if bot.with_model(|m| m.messages.iter().filter(|&&s| s == 173).count()) == fizzles {
             break;
         }
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        eq_bot::time::sleep(Duration::from_secs(3)).await;
     }
     w.push(Window {
         name: "Summon Corpse on itself".into(),
@@ -161,7 +161,7 @@ async fn run(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) -> Result<(), St
         ops::OP_CorpseDrag,
         drag_packet(&format!("{name}'s corpse{corpse_id}"), &name),
     );
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: "the owner drags the corpse".into(),
         notes: state(&name, bot).await,

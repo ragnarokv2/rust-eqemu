@@ -49,7 +49,7 @@ fn script(c: &mut Ctx) -> Fut<'_> {
         c.step("makeleader_b").await;
         // the new leader kicks the one it targets
         c.bots[1].target_id(ids[2]);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         c.bots[1].send_raw(eq_rof2::ops::OP_GroupDisband, disband(d, b));
         c.step("kick_c").await;
         c.bots[1].target_id(0);
@@ -74,7 +74,7 @@ fn script(c: &mut Ctx) -> Fut<'_> {
         c.step("join_c_3").await;
         // the leader leaves with itself targeted: a group of three goes with it (DelMember of the leader disbands)
         c.bots[0].target_id(ids[0]);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         c.bots[0].send_raw(eq_rof2::ops::OP_GroupDisband, disband(a, a));
         c.step("leader_leaves_three").await;
         c.bots[0].group_invite(b);

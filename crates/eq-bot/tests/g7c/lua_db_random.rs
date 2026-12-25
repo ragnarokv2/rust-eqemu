@@ -26,7 +26,7 @@ async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<Stri
         if have.contains_key(key) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
     }
     assert!(have.contains_key(key), "{key} never answered");
     have
@@ -99,15 +99,15 @@ end
 "#
         .replace("PFX", &p);
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut bot = st.new_character("dbbot", "Dbbot").await;
         st.enter(&mut bot, "Dbbot").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
 
         let mut bad: Vec<String> = Vec::new();
         bot.say("#g7cr1");
         let mut have = wait_key(&mut c, &p, "doneg7cr1").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         bot.say("#g7cr2");
         have.extend(wait_key(&mut c, &p, "doneg7cr2").await);
         let mut check = |k: &str, want: &str| {

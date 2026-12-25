@@ -51,7 +51,7 @@ fn an_npc_script_sets_and_deletes_a_quest_global_and_reads_the_faction() {
                 .expect("the character");
             let dummy = spawn_dummy(&mut gm, 1900092, "Dummy_NamesC").await;
             gm.target_id(dummy);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             // a quest global of the character, with the duration
             gm.say("set");
             let mut row = None;
@@ -65,7 +65,7 @@ fn an_npc_script_sets_and_deletes_a_quest_global_and_reads_the_faction() {
                 if row.is_some() {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                eq_bot::time::sleep(Duration::from_millis(500)).await;
             }
             assert_eq!(
                 row,
@@ -86,7 +86,7 @@ fn an_npc_script_sets_and_deletes_a_quest_global_and_reads_the_faction() {
                 if left == 0 {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                eq_bot::time::sleep(Duration::from_millis(500)).await;
             }
             assert_eq!(left, 0, "the global is deleted");
             // an NPC with no faction is indifferent (5), one of a faction that scowls at everyone is 1
@@ -115,7 +115,7 @@ fn an_npc_script_sets_and_deletes_a_quest_global_and_reads_the_faction() {
             assert_eq!(neutral, "FACTION 5");
             let raider = spawn_dummy(&mut gm, 1900093, "Raider_NamesC").await;
             gm.target_id(raider);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            eq_bot::time::sleep(Duration::from_secs(1)).await;
             let seen = ask(&gm);
             gm.wait_until(
                 move |m| m.texts.iter().filter(|t| t.starts_with("FACTION ")).count() > seen,

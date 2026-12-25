@@ -42,10 +42,10 @@ fn group7c_client_task_selector() {
     run_with_quests(tweaks, &files, |st| async move {
         let mut bot = st.new_character("selbot", "Selbot").await;
         st.enter(&mut bot, "Selbot").await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         for cmd in ["#g7ct1", "#g7ct2", "#g7ct3", "#g7ct4", "#g7ct5"] {
             bot.say(cmd);
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            eq_bot::time::sleep(Duration::from_millis(2500)).await;
         }
         let m = bot.model();
         let me = u32::from(m.me.id as u16);

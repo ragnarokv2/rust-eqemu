@@ -154,7 +154,7 @@ fn group7_shutdown_confirm_ends_the_zone() {
         // the zone ends with the command, so its own answer may never leave the socket: the effect is that the
         // zone no longer answers
         gm.say("#shutdown confirm");
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         assert!(
             gm_say(&gm, "#loc", "Location for Yourself").await.is_err(),
             "the zone is down"

@@ -144,7 +144,7 @@ async fn run(
         .await
         .map_err(|e| format!("no group invite: {e}"))?;
         b.group_accept(&name_a);
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let (fa, fb) = (mark(cap), mark(&cap_b));
         kill(bot, "Dgrb").await?;
         w.push(Window {
@@ -153,7 +153,7 @@ async fn run(
             bots: vec![since(cap, fa), since(&cap_b, fb)],
         });
         bot.group_disband();
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         // 3. in a raid
         let mut ev_b = b.events();
         bot.raid_invite(&name_b);
@@ -164,7 +164,7 @@ async fn run(
         .await
         .map_err(|e| format!("no raid invite: {e}"))?;
         b.raid_accept(&name_a);
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         let (fa, fb) = (mark(cap), mark(&cap_b));
         kill(bot, "Dgrc").await?;
         w.push(Window {
@@ -175,7 +175,7 @@ async fn run(
         Ok::<(), String>(())
     }
     .await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     res
 }

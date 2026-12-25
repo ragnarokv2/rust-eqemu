@@ -81,7 +81,7 @@ end
 "#
         );
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         let mut owner = st.new_character("hbowner", "Hbowner").await;
         st.enter(&mut owner, "Hbowner").await;
         owner.say("^create Botone 1 1 male");
@@ -175,13 +175,13 @@ end
             if have.contains_key("done2") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            eq_bot::time::sleep(Duration::from_millis(500)).await;
         }
         assert!(
             have.contains_key("done2"),
             "the dummy never answered: {have:?}"
         );
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         let mut bad: Vec<String> = Vec::new();
         let got = |k: &str| have.get(&format!("n{k}")).cloned().unwrap_or_default();
         // one bot on the list, no NPC on it, the same bot by every pick

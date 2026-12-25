@@ -68,19 +68,19 @@ fn active_speak_task_and_activity() {
         let mut c = st.conn().await;
         let mut gm = st.new_gm("speakgm", "Speakgm").await;
         st.enter(&mut gm, "Speakgm").await;
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        eq_bot::time::sleep(Duration::from_millis(2000)).await;
         for t in [TALKED, OTHER] {
             gm.say(&format!("#npctypespawn {t}"));
-            tokio::time::sleep(Duration::from_millis(1200)).await;
+            eq_bot::time::sleep(Duration::from_millis(1200)).await;
             let name = if t == TALKED { "Oetalked" } else { "Oeother" };
             for _ in 0..20 {
                 if gm.target_name(name) {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                eq_bot::time::sleep(Duration::from_millis(500)).await;
             }
             gm.say("oe-t");
-            tokio::time::sleep(Duration::from_millis(2500)).await;
+            eq_bot::time::sleep(Duration::from_millis(2500)).await;
         }
         // the NPC the task names
         assert_eq!(get(&mut c, &p, &format!("{TALKED}:task")).await, "9401");

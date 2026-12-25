@@ -779,7 +779,7 @@ impl AsyncCustom for GroundSpawns {
             }
             if i == 5 {
                 // the cap's respawn timer is 20 s: wait for it to come back (90 s at most), and say how long it took
-                let t0 = std::time::Instant::now();
+                let t0 = eq_clock::Instant::now();
                 let back =
                     |m: &eq_bot::Model| m.objects.values().any(|o| o.name.starts_with("IT63"));
                 bot.wait_until(back, std::time::Duration::from_secs(90))

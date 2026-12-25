@@ -51,7 +51,7 @@ async fn expect_caps(st: &Stack, want: (u32, u32)) {
         if caps(st).await == want {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        eq_bot::time::sleep(Duration::from_millis(100)).await;
     }
     assert_eq!(caps(st).await, want, "(owner rows, bot rows) of the cap");
 }
@@ -137,7 +137,7 @@ fn a_bot_is_equipped_through_the_trade_window_and_gives_the_item_back() {
             if platinum == 5 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            eq_bot::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(platinum, 5, "a bot keeps no coin: it comes back");
 
@@ -246,7 +246,7 @@ fn a_failed_save_neither_loses_nor_doubles_a_bots_item() {
         // the owner zones (a grouped bot comes along, `bot_zoned.rs`; this one is spawned again) and the cap is
         // still the bot's, once
         owner.zone_to(st.zid as u16, 0);
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         owner
             .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
             .await
@@ -336,7 +336,7 @@ fn an_item_a_bot_wore_stays_attuned() {
             if mine.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            eq_bot::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(mine, Some(1), "it comes back attuned");
     });

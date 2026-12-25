@@ -29,13 +29,13 @@ async fn run(
     bot.move_to_and_wait(x + 25.0, y + 10.0, z, Duration::from_secs(20))
         .await
         .map_err(|e| format!("walk: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     // /camp: the client's countdown is longer than the server's 29 s timer, which ends the session
     let f = mark(cap);
     bot.camp(Duration::from_secs(45))
         .await
         .map_err(|e| format!("camp: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    eq_bot::time::sleep(Duration::from_secs(2)).await;
     w.push(Window {
         name: "camp: the server's timer ends the session".into(),
         notes: notes(&name).await,
@@ -54,7 +54,7 @@ async fn run(
     b.enter_world(&name)
         .await
         .map_err(|e| format!("enter_world: {e}"))?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    eq_bot::time::sleep(Duration::from_secs(3)).await;
     let mut n = notes(&name).await;
     n.push(here(&b));
     w.push(Window {

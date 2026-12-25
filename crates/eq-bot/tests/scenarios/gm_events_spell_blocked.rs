@@ -34,15 +34,15 @@ fn group7_spell_blocked_event() {
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("blockedgm", "Blockedgm").await;
         st.enter(&mut gm, "Blockedgm").await;
         let me = gm.with_model(|m| m.me.id);
         gm.target_id(me);
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         gm.say("#castspell 202");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        eq_bot::time::sleep(Duration::from_millis(1500)).await;
         gm.say("#castspell 20202");
 
         let p = st.prefix.clone();
@@ -56,7 +56,7 @@ fn group7_spell_blocked_event() {
             if v.is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(
             v.as_deref(),

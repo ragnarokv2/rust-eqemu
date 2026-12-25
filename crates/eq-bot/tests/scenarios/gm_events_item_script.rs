@@ -44,14 +44,14 @@ fn group7_item_script_events() {
             std::fs::write(items.join("CHRMProgression.lua"), SCALER).unwrap();
             let player = qdir.join("quests").join("global").join("global_player.lua");
             std::fs::write(&player, PLAYER).unwrap();
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
             let mut gm = st.new_gm("itemscriptgm", "Itemscriptgm").await;
             // a cap in the bags when the character zones in: EVENT_ITEM_ENTER_ZONE of its script
             give(&st, "Itemscriptgm", 24, 1001, 1).await;
             give(&st, "Itemscriptgm", 25, 1359, 1).await;
             st.enter(&mut gm, "Itemscriptgm").await;
-            let pause = |ms| tokio::time::sleep(Duration::from_millis(ms));
+            let pause = |ms| eq_bot::time::sleep(Duration::from_millis(ms));
             gm.say("#summonitem 1001");
             pause(1500).await;
             gm.move_item((0, 33), (0, 2), 0); // to the head

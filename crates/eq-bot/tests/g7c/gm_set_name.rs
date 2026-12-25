@@ -26,7 +26,7 @@ async fn gm255(st: &Stack, user: &str, name: &str) -> eq_bot::Bot {
         .await
         .unwrap();
     drop(gm);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    eq_bot::time::sleep(Duration::from_millis(500)).await;
     let mut bot = eq_bot::Bot::connect(st.config()).await.expect("connect");
     bot.login(user, &format!("{user}pw")).await.expect("login");
     bot
@@ -39,9 +39,9 @@ fn group7b_set_name_of_a_client() {
         st.enter(&mut gm, "Namegm").await;
         let mut other = st.new_character("nameother", "Nameother").await;
         st.enter(&mut other, "Nameother").await;
-        tokio::time::sleep(Duration::from_millis(1000)).await;
+        eq_bot::time::sleep(Duration::from_millis(1000)).await;
         assert!(gm.target_name("Nameother"), "the other client is in sight");
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        eq_bot::time::sleep(Duration::from_millis(800)).await;
         says(&gm, "#set name", "Usage: #set name [Name]").await;
         says(&gm, "#set name Abc", "Unable to rename Nameother").await;
         says(

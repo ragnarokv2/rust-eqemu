@@ -52,7 +52,7 @@ pub async fn step(
         Err(e) => return Err((w, e)),
     };
     let r = run(bot, cap, &b, &cap_b, &name_b, &mut w).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    eq_bot::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     match r {
         Ok(()) => Ok(w),
@@ -111,7 +111,7 @@ async fn run(
     for (name, q) in queries {
         let (fa, fb) = (mark(cap), mark(cap_b));
         a.send_raw(ops::OP_WhoAllRequest, q);
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::time::sleep(Duration::from_millis(2500)).await;
         w.push(Window {
             name: name.into(),
             notes: vec![],

@@ -106,7 +106,7 @@ fn a_bot_script_starts_reads_and_clears_the_timers_of_its_bot() {
                 "{none}"
             );
             owner.say("start");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let seen = read(&owner);
             owner
                 .wait_until(move |m| timers(m) > seen, Duration::from_secs(10))
@@ -127,7 +127,7 @@ fn a_bot_script_starts_reads_and_clears_the_timers_of_its_bot() {
                 owner.with_model(|m| m.texts.clone())
             );
             owner.say("clear");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             let seen = read(&owner);
             owner
                 .wait_until(move |m| timers(m) > seen, Duration::from_secs(10))

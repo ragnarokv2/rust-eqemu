@@ -56,7 +56,7 @@ fn group7_player_events_of_a_gm_session() {
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), SCRIPT).unwrap();
         // the watcher has seen the file
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Eventgm";
         let mut gm = st.new_gm("eventgm", name).await;
@@ -116,7 +116,7 @@ fn group7_player_events_of_a_gm_session() {
             if n > 0 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         assert_eq!(n, 1, "the disconnect script set its bucket");
         let _ = std::fs::remove_file(global.join("global_player.lua"));

@@ -108,7 +108,7 @@ fn group7c_eq_spell_predicates() {
         }
         script += "  eq.set_data('g7c:done', '1')\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+        eq_bot::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Predbot").await;
         let mut have: HashMap<String, String> = HashMap::new();
         for _ in 0..100 {
@@ -125,7 +125,7 @@ fn group7c_eq_spell_predicates() {
             if have.contains_key("done") {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
         }
         assert!(have.contains_key("done"), "the script never finished");
         let mut bad = Vec::new();

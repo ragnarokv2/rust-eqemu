@@ -45,7 +45,7 @@ async fn bucket(st: &Stack, name: &str) -> String {
         if let Some(v) = v {
             return v;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        eq_bot::time::sleep(Duration::from_millis(200)).await;
     }
     "<none>".to_string()
 }
@@ -84,7 +84,7 @@ async fn spawn_target(st: &Stack, gm: &eq_bot::Bot) -> u16 {
         .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
         .unwrap();
     gm.target_id(npc);
-    tokio::time::sleep(Duration::from_millis(800)).await;
+    eq_bot::time::sleep(Duration::from_millis(800)).await;
     npc
 }
 
@@ -104,7 +104,7 @@ fn group7_npc_life_events() {
         ],
         |st| async move {
             let global = write_scripts();
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             let mut gm = st.new_gm("npclifegm", "Npclifegm").await;
             st.enter(&mut gm, "Npclifegm").await;
             let npc = spawn_target(&st, &gm).await;
@@ -117,7 +117,7 @@ fn group7_npc_life_events() {
                 .expect("walk next to it");
             gm.face(nx, ny);
             // one EVENT_TICK (6 s), and the 12 s that NPC::Damage's attacked timer needs before EVENT_ATTACK
-            tokio::time::sleep(Duration::from_secs(14)).await;
+            eq_bot::time::sleep(Duration::from_secs(14)).await;
             gm.auto_attack(true);
             gm.wait_until(|m| m.dead.contains_key(&npc), Duration::from_secs(60))
                 .await
@@ -155,7 +155,7 @@ fn group7_npc_slays_a_player() {
         vec!["UPDATE {p}npc_types SET mindmg = 5000, maxdmg = 5000, hp = 100000".to_string()],
         |st| async move {
             let global = write_scripts();
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            eq_bot::time::sleep(Duration::from_millis(3000)).await;
             let mut gm = st.new_gm("npcslaygm", "Npcslaygm").await;
             st.enter(&mut gm, "Npcslaygm").await;
             let npc = spawn_target(&st, &gm).await;

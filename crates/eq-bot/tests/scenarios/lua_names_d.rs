@@ -88,7 +88,7 @@ fn a_script_sends_its_client_to_the_safe_point_and_its_group_and_raid_to_zones()
             .await
             .expect("the group invite");
             b.group_accept("Namesda");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             a.say("zonegroup");
             for who in [&a, &b] {
                 who.wait_until(
@@ -100,13 +100,13 @@ fn a_script_sends_its_client_to_the_safe_point_and_its_group_and_raid_to_zones()
             }
             // eq.zone_raid: the two (no longer a group), made a raid, go together back to the start zone
             a.group_disband();
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             a.raid_invite("Namesdb");
             let mut ev = b.events();
             let _ = &mut ev;
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             b.raid_accept("Namesda");
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            eq_bot::time::sleep(Duration::from_secs(2)).await;
             a.wait_until(|m| m.raid.contains_key("Namesdb"), Duration::from_secs(10))
                 .await
                 .unwrap_or_else(|_| {

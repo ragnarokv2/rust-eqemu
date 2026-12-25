@@ -70,8 +70,8 @@ pub async fn kills(side: Side, scale: usize, secs: u64) -> Run {
             ]
         };
         let (bot, cap) = enter(&side, 0, 1, &gm).await?;
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        let end = Instant::now() + Duration::from_secs(secs);
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
+        let end = eq_clock::Instant::now() + Duration::from_secs(secs);
         // per point: the entity id now standing, and when its death was seen
         let mut id: Vec<Option<u16>> = POINTS
             .iter()
@@ -81,7 +81,7 @@ pub async fn kills(side: Side, scale: usize, secs: u64) -> Run {
         let mut done = vec![0usize; POINTS.len()];
         let mut seen = cap_len(&cap);
         let want = |p: usize| POINTS[p].3 * scale / 100;
-        while Instant::now() < end && (0..POINTS.len()).any(|p| done[p] < want(p)) {
+        while eq_clock::Instant::now() < end && (0..POINTS.len()).any(|p| done[p] < want(p)) {
             // read what came: deaths and spawns
             let fresh: Vec<Captured> = cap.lock().unwrap()[seen..].to_vec();
             seen += fresh.len();
@@ -115,15 +115,15 @@ pub async fn kills(side: Side, scale: usize, secs: u64) -> Run {
             for p in 0..POINTS.len() {
                 if let (Some(v), true) = (id[p], done[p] < want(p)) {
                     bot.target_id(v);
-                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    eq_bot::time::sleep(Duration::from_millis(250)).await;
                     bot.say("#kill");
-                    tokio::time::sleep(Duration::from_millis(700)).await;
+                    eq_bot::time::sleep(Duration::from_millis(700)).await;
                 }
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            eq_bot::time::sleep(Duration::from_millis(200)).await;
         }
         drop(bot);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         let mut c = side.db.0.get_conn().await.map_err(|e| e.to_string())?;
         run.rows = c
             .query(format!(
@@ -258,29 +258,29 @@ pub async fn restart(side: Side, wait: u64) -> Restart {
             ]
         };
         let (bot, cap) = enter(&side, 0, 1, &gm).await?;
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        eq_bot::time::sleep(Duration::from_secs(2)).await;
         // the point with the 20 s timer
         let nm = "Wrfixedb";
         let id = bot
             .with_model(|m| m.spawn_by_name(nm).map(|s| s.info.id as u16))
             .ok_or("no NPC")?;
         bot.target_id(id);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        eq_bot::time::sleep(Duration::from_millis(300)).await;
         let from = cap_len(&cap);
         bot.say("#kill");
-        tokio::time::sleep(Duration::from_millis(1000)).await;
-        let killed = Instant::now();
+        eq_bot::time::sleep(Duration::from_millis(1000)).await;
+        let killed = eq_clock::Instant::now();
         let _ = from;
         // the zone shuts down after the camp (2 s linkdead, 2 s delay), then comes back with the timer's time left
         drop(bot);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         let (bot, cap) = enter(&side, 0, 1, &gm).await?;
         let entry = bot.with_model(|m| m.spawn_by_name(nm).is_some());
         out.at_entry = entry;
         let t0 = cap_len(&cap);
         let mut back = None;
         while killed.elapsed() < Duration::from_secs(wait) {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            eq_bot::time::sleep(Duration::from_millis(300)).await;
             let seen = cap.lock().unwrap()[t0..]
                 .iter()
                 .find(|c| {
@@ -294,7 +294,7 @@ pub async fn restart(side: Side, wait: u64) -> Restart {
         }
         out.back_after = if entry { Some(0.0) } else { back };
         drop(bot);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        eq_bot::time::sleep(Duration::from_secs(5)).await;
         let mut c = side.db.0.get_conn().await.map_err(|e| e.to_string())?;
         out.row = c
             .query_first(format!(

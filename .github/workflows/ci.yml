@@ -24,3 +24,6 @@ jobs:
       - run: .github/check-doc-links.py
       # docs/ledger is what the source gives, and no count of missing units got worse (docs/ledger/README.md)
       - run: cargo run -p eq-ledger -- check
+  # security advisories, licences and crate sources (deny.toml)
+  dependencies:
+    uses: ./.github/workflows/dependencies.yml

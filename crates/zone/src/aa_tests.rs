@@ -2238,10 +2238,18 @@ async fn a_script_refund_sends_no_clear_and_no_message() {
         let (mut s, id) = a_buyer(db.clone());
         s.purchase_aa_rank(id, 500).await;
         s.cl(id).unwrap().outbox.clear();
+        // a stored rank the load left out (not usable now) is not refunded, so its row stays
+        db.raw(&format!(
+            "INSERT INTO {} (`id`, `aa_id`, `aa_value`, `charges`) VALUES ({}, 999, 1, 0)",
+            db.t("character_alternate_abilities"),
+            0x4141
+        ))
+        .await;
         s.quest_mob_set_async(id, "RefundAA", [0.0; 4]).await;
         let c = &s.entity.clients[&id];
         assert_eq!({ c.pp.aapoints }, 3, "back");
-        assert!(crate::aa::load_aa_rows(&db, 0x4141).await.is_empty());
+        let left = crate::aa::load_aa_rows(&db, 0x4141).await;
+        assert_eq!(left.iter().map(|r| r.aa_id).collect::<Vec<_>>(), [999]);
         let sent = |op| c.outbox.iter().any(|(o, _)| *o == op);
         assert!(!sent(eq_rof2::ops::OP_ClearAA), "cleared");
         assert!(!sent(eq_rof2::ops::OP_SpecialMesg), "said");

@@ -2051,23 +2051,29 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        // DeleteCharacterAAs: grant-only abilities stay. Guard: the rows go in one transaction with
+        // ResetAA's DeleteCharacterAAs: grant-only abilities stay. Guard: the rows go in one transaction with
         // the points they give back (before anything else), and, as the C++ order, again after SaveAA
         let cid = c.character_id;
-        let filter = format!(
+        let mut filter = format!(
             "`id` = {cid} AND `aa_id` NOT IN (SELECT a.first_rank_id FROM {} a WHERE a.grant_only != 0)",
             self.db.t("aa_ability")
         );
         // what RefundAA below gives back
-        let back =
+        let given: Vec<(i32, i32, i32)> =
             c.aa.ranks
                 .iter()
                 .filter_map(|(&aa, &(value, charges))| {
                     let (ability, rank) = data.ability_and_rank(aa, value as i32)?;
                     let kept = (ability.charges > 0 && charges < 1) || ability.grant_only;
-                    (!kept).then_some(rank.total_cost)
+                    (!kept).then_some((aa, rank.total_cost, ability.first_rank_id))
                 })
-                .fold(0i32, i32::wrapping_add);
+                .collect();
+        let back = given.iter().map(|g| g.1).fold(0i32, i32::wrapping_add);
+        // RefundAA alone deletes only what it gives back: a stored rank the load left out keeps its row
+        if !clear {
+            let ids: String = given.iter().map(|g| format!(",{}", g.2)).collect();
+            filter = format!("`id` = {cid} AND `aa_id` IN (0{ids})");
+        }
         let points = c.pp.aapoints.wrapping_add(back.max(0) as u32);
         if !self.delete_aa_rows(cid, &filter, Some(points)).await {
             if let Some(c) = self.cl(id) {

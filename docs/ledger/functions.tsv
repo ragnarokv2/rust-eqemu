@@ -10740,7 +10740,7 @@ zone/spell_effects.cpp Mob::ApplySpellBuff	present	crates/zone/src/bot/apply_spe
 zone/spell_effects.cpp Mob::ApplySpellEffectIllusion	present	crates/zone/src/spell_illusion.rs	-	
 zone/spell_effects.cpp Mob::BreakInvisibleSpells	present	crates/zone/src/spell_invis.rs	-	
 zone/spell_effects.cpp Mob::BuffFadeBySlot	present	crates/zone/src/buffs.rs	-	
-zone/spell_effects.cpp Mob::BuffProcess	present	crates/zone/src/spell_effects.rs	-	
+zone/spell_effects.cpp Mob::BuffProcess	present	crates/zone/src/spell_effects/ticks.rs	-	
 zone/spell_effects.cpp Mob::CalcAAFocus	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CalcFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue	present	crates/eq-formulas/src/formulas.rs	-	

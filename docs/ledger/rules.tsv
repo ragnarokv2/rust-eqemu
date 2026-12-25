@@ -388,7 +388,7 @@ Spells:AdditiveBonusWornType	present	crates/zone/src/bonuses.rs	-	int
 Spells:UseCHAScribeHack	present	crates/zone/src/gmcmd_cmds.rs	-	bool
 Spells:BuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
-Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects.rs	-	int
+Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects/ticks.rs	-	int
 Spells:SuccorFailChance	present	crates/zone/src/bind_effects.rs	-	int
 Spells:FRProjectileItem_Titanium	excluded	S4 client versions other than RoF2: the Titanium projectile item id	-	evidence.tsv
 Spells:FRProjectileItem_SOF	present	crates/zone/src/spell_projectile.rs	-	int
@@ -517,7 +517,7 @@ Combat:TauntOverAggro	present	crates/zone/src/special_attacks.rs	-	int
 Combat:TauntChanceBonus	present	crates/zone/src/special_attacks.rs	-	int
 Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
-Combat:EXPFromDmgShield	present	crates/zone/src/spell_effects.rs	-	bool
+Combat:EXPFromDmgShield	present	crates/zone/src/spell_effects/hate.rs	-	bool
 Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BerserkerFrenzyStart	present	crates/zone/src/bot/ai.rs	-	int
 Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/ai.rs	-	int

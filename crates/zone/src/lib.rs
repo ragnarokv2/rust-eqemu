@@ -368,6 +368,7 @@ pub mod writer;
 #[rustfmt::skip]
 pub mod rule_defaults;
 pub mod rules;
+mod script_commands;
 pub mod servertalk;
 pub mod spawn2;
 pub mod spawngroup;

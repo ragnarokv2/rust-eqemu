@@ -49,6 +49,7 @@ mod name_lookup_api;
 mod object_api;
 mod packet_api;
 mod recipe_api;
+mod register;
 mod saylink_inject;
 mod stat_bonuses_api;
 mod task_api;
@@ -73,6 +74,7 @@ pub use host::{
 };
 pub use mods::{ModOut, ModVal};
 pub use packet_api::unhandled_opcode_data;
+pub use register::{DEFAULT_COMMAND_STATUS, ScriptCommand};
 pub use zone_events::ZoneArgs;
 
 pub use mlua;
@@ -720,6 +722,8 @@ pub(crate) struct State {
     pub registered: HashMap<String, Vec<RegEvent>>,
     /// the Lua mods, in load order (their package names)
     pub mods: Vec<String>,
+    /// what the scripts registered (`register.rs`)
+    reg: register::Registry,
 }
 
 /// The registry name of the scripts' `__newindex` (see `Inner::watch_handlers`)
@@ -734,6 +738,8 @@ pub(crate) struct Inner {
     own_event_names: std::cell::Cell<bool>,
     /// `GetLuaModsPath()` (None: no mods)
     mods_dir: RefCell<Option<PathBuf>>,
+    /// the commands a script cannot take; kept over reloads
+    server_commands: RefCell<HashSet<String>>,
     lua: RefCell<Lua>,
     pub st: RefCell<State>,
     /// the item / entity a player event carries (loot: item and corpse, click door: the door id)
@@ -790,6 +796,7 @@ impl QuestEngine {
             ext,
             paths,
             mods_dir: RefCell::new(None),
+            server_commands: Default::default(),
             lua: RefCell::new(Lua::new()),
             st: RefCell::new(State::default()),
             player_extra: RefCell::new((None, None)),
@@ -1344,6 +1351,7 @@ impl Inner {
             st.encounters_loaded.clear();
             st.registered.clear();
             st.running.clear();
+            st.reg.clear();
         }
         // luaL_newstate + luaL_openlibs (all libraries, debug included, like upstream)
         // SAFETY: loading the debug library is what upstream does; scripts are trusted server content.
@@ -1367,6 +1375,7 @@ impl Inner {
         self.st.borrow_mut().loading = true;
         self.run_init_scripts(&lua);
         self.load_mods();
+        self.load_registering_globals();
         // as after an event: what the init scripts spawned is made once this returns
         let mut st = self.st.borrow_mut();
         st.loading = false;
@@ -1438,7 +1447,9 @@ impl Inner {
             }
             // the file is already known, so the host (which has no event snapshot here) is not asked
             let file = self.st.borrow().files.get(&package).cloned();
+            let mut registered = vec![];
             if let Some(file) = file {
+                registered = self.st.borrow_mut().reg.take(&file);
                 self.load_script(&file, &package);
             }
             if let (Some(n), true) = (&encounter, was_active) {
@@ -1449,7 +1460,9 @@ impl Inner {
                 && let Some(old) = old
             {
                 let _ = lua.set_named_registry_value(&package, old);
-                self.st.borrow_mut().loaded.insert(package);
+                let mut st = self.st.borrow_mut();
+                st.reg.restore(registered);
+                st.loaded.insert(package);
             }
         }
         self.st.borrow().errors.iter().cloned().collect()
@@ -1493,10 +1506,15 @@ impl Inner {
             });
         }
         for f in files.into_iter().filter(|f| f.exists()) {
+            self.st.borrow_mut().reg.file = Some(f.clone());
             let r = std::fs::read(&f)
                 .map_err(mlua::Error::external)
                 .and_then(|src| lua.load(src).set_name(format!("@{}", f.display())).exec());
+            let mut st = self.st.borrow_mut();
+            st.reg.file = None;
             if let Err(e) = r {
+                st.reg.take(&f);
+                drop(st);
                 self.add_error(e.to_string());
             }
         }
@@ -1625,6 +1643,12 @@ impl Inner {
             .files
             .insert(package.to_string(), file.to_path_buf());
         let lua = self.lua();
+        let outer = {
+            let mut st = self.st.borrow_mut();
+            let may = matches!(package, "global_npc" | "global_player")
+                || st.mods.iter().any(|m| m == package);
+            std::mem::replace(&mut st.reg.file, may.then(|| file.to_path_buf()))
+        };
         let result: mlua::Result<()> = (|| {
             let src = std::fs::read(file).map_err(mlua::Error::external)?;
             let env = lua.create_table()?;
@@ -1641,11 +1665,15 @@ impl Inner {
                 .set_environment(env)
                 .exec()
         })();
+        self.st.borrow_mut().reg.file = outer;
         match result {
             Ok(()) => {
                 self.st.borrow_mut().loaded.insert(package.to_string());
             }
-            Err(e) => self.add_error(e.to_string()),
+            Err(e) => {
+                self.st.borrow_mut().reg.take(file);
+                self.add_error(e.to_string());
+            }
         }
     }
 
@@ -3496,6 +3524,12 @@ impl Inner {
     }
 
     fn event_player_all(&self, event: Event, client: u32, data: &str) -> i32 {
+        // a registered command is its script's alone: no EVENT_COMMAND
+        if event == Event::Command
+            && let Some(ret) = self.run_script_command(client, data)
+        {
+            return ret;
+        }
         let local = self.event_player_pkg(PlayerPkg::Local, event, client, data);
         let global = self.event_player_pkg(PlayerPkg::Global, event, client, data);
         let default = self.dispatch_event_player(event, client, data);

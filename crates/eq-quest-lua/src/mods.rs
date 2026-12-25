@@ -81,6 +81,7 @@ impl QuestEngine {
     pub fn set_mods_dir(&self, dir: Option<PathBuf>) {
         *self.0.mods_dir.borrow_mut() = dir;
         self.0.load_mods();
+        self.0.load_registering_globals();
     }
 
     /// The hooks some loaded mod defines (`LuaMod::Init`'s `m_has_*`).
@@ -160,8 +161,8 @@ impl Inner {
         };
         for line in list.lines() {
             let name = line.split([' ', '\r']).next().unwrap_or("");
-            self.load_script(&dir.join(name), name);
             self.st.borrow_mut().mods.push(name.to_string());
+            self.load_script(&dir.join(name), name);
         }
     }
 

@@ -3383,6 +3383,37 @@ async fn illusion_changes_the_race_until_the_buff_fades() {
     assert_eq!(s.entity.npcs[&npc].race, before);
 }
 
+/// Mob::ApplySpellEffectIllusion calls Mob::SendWearChange (mob_appearance.cpp:375-438) for each tintable slot, on an
+/// NPC as on a client, and the same look is not sent again. Before, an NPC's illusion sent no wear change.
+#[tokio::test]
+async fn an_illusion_on_an_npc_sends_its_wear_changes_once() {
+    let (mut s, caster, npc) = zone_fixture();
+    let mut ill = spell(260, 58, 128, 100, false);
+    ill.formula.effect_id[0] = 58;
+    s.spells.insert_for_test(ill.clone());
+    let mob = s.spell_mob(caster).unwrap();
+    let wear = |s: &mut Server| -> Vec<u8> {
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        let slots = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+            .map(|(_, b)| {
+                let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(b).unwrap();
+                assert_eq!({ w.spawn_id }, npc);
+                w.wear_slot_id
+            })
+            .collect();
+        c.outbox.clear();
+        slots
+    };
+    wear(&mut s);
+    s.land_spell(caster, npc, &mob, &ill).await;
+    assert_eq!(wear(&mut s), [0, 1, 2, 3, 4, 5, 6]);
+    s.send_wear_change(npc, 1);
+    assert_eq!(wear(&mut s), Vec::<u8>::new(), "the same look");
+}
+
 /// SE_SummonItem: the item lands on the cursor of the client, with the charges the formula gives up to
 /// the stack size.
 #[tokio::test]

@@ -153,12 +153,13 @@ impl Server {
         // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it).
         // The currency, binds and character row are queued together, in the C++ order.
         let ok = loaded.0;
-        // the coin of a sale not answered yet is not in `pp`, and this row would take it back
+        // the coin of a sale not answered yet is not in `pp`, and this row would take it back; the price
+        // of a purchase that is then not stored has left `pp`, and this row would keep it
         let owed: std::sync::Arc<Vec<_>> =
             std::sync::Arc::new(self.cl(id).map_or_else(Vec::new, |c| {
                 c.pending_sales
                     .iter()
-                    .map(|s| (s.mark.clone(), u64::from(s.price)))
+                    .map(|s| (s.mark.clone(), u64::from(s.price), s.bought))
                     .collect()
             }));
         let job_pp = std::sync::Arc::new(*pp);
@@ -170,8 +171,9 @@ impl Server {
                 async move {
                     if loaded.1 {
                         // the sale's job is ahead in this character's queue: its answer is in
-                        for (sale, copper) in owed.iter() {
-                            if sale.next_written().await == Some(true) {
+                        for (trade, copper, bought) in owed.iter() {
+                            // a sale that was stored pays; a purchase that was not gives back
+                            if trade.next_written().await == Some(!bought) {
                                 crate::merchant::add_copper(&mut pp, *copper);
                             }
                         }

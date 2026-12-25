@@ -874,3 +874,53 @@ async fn a_parcel_retrieve_cut_anywhere_keeps_one_of_what_was_in_it() {
         }
     }
 }
+
+/// A purchase the database refuses: neither the item nor the price is stored, also not by the saves that
+/// follow, and the buyer is told and reads both anew; one who has left is not charged either.
+#[tokio::test]
+async fn a_refused_purchase_costs_nothing() {
+    use crate::merchant::tests::{SELLER_TABLES, a_seller, coin_row, row};
+    for leaves in [false, true] {
+        with_scratch(SELLER_TABLES, move |db| async move {
+            let (mut s, id, npc, _, _) = a_seller(&db, 1).await;
+            s.merchants.permanent.insert(77, vec![row(1, |_| {})]);
+            let t = db.t("inventory");
+            db.raw_ok(&format!(
+                "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW \
+                 BEGIN IF NEW.character_id = 991003 THEN SIGNAL SQLSTATE '45000'; END IF; END"
+            ))
+            .await
+            .unwrap();
+            let buy = eq_rof2::structs::emu::Merchant_Sell_Struct {
+                npcid: u32::from(npc),
+                playerid: u32::from(id),
+                itemslot: 1,
+                unknown12: 0,
+                quantity: 1,
+                price: 0,
+            };
+            let purse = s.entity.clients[&id].get_carried_money();
+            s.load_items(vec![1001]).await;
+            s.handle_shop_player_buy(id, eq_rof2::pod::bytes(&buy))
+                .await;
+            assert!(s.entity.clients[&id].get_carried_money() < purse);
+            s.client_save(id, if leaves { 2 } else { 1 }).await;
+            if leaves {
+                s.entity.clients.remove(&id);
+            }
+            s.finish_one().await;
+            s.run_deferred().await;
+            if !leaves {
+                let c = &s.entity.clients[&id];
+                assert_eq!(c.get_carried_money(), purse);
+                assert_eq!(c.client_state, ClientState::Kicked);
+                s.client_save(id, 2).await;
+            }
+            s.writer.hold_all().await.expect("the queue ran out");
+            assert_eq!(coin_row(&db).await, 10_000, "charged for nothing");
+            let items = db.raw(&format!("SELECT item_id FROM {t}")).await;
+            assert_eq!(items.len(), 1, "only what the buyer had before");
+        })
+        .await;
+    }
+}

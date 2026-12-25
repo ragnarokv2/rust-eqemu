@@ -25,7 +25,9 @@ use mysql_async::prelude::Queryable;
 use crate::Server;
 use crate::chat::clean_mob_name;
 use crate::db::{Db, ok};
-use crate::inventory::{InvOp, chat_color, check_lore_conflict, slot_save};
+use crate::inventory::{
+    InvOp, chat_color, check_lore_conflict, slot_save, write_inventory, write_op,
+};
 use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invbag, invslot};
 use crate::item_data::ItemDataExt;
 use crate::item_instance::ItemInstance;
@@ -1162,8 +1164,8 @@ impl Server {
             }
             let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
             let claim;
-            // to put back what is paid if it cannot be saved
-            let mark = self.writer.mark(cid);
+            // what is paid is saved on the claim's transaction; `before` puts it back if it cannot be
+            let mut ops = vec![];
             let before;
             if item_id == PARCEL_MONEY_ITEM_ID {
                 let ids = [merchant_id, player_id, slot_id, item_id];
@@ -1181,8 +1183,8 @@ impl Server {
                     );
                 }
                 if let Some(c) = self.entity.clients.get(&id) {
-                    let (cid, pp) = (c.character_id, c.pp.clone());
-                    crate::writer::save_currency(&self.writer, cid, &pp).await;
+                    let row = Db::currency_row(cid, &mut c.pp.clone());
+                    ops.push(InvOp::Coin(Box::new(row)));
                 }
             } else {
                 let delete_on_duplicate = self.rules.b("Parcel:DeleteOnDuplicate");
@@ -1319,6 +1321,7 @@ impl Server {
                 };
                 claim = c;
                 before = self.entity.clients.get(&id).map(|c| c.items.inv.clone());
+                self.hold_pay(cid);
                 if self
                     .auto_put_loot_in_inventory(id, &mut inst, false, true)
                     .await
@@ -1335,6 +1338,7 @@ impl Server {
                         ],
                     );
                 }
+                ops.extend(self.take_held_saves(true));
             }
 
             let mut rows = vec![(
@@ -1351,13 +1355,9 @@ impl Server {
             )];
             rows.extend(bag_rows);
             self.pe_parcel(id, None, &p.from_name, p.sent_date, &rows);
-            // DeleteParcel, once the coin or item is saved (upstream's AddMoneyToPP / AutoPutLootInInventory
-            // write before it): a crash in between can not lose the parcel
-            // not written: the delete goes behind the saves in the queue
-            let written = self.writer.flush_at(cid, "parcel retrieve").await.is_ok();
-            if mark.lost() {
-                // the parcel stays: its row is as it was once the claim is dropped
-                drop(claim);
+            // DeleteParcel, with the save of the coin or item (upstream's AddMoneyToPP / AutoPutLootInInventory
+            // write apart from it): a crash can neither lose the parcel nor leave it beside what it held
+            if !self.commit_claimed_parcel(claim, cid, &p, ops).await {
                 log!(
                     Error,
                     "Parcel id {} of character [{cid}] could not be saved and is not deleted",
@@ -1382,8 +1382,6 @@ impl Server {
                 self.send_parcel_retrieve_ack(id);
                 return;
             }
-            self.delete_claimed_parcel(claim, cid, &p, written, mark)
-                .await;
             self.forget_parcel(id, [merchant_id, player_id, slot_id, item_id]);
         }
         self.send_parcel_retrieve_ack(id);
@@ -1407,9 +1405,9 @@ impl Server {
     /// `Client::DeleteParcel`, first half: the row is deleted in a transaction left open while the client is paid.
     /// None (the client is answered): the row is not there or the delete failed, and nothing may be paid. Upstream pays
     /// first and only logs a failed delete, so the parcel is there to retrieve again. A server that dies before the
-    /// commit still has the parcel, as upstream.
+    /// commit still has the parcel and none of what was paid.
     pub(crate) async fn claim_parcel(&mut self, id: u16, pid: u32, ids: [u32; 4]) -> Option<Conn> {
-        // a delete of this row may still be queued (`delete_claimed_parcel`)
+        // a delete of this row may still be queued (`commit_claimed_parcel`)
         if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id)
             && self.writer.flush_at(cid, "parcel claim").await.is_err()
         {
@@ -1446,62 +1444,51 @@ impl Server {
         None
     }
 
-    /// The second half: the delete of [`Self::claim_parcel`] is committed, the client being paid. When
-    /// what was paid is not written yet (`written`), or the COMMIT fails, the delete is left to the save
-    /// queue, which makes it after those saves and waits for the database.
-    pub(crate) async fn delete_claimed_parcel(
+    /// The second half: the delete of [`Self::claim_parcel`] and the saves of what the client was paid
+    /// (`ops`) are one transaction. When it fails, both go to the save queue as one job. False: that job
+    /// was lost, so nothing is written and the parcel stays.
+    pub(crate) async fn commit_claimed_parcel(
         &mut self,
         mut claim: Conn,
         cid: u32,
         p: &CharacterParcels,
-        written: bool,
-        mark: crate::writer::Mark,
-    ) {
-        let e = if written {
-            match claim.query_drop("COMMIT").await {
-                Ok(()) => {
-                    let _ = claim.disconnect().await;
-                    return;
-                }
-                Err(e) => e.to_string(),
+        mut ops: Vec<InvOp>,
+    ) -> bool {
+        let r = async {
+            for op in &ops {
+                write_op(&self.db, &mut claim, cid, op).await?;
             }
-        } else {
-            "the saves are not written yet".to_string()
+            claim.query_drop("COMMIT").await
+        }
+        .await;
+        let e = match r {
+            Ok(()) => {
+                let _ = claim.disconnect().await;
+                return true;
+            }
+            Err(e) => e,
         };
         let (pid, item) = (p.id, p.item_id);
-        let what = format!(
-            "delete of the paid parcel id {pid} (item {} x {} from {}, character {cid})",
-            p.item_id, p.quantity, p.from_name
+        log!(
+            Error,
+            "Parcel id {pid} (item {item} x {} from {}, character {cid}) is not saved yet, queued: {e}",
+            p.quantity,
+            p.from_name
         );
-        log!(Error, "No commit, {what} is queued: {e}");
         // closing it rolls the claim back
         drop(claim);
-        // however late: the parcel is paid, wherever the character is by then
+        ops.push(InvOp::Sql(format!(
+            "DELETE FROM {} WHERE `id` = {pid} AND `char_id` = {cid} AND `item_id` = {item}",
+            self.db.t("character_parcels")
+        )));
+        let ops = std::sync::Arc::new(ops);
+        let mark = self.writer.mark(cid);
         self.writer
-            .submit_always(cid, move |db| {
-                let (what, mark) = (what.clone(), mark.clone());
-                async move {
-                    // the saves before this one paid the parcel: one of them lost, it stays
-                    if mark.lost() {
-                        log!(Error, "Not made, what it paid was not saved: {what}");
-                        return;
-                    }
-                    let r = async {
-                        let mut c = db.conn().await?;
-                        db.repo::<CharacterParcels>()
-                            .delete_where(
-                                &mut c,
-                                &format!(
-                                    "`id` = {pid} AND `char_id` = {cid} AND `item_id` = {item}"
-                                ),
-                            )
-                            .await
-                    }
-                    .await;
-                    ok(r, &what);
-                }
-            })
+            .submit(cid, move |db| write_inventory(db, cid, ops.clone(), true))
             .await;
+        // still waiting for the database: it is written, parcel and all, when that is back
+        let _ = self.writer.flush_at(cid, "parcel retrieve").await;
+        !mark.lost()
     }
 
     /// Client::Handle_OP_ShopSendParcel

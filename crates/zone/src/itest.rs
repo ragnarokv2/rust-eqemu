@@ -537,7 +537,7 @@ pub struct Faults {
     pub lose_reply_to: std::sync::Mutex<Option<&'static str>>,
     /// the next packet to the server that holds these bytes is not passed on, and its connection closes
     pub cut_before: std::sync::Mutex<Option<&'static str>>,
-    /// once a reply was lost, the server is `down`
+    /// once a reply was lost or a packet cut, the server is `down`
     pub down_after_loss: AtomicBool,
     /// nothing is passed on any more, and every connection stays open (a host that went silent)
     pub silent: AtomicBool,
@@ -586,6 +586,9 @@ pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
                         let has =
                             |w: &mut &str| buf[..n].windows(w.len()).any(|b| b == w.as_bytes());
                         if f.cut_before.lock().unwrap().take_if(has).is_some() {
+                            if f.down_after_loss.load(Ordering::SeqCst) {
+                                f.down.store(true, Ordering::SeqCst);
+                            }
                             return;
                         }
                         lose |= buf[..n].windows(6).any(|w| w == b"COMMIT")

@@ -14,6 +14,7 @@ use eq_rof2::ops::{OP_GMKick, OP_SpecialMesg};
 
 use crate::client::Client;
 use crate::db::Db;
+use crate::inventory::InvOp;
 use crate::itest::{pool_of_one, server, with_scratch};
 
 /// Longer than any of these takes; without the second connection they never end.
@@ -144,8 +145,7 @@ async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
             .await
             .unwrap();
         faults.down.store(true, Ordering::SeqCst);
-        let mark = s.writer.mark(7);
-        in_time(s.delete_claimed_parcel(claim, 7, &p, true, mark)).await;
+        assert!(in_time(s.commit_claimed_parcel(claim, 7, &p, vec![])).await);
         tokio::time::sleep(Duration::from_millis(500)).await;
         faults.down.store(false, Ordering::SeqCst);
         in_time(s.writer.hold_at(7, "test")).await.unwrap();
@@ -282,62 +282,39 @@ async fn raw(db: &Db, sql: String) {
     assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
 }
 
-/// The queued delete of a paid parcel is made however late it runs, and only of the row that was paid.
+/// The queued delete is only of the row that was paid.
 #[tokio::test]
-async fn a_late_delete_of_a_claimed_parcel_is_made_and_only_of_that_row() {
-    let tables: &[(&str, &str)] = &[("character_parcels", ""), ("character_data", "")];
-    with_scratch(tables, |db| async move {
+async fn a_queued_parcel_delete_is_only_of_that_row() {
+    with_scratch(&[("character_parcels", "")], |db| async move {
         let p = a_parcel(&db).await;
         let t = db.t("character_parcels");
-        raw(
-            &db,
-            format!(
-                "INSERT INTO {} (id, account_id, name, last_login) VALUES (7, 1, 'a', {})",
-                db.t("character_data"),
-                eq_db_repos::now() + 600
-            ),
-        )
-        .await;
+        // the id is another character's parcel by now
+        raw(&db, format!("UPDATE {t} SET char_id = 8 WHERE id = 1")).await;
         let (mut s, _rx) = server(0, db.clone(), vec![]);
         s.writer.set_sync(false);
-        let id = client(&mut s, 7);
-        holding(&s, 7).await;
         let claim = db.own_conn().await.unwrap();
-        let mark = s.writer.mark(7);
-        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
+        // a save that fails on the claim's connection, so that the queue makes it
+        let ops = vec![InvOp::Sql("SIGNAL SQLSTATE '40001'".into())];
+        s.commit_claimed_parcel(claim, 7, &p, ops).await;
+        let claim = db.own_conn().await.unwrap();
+        assert!(s.commit_claimed_parcel(claim, 7, &p, vec![]).await);
         s.writer.hold_at(7, "test").await.unwrap();
         let count = format!("SELECT COUNT(*) FROM {t}");
-        assert_eq!(one_u32(&db, count.clone()).await, 0, "made though late");
-        // the id is another character's parcel by now
-        raw(
-            &db,
-            format!("INSERT INTO {t} (id, char_id, item_id, quantity) VALUES (1, 8, 1001, 1)"),
-        )
-        .await;
-        let claim = db.own_conn().await.unwrap();
-        let mark = s.writer.mark(7);
-        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
-        s.writer.hold_at(7, "test").await.unwrap();
         assert_eq!(one_u32(&db, count).await, 1, "another's row stays");
-        let _ = id;
     })
     .await;
 }
 
-/// A paid parcel's delete waits behind the payment; the payment is then refused: the parcel stays.
+/// What a parcel paid is refused: the parcel stays.
 #[tokio::test]
-async fn a_queued_parcel_delete_is_not_made_when_what_it_paid_is_lost() {
+async fn a_parcel_whose_payment_is_refused_stays() {
     with_scratch(&[("character_parcels", "")], |db| async move {
         let p = a_parcel(&db).await;
         let (mut s, _rx) = server(0, db.clone(), vec![]);
         s.writer.set_sync(false);
-        let mark = s.writer.mark(7);
-        s.writer
-            .submit(7, |_| async { crate::db::note_refused() })
-            .await;
         let claim = db.own_conn().await.unwrap();
-        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
-        s.writer.hold_at(7, "test").await.unwrap();
+        let ops = vec![InvOp::Sql("SIGNAL SQLSTATE '45000'".into())];
+        assert!(!s.commit_claimed_parcel(claim, 7, &p, ops).await);
         let count = format!("SELECT COUNT(*) FROM {}", db.t("character_parcels"));
         assert_eq!(one_u32(&db, count).await, 1);
     })

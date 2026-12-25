@@ -71,6 +71,8 @@ fn holds(s: &mut Server, id: u16) -> bool {
 enum Cut {
     /// the COMMIT never reaches the server
     BeforeCommit,
+    /// as `BeforeCommit`, and the server cannot be reached from then on
+    BeforeCommitAndGone,
     /// the server commits, the reply is lost
     CommitReply,
     /// as `CommitReply`, and the server cannot be reached to ask what happened
@@ -80,6 +82,10 @@ enum Cut {
 fn arm(f: &Faults, cut: Cut) {
     match cut {
         Cut::BeforeCommit => *f.cut_before.lock().unwrap() = Some("COMMIT"),
+        Cut::BeforeCommitAndGone => {
+            f.down_after_loss.store(true, Ordering::SeqCst);
+            *f.cut_before.lock().unwrap() = Some("COMMIT");
+        }
         Cut::CommitReply => f.lose_commit_reply.store(true, Ordering::SeqCst),
         Cut::CommitReplyAndGone => {
             f.down_after_loss.store(true, Ordering::SeqCst);
@@ -751,6 +757,119 @@ async fn a_parcel_send_cut_anywhere_keeps_one_of_what_was_sent() {
         for (when, cut, want) in cuts {
             if let Some(got) = parcel_send_cut(money, cut).await {
                 assert_eq!(got, want, "money {money}: {when}");
+            }
+        }
+    }
+}
+
+/// A parcel (a sword, or 5 platinum) retrieved with the database cut as `arm` says: (parcels still in the
+/// mailbox, swords or platinum beyond the 10 the receiver has saved). A database that went away stays away,
+/// so those are the rows a server killed then would leave. None without a database.
+async fn parcel_retrieve_cut(money: bool, arm: fn(&Faults)) -> Option<(i64, i64)> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [
+        ("inventory", ""),
+        ("character_currency", ""),
+        ("character_parcels", ""),
+        ("character_parcels_containers", ""),
+        ("character_evolving_items", ""),
+    ];
+    with_scratch(&tables, move |db| async move {
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = zone_on(&through);
+        // the queue as a server runs it: it says what it could not save
+        s.writer.set_sync(false);
+        let mut items = DbItems::default();
+        // 99990: the item that stands for money in a parcel
+        for item_id in [SWORD, 99990] {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.NoDrop, d.NoRent) = (item_id, 1, 1);
+            items.insert(d);
+        }
+        s.items.source = Box::new(items);
+        let npc = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let parcel = eq_db_repos::tables::character_parcels::CharacterParcels {
+            id: 1,
+            char_id: CID,
+            item_id: if money { 99990 } else { SWORD },
+            quantity: if money { 5000 } else { 1 },
+            ..Default::default()
+        };
+        // written directly, so the statements are not prepared on the proxy's connections
+        let mut conn = db.conn().await.unwrap();
+        db.repo::<eq_db_repos::tables::character_parcels::CharacterParcels>()
+            .insert_one(&mut conn, parcel.clone())
+            .await
+            .unwrap();
+        let c = s.cl(id).unwrap();
+        c.currency_loaded = true;
+        c.pp.platinum = 10;
+        let mut saved = c.pp.clone();
+        db.save_character_currency(CID, &mut saved).await;
+        let mut p = Vec::new();
+        for v in [u32::from(npc), 0, parcel.slot_id, parcel.item_id] {
+            p.extend(v.to_le_bytes());
+        }
+        c.parcel.parcels.insert(parcel.slot_id, parcel);
+
+        arm(&faults);
+        s.handle_shop_retrieve_parcel(id, &p).await;
+        if !faults.down.load(Ordering::SeqCst) {
+            s.writer.hold_at(CID, "test").await.unwrap();
+        }
+
+        let n = async |q: String| -> i64 {
+            let r = db.raw(&q).await;
+            String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+                .parse()
+                .unwrap()
+        };
+        let got = if money {
+            let purse = db.t("character_currency");
+            n(format!("SELECT platinum FROM {purse} WHERE id = {CID}")).await - 10
+        } else {
+            count(&db, "inventory").await
+        };
+        let parcels = db.t("character_parcels");
+        *out.lock().unwrap() = Some((n(format!("SELECT COUNT(*) FROM {parcels}")).await, got));
+    })
+    .await;
+    *seen.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_parcel_retrieve_cut_anywhere_keeps_one_of_what_was_in_it() {
+    let receiver: [(bool, Arm); 2] = [
+        (false, |f| *f.cut_before.lock().unwrap() = Some("inventory")),
+        (true, |f| *f.cut_before.lock().unwrap() = Some("_currency")),
+    ];
+    for (money, cut_the_receiver) in receiver {
+        let got = if money { 5 } else { 1 };
+        let cuts: [(&str, Arm); 6] = [
+            ("no cut", |_| {}),
+            ("the receiver's save", cut_the_receiver),
+            ("before the commit", |f| arm(f, Cut::BeforeCommit)),
+            ("before the commit, and the database", |f| {
+                arm(f, Cut::BeforeCommitAndGone)
+            }),
+            ("the commit's reply", |f| arm(f, Cut::CommitReply)),
+            ("the reply, and the database", |f| {
+                arm(f, Cut::CommitReplyAndGone)
+            }),
+        ];
+        for (when, cut) in cuts {
+            let Some((parcels, kept)) = parcel_retrieve_cut(money, cut).await else {
+                return;
+            };
+            assert_eq!(parcels * got + kept, got, "money {money}: {when}");
+            if when == "no cut" {
+                assert_eq!(parcels, 0, "money {money}: {when}");
             }
         }
     }

@@ -161,3 +161,57 @@ async fn a_guild_bank_withdrawal_cut_at_commit_keeps_one_sword() {
         assert!(got == want || got == (-1, -1), "{cut:?}: {got:?}");
     }
 }
+
+/// One of `amount` sword rewards claimed with the connection cut as `arm` says: (claims left on the
+/// account, swords saved). None without a database.
+async fn claim_cut(amount: u32, arm: fn(&Faults)) -> Option<(i64, i64)> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [("account_rewards", ""), ("inventory", "")];
+    with_scratch(&tables, move |db| async move {
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = zone_on(&through);
+        s.writer.set_sync(false);
+        s.vet_rewards = Some(vec![crate::ops_items::VetReward {
+            claim_id: 1,
+            items: vec![(SWORD, 1, String::new())],
+        }]);
+        s.cl(id).unwrap().account_id = 1;
+        let table = db.t("account_rewards");
+        db.raw_ok(&format!(
+            "INSERT INTO {table} (account_id, reward_id, amount) VALUES (1, 1, {amount})"
+        ))
+        .await
+        .unwrap();
+        // VeteranClaim: the claim id at 64
+        let mut p = vec![0u8; 76];
+        p[64] = 1;
+        arm(&faults);
+        s.handle_vet_claim_request(id, &p).await;
+        s.writer.flush(CID).await.unwrap();
+        let left = db
+            .raw(&format!("SELECT COALESCE(SUM(amount), 0) FROM {table}"))
+            .await;
+        let left = String::from_utf8_lossy(left[0][0].as_ref().unwrap())
+            .parse()
+            .unwrap();
+        *out.lock().unwrap() = Some((left, count(&db, "inventory").await));
+    })
+    .await;
+    *seen.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_reward_claim_cut_anywhere_gives_one_item_for_one_claim() {
+    let cuts: [(u32, fn(&Faults)); 4] = [
+        (1, |f| *f.cut_before.lock().unwrap() = Some("DELETE FROM")),
+        (1, |f| arm(f, Cut::BeforeCommit)),
+        (1, |f| arm(f, Cut::CommitReply)),
+        (2, |f| arm(f, Cut::CommitReply)),
+    ];
+    for (i, (amount, cut)) in cuts.into_iter().enumerate() {
+        if let Some(r) = claim_cut(amount, cut).await {
+            assert_eq!(r, (i64::from(amount) - 1, 1), "cut {i}");
+        }
+    }
+}

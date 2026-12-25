@@ -17,7 +17,7 @@ use eq_rof2::ops::*;
 
 use crate::Server;
 use crate::db::ok;
-use crate::inventory::packet_type;
+use crate::inventory::{InvOp, packet_type};
 use crate::inventory_profile::invslot;
 use crate::item_data::ItemData;
 use crate::item_instance::ItemInstance;
@@ -324,6 +324,10 @@ impl Server {
         let Some(account) = self.cl(id).map(|c| c.account_id) else {
             return;
         };
+        // a claim still in the save queue is not in the list it asks for
+        if let Some(cid) = self.cl(id).map(|c| c.character_id) {
+            let _ = self.writer.wait_at(cid, "vet rewards").await;
+        }
         let db = self.db.clone();
         let rows: Vec<AccountRewards> = ok(
             async {
@@ -351,14 +355,20 @@ impl Server {
     /// `Client::TryReward`: a free general slot, the reward on the account and in the templates;
     /// one is taken off the account and the item (with the others inside when it is a bag) goes
     /// in the free slot. A lore conflict still uses the reward up (as upstream).
+    /// The one taken off and the item are one transaction (the C++ writes them apart).
+    // shortcut: another character of the account in another zone is not waited for; a row lock if two can be in
     async fn try_reward(&mut self, id: u16, claim: u32) -> bool {
         let Some(c) = self.cl(id) else { return false };
-        let account = c.account_id;
+        let (account, cid, loaded) = (c.account_id, c.character_id, c.items.loaded);
         let Some(slot) =
             (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).find(|s| c.items.inv.get(*s).is_none())
         else {
             return false;
         };
+        // the item can be saved, and the claim before this one is in the tables
+        if !loaded || self.writer.flush_at(cid, "vet claim").await.is_err() {
+            return false;
+        }
         let db = self.db.clone();
         let rows = async {
             let mut c = db.conn().await?;
@@ -386,27 +396,30 @@ impl Server {
         else {
             return false;
         };
+        // run twice it takes one off: the save queue repeats a transaction whose COMMIT reply was lost
+        let table = self.db.t("account_rewards");
+        let row = format!("`account_id` = {account} AND `reward_id` = {claim}");
         let sql = if amount == 1 {
-            format!(
-                "DELETE FROM `account_rewards` WHERE `account_id` = {account} AND `reward_id` = {claim}"
-            )
+            format!("DELETE FROM `{table}` WHERE {row}")
         } else {
-            format!(
-                "UPDATE `account_rewards` SET `amount` = (`amount` - 1) WHERE `account_id` = {account} AND `reward_id` = {claim}"
-            )
+            let left = amount - 1;
+            format!("UPDATE `{table}` SET `amount` = {left} WHERE {row} AND `amount` = {amount}")
         };
-        let _ = async {
-            let mut c = db.conn().await?;
-            eq_db_repos::repo::query_affected(&mut c, &sql).await
-        }
-        .await;
+        self.hold_pay(cid);
+        self.save_op(cid, InvOp::Sql(sql)).await;
+        self.give_reward(id, slot, &reward).await;
+        self.commit_pay(cid).await;
+        true
+    }
+
+    async fn give_reward(&mut self, id: u16, slot: i16, reward: &VetReward) {
         let Some((first, charges, _)) = reward.items.first().cloned() else {
-            return true;
+            return;
         };
         let ids: Vec<u32> = reward.items.iter().map(|i| i.0).collect();
         self.load_items(ids).await;
         let Some(base) = self.get_item(first) else {
-            return true;
+            return;
         };
         let is_bag = base.ItemClass == 1;
         let mut conflict = self
@@ -439,11 +452,10 @@ impl Server {
             claim_inst.contents.insert((y - 1) as u8, inst);
         }
         if conflict {
-            return true;
+            return;
         }
         Box::pin(self.put_item_in_inventory(id, slot, claim_inst.clone(), false)).await;
         self.send_item_packet(id, slot, &claim_inst, packet_type::TRADE);
-        true
     }
 
     /// `Handle_OP_KickPlayers`: KickPlayers_Struct {name[64], unknown, kick_expedition,

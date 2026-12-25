@@ -643,8 +643,10 @@ impl Server {
             let _slot = gate.acquire_owned().await;
             // the task's own count of failed queries says whether a read came back empty because its
             // query failed
-            let (mut reads, failed) = crate::db::ENTRY_FAILS
-                .scope(std::cell::Cell::new(0), async {
+            // off the loop, so it may wait for a connection; one refused all the same refuses the entry
+            let (mut reads, failed) = crate::db::waiting(crate::db::ENTRY_FAILS.scope(
+                std::cell::Cell::new(0),
+                async {
                     let mut reads = read_zone_entry(job).await;
                     reads.connect = Some(
                         read_connect(
@@ -660,8 +662,10 @@ impl Server {
                     );
                     let failed = crate::db::ENTRY_FAILS.with(std::cell::Cell::get);
                     (reads, failed)
-                })
-                .await;
+                },
+            ))
+            .await
+            .0;
             reads.refused = reads.why_refused(failed);
             mailbox
                 .lock()

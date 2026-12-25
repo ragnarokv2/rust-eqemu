@@ -138,6 +138,8 @@ pub struct Client {
     pub lskey: Vec<u8>,
     pub tellsoff: bool,
     pub lsaccountid: u32,
+    /// `account.time_creation`
+    pub account_creation: u32,
     pub account_name: Vec<u8>,
     pub loginserver: Vec<u8>,
     pub gmspeed: bool,
@@ -500,6 +502,7 @@ impl Client {
             lskey: vec![],
             tellsoff: false,
             lsaccountid: 0,
+            account_creation: 0,
             account_name: vec![],
             loginserver: vec![],
             gmspeed: false,

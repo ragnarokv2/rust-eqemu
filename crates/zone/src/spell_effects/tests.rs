@@ -6209,6 +6209,31 @@ async fn a_heal_at_full_hit_points_sends_no_hp_update() {
     );
 }
 
+/// `Mob::SpellEffect` case CurrentHPOnce sets `last_hp = 0` (spell_effects.cpp, 1d9cb5c): the target's next HP
+/// update goes out though nothing changed, as after Lay on Hands on a full player. Before, nothing was sent.
+#[tokio::test]
+async fn a_current_hp_once_spell_has_the_hit_points_sent_again() {
+    let (mut s, caster, _npc) = zone_fixture();
+    let heal = spell(902, se::CURRENT_HP_ONCE, 100, 0, false);
+    s.spells.insert_for_test(heal.clone());
+    let mob = s.spell_mob(caster).unwrap();
+    {
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.current_hp = 1_000_000_000;
+        c.send_hp_update(true);
+        c.outbox.clear();
+    }
+    s.land_spell(caster, caster, &mob, &heal).await;
+    let c = s.entity.clients.get_mut(&caster).unwrap();
+    c.send_hp_update(false);
+    assert!(
+        c.outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate),
+        "the unchanged hit points are sent again"
+    );
+}
+
 /// spells.cpp:4717: a spell with a maximum hit points effect and a heal (Aegolism) ends with `SendHPUpdate(true)`: the
 /// caster is sent its hit points again after the buff and the action packet. DIFF_SPELLS.md: two OP_HPUpdate in C++, one here.
 #[tokio::test]

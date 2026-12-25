@@ -4,6 +4,14 @@
 // Per thread, as a zone is one: another zone of `rust-server` without such a script leaves it alone.
 thread_local!(pub static RECORD_CHANGES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
+// Who joined or left a list of this zone since the last tick: their XTarget windows are worked out again then.
+thread_local!(static TOUCHED: std::cell::RefCell<std::collections::BTreeSet<u16>> = Default::default());
+
+/// The ids `TOUCHED` holds, which empties
+pub fn take_touched() -> std::collections::BTreeSet<u16> {
+    TOUCHED.take()
+}
+
 /// At most this many unread changes are kept per list
 const MAX_CHANGES: usize = 64;
 
@@ -28,6 +36,7 @@ static HATE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 impl HateList {
     fn note(&mut self, id: u16, joined: bool) {
+        TOUCHED.with_borrow_mut(|t| t.insert(id));
         if RECORD_CHANGES.get() && self.1.len() < MAX_CHANGES {
             self.1.push((id, joined));
         }

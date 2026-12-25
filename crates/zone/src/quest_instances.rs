@@ -369,8 +369,8 @@ async fn create_expedition(
         .dz_request(&dz, character_id, character_name, bypass, now, party)
         .await;
     let mut actions = vec![];
-    // the requester hears of the bypass, whether or not the other checks pass
-    if bypass {
+    // IsPlayerCountValidated runs only when nothing else refused the request, and a bypass passes it
+    if bypass && req.allowed {
         actions.push(HostAction::DzMessages {
             character_id,
             messages: vec![(

@@ -33,7 +33,7 @@ may use it, so it was not removed.
 |---|---|
 | `merc_first_single_target_heal`, `merc_best_group_heal_over_time`, `merc_best_group_complete_heal`, `merc_spells_for_effect_and_target_type`, `SE_COMPLETE_HEAL` | zone/merc.cpp:2596, 2868, 2801, 2909 |
 | `merc_try_hide`, `merc_is_standing` | zone/merc.cpp:3757 |
-| `bot/endurance.rs` (`bot_do_endurance_upkeep`) | zone/bot.cpp:6953 |
+| `bot_do_endurance_upkeep` (the whole `bot/endurance` module) | zone/bot.cpp:6953 |
 | `is_valid_sub_type`, `bot_is_at_range`, `bot_trade_add_item`, `bot_equip` | zone/bot.cpp:12972, 7009, 5717, 246 |
 | `bot_owner_or_self`, `bot_owner_by_bot_id`, `bot_by_client_owner_and_name` | zone/attack.cpp:1743, 2480; lua_entity_list.cpp:419; bot.cpp:7229-7240 |
 

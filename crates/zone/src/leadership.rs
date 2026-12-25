@@ -18,7 +18,16 @@ pub struct LeadershipExpUpdate_Struct {
     pub raid_leadership_points: u32,
     pub unknown0028: u32,
 }
-unsafe impl Pod for LeadershipExpUpdate_Struct {}
+crate::pod::pod!(LeadershipExpUpdate_Struct {
+    unknown0000,
+    group_leadership_exp,
+    group_leadership_points,
+    unknown0012,
+    unknown0016,
+    raid_leadership_exp,
+    raid_leadership_points,
+    unknown0028
+});
 
 /// `UpdateLeadershipAA_Struct`
 #[repr(C, packed)]
@@ -28,11 +37,15 @@ pub struct UpdateLeadershipAA_Struct {
     pub new_rank: u32,
     pub pointsleft: u32,
 }
-unsafe impl Pod for UpdateLeadershipAA_Struct {}
+crate::pod::pod!(UpdateLeadershipAA_Struct {
+    ability_id,
+    new_rank,
+    pointsleft
+});
 
 use crate::Server;
 use crate::db::ok;
-use crate::pod::{self, Pod};
+use crate::pod;
 use crate::worldserver::chat;
 
 // leadership AA indexes (aa.h); the raid ones are the group ones' successors from 16 on
@@ -272,7 +285,7 @@ pub struct GroupMentor_Struct {
     pub percent: i32,
     pub name: [i8; 64],
 }
-unsafe impl Pod for GroupMentor_Struct {}
+crate::pod::pod!(GroupMentor_Struct { percent, name });
 
 impl Server {
     /// `ZoneDatabase::SaveCharacterLeadershipAbilities`: a row for every owned rank.

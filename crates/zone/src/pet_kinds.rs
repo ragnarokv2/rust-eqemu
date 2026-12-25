@@ -535,11 +535,17 @@ impl Server {
         c: Option<&mut eq_formulas::mob::Mob>,
     ) -> Option<Box<eq_formulas::mob::Mob>> {
         use crate::spell_mods::FocusKind;
+        use eq_formulas::mob::special;
         use eq_formulas::spells::focus;
-        if let Some(c) = c {
-            c.focus[focus::RESIST_RATE] =
-                i64::from(self.focus_effect(caster, FocusKind::ResistRate, spell));
+        // a call that ends before the foci (no caster, an immune target) uses no charge of them
+        let c = c?;
+        if t.special_ability(special::MAGIC_IMMUNITY) != 0
+            || t.special_ability(special::CASTING_FROM_RANGE_IMMUNITY) != 0 && !c.in_combat_range
+        {
+            return None;
         }
+        c.focus[focus::RESIST_RATE] =
+            i64::from(self.focus_effect(caster, FocusKind::ResistRate, spell));
         t.focus[focus::FC_RESIST_INCOMING] =
             i64::from(self.focus_effect(target, FocusKind::ResistIncoming, spell));
         let owner = self.entity.npcs.get(&target)?.pet.as_ref()?.owner;

@@ -11,3 +11,6 @@ dynamic_zone_members_table	dynamic_zone_members
 bot_data_table	bot_data
 queryserv/src/lfguild.rs:t	lfguild
 zone/src/gmcmd_gearup.rs:table	tool_gearup_armor_sets
+# the date in SQL (eq_clock::sql_now, sql_unix_time) as a normal build writes it
+sql_now	NOW()
+sql_unix_time	UNIX_TIMESTAMP()

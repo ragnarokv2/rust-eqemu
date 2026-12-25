@@ -93,10 +93,8 @@ fn zone_wide_calls_of_a_script() {
          (99101, '{short}', 99101, 'names here', 1440, 0, 12, 1, 1, 4000, 0, 0, 1, 0), \
          (99102, 'qeynos2', 99102, 'names there', 1440, 0, 12, 1, 1, 4000, 0, 0, 1, 0)"
             .to_string(),
-        format!(
-            "INSERT INTO {{p}}instance_list (id, zone, version, is_global, start_time, duration, never_expires) VALUES (6001, 2, 0, 0, {}, 3600, 1)",
-            eq_clock::sql_unix_time()
-        ),
+        "INSERT INTO {p}instance_list (id, zone, version, is_global, start_time, duration, never_expires) VALUES (6001, 2, 0, 0, {sql_unix_time}, 3600, 1)"
+            .replace("{sql_unix_time}", &eq_clock::sql_unix_time()),
     ];
     run_with_quests(
         tweaks,

@@ -1,0 +1,1 @@
+{{#include ../../extension-points.md}}

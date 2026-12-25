@@ -5,14 +5,16 @@ Repository documentation, grouped by purpose.
 ## Project
 
 - Read the [rust-eqemu book](https://ragnarokv2.github.io/rust-eqemu/) for setup, architecture, contributor guides and generated status. [Build the book locally](book/README.md).
-- [README.md](../README.md): A port of the EQEmu server to Rust, one program at a time; each Rust binary is a drop-in for one C++ exe.
+- [README.md](../README.md): What this is, what works, how to run it, build and test.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): This project ports the EQEmu server to Rust one program at a time, and the C++ is the spec.
-- [AGENTS.md](../AGENTS.md): The four commands CI runs and fails on before every push, and the rules for the generated ledger and the bot scenarios.
+- [AGENTS.md](../AGENTS.md): The commands CI runs and fails on before every push, and the rules for the generated ledger and the bot scenarios.
 
 ## Porting plan and status
 
 - [PORTING_STATUS.md](../PORTING_STATUS.md): What is ported, what is not, and the limits of what is.
 - [replacement-plan.md](replacement-plan.md): When rust-eqemu is a 100% replacement for the C++ server; the reference is upstream EQEmu 1d9cb5c, and every number is counted with the method named next to it.
+- [bots-mercs-plan.md](bots-mercs-plan.md): State of the server bot and mercenary port, and what differs from the C++.
+- [adr/](adr): Design decisions that span crates.
 - [ledger/README.md](ledger/README.md): The generated replacement ledger, one row per upstream unit in one file per inventory, written by `cargo run -p eq-ledger -- write`.
 
 ## Extending
@@ -20,8 +22,16 @@ Repository documentation, grouped by purpose.
 - [forking.md](forking.md): How a custom server keeps its own rules, formulas, packet extensions and hooks in a separate Cargo workspace, without forking rust-eqemu.
 - [modding.md](modding.md): How a server owner changes the server without rebuilding it: quests, Lua mods, rules, database content, `#reload`, and the `quest-check` script checker.
 
+- [plugins.md](plugins.md): Plugins that change the server's behaviour.
+- [extension-points.md](extension-points.md): The traits and hooks a fork overrides.
+
 ## Running a server
 
+- [book/src/quick-start.md](book/src/quick-start.md): First start, separate programs and client settings.
+- [metrics.md](metrics.md): Prometheus page and `#perf`.
+- [event-feed.md](event-feed.md): Player events as a live HTTP feed.
+- [bazaar-pages.md](bazaar-pages.md): Read-only JSON of bazaar listings, buy lines and sales.
+- [hot-reload.md](hot-reload.md): What reloads without a restart.
 - [content-audit.md](content-audit.md): `eq-devtools content-audit`, a read-only check of a server's database and maps for broken content.
 
 ## Per crate

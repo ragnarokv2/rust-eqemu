@@ -630,3 +630,128 @@ async fn a_trade_return_leaves_the_held_saves_of_another_player() {
     assert!(s.saves_held(CID));
     assert_eq!(s.take_held_saves(true).len(), 1);
 }
+
+/// One parcel to "Friend" (a sword, or the 5 platinum in the window) with the database cut as `arm` says:
+/// (parcels written, what the sender still has saved: swords or platinum beyond the 10 never put in the
+/// window, the sender was kicked). None without a database.
+async fn parcel_send_cut(money: bool, arm: fn(&Faults)) -> Option<(i64, i64, bool)> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [
+        ("inventory", ""),
+        ("character_currency", ""),
+        ("character_data", ""),
+        ("character_parcels", ""),
+        ("character_parcels_containers", ""),
+    ];
+    with_scratch(&tables, move |db| async move {
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, id) = zone_on(&through);
+        // 99990: the item that stands for money in a parcel
+        let mut items = DbItems::default();
+        for item_id in [SWORD, 99990] {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.NoDrop, d.NoRent) = (item_id, 1, 1);
+            items.insert(d);
+        }
+        s.items.source = Box::new(items);
+        db.raw_ok(&format!(
+            "INSERT INTO {} (id, account_id, name) VALUES (8, 4, 'Friend')",
+            db.t("character_data")
+        ))
+        .await
+        .unwrap();
+        let npc = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        // the purse as saved (10) and as in memory, 5 of it moved into the window: written directly, so
+        // the statements are not prepared on the proxy's connections
+        let sword = s.get_item(SWORD).unwrap();
+        let sword = crate::item_instance::ItemInstance::create_base(sword, 1, &mut s.items.serials);
+        let c = s.cl(id).unwrap();
+        c.currency_loaded = true;
+        c.pp.platinum = 10;
+        let mut saved = c.pp.clone();
+        db.save_character_currency(CID, &mut saved).await;
+        if money {
+            c.pp.platinum = 5;
+            c.parcel.coin = [5, 0, 0, 0];
+        } else {
+            c.items.inv.put_item(invslot::GENERAL_BEGIN, sword.clone());
+            let mut conn = db.conn().await.unwrap();
+            db.save_inventory(&mut conn, CID, Some(&sword), invslot::GENERAL_BEGIN)
+                .await
+                .unwrap();
+        }
+        let mut p = vec![0u8; 220];
+        p[0..4].copy_from_slice(&u32::from(npc).to_le_bytes());
+        let (slot, quantity, flag) = if money {
+            (u32::MAX, 5000u32, 1u32)
+        } else {
+            (invslot::GENERAL_BEGIN as u32, 1, 0)
+        };
+        p[4..8].copy_from_slice(&slot.to_le_bytes());
+        p[8..12].copy_from_slice(&quantity.to_le_bytes());
+        p[12..16].copy_from_slice(&flag.to_le_bytes());
+        p[16..22].copy_from_slice(b"Friend");
+
+        arm(&faults);
+        s.handle_shop_send_parcel(id, &p).await;
+        faults.down.store(false, Ordering::SeqCst);
+
+        let parcels = db.t("character_parcels");
+        let purse = db.t("character_currency");
+        let n = async |q: String| -> i64 {
+            let r = db.raw(&q).await;
+            String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+                .parse()
+                .unwrap()
+        };
+        let left = if money {
+            n(format!("SELECT platinum FROM {purse} WHERE id = {CID}")).await - 5
+        } else {
+            count(&db, "inventory").await
+        };
+        *out.lock().unwrap() = Some((
+            n(format!("SELECT COUNT(*) FROM {parcels} WHERE char_id = 8")).await,
+            left,
+            s.cl(id).unwrap().client_state == ClientState::Kicked,
+        ));
+    })
+    .await;
+    *seen.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_parcel_send_cut_anywhere_keeps_one_of_what_was_sent() {
+    // what each save of the sender's side names
+    let sender: [(bool, Arm); 2] = [
+        (false, |f| *f.cut_before.lock().unwrap() = Some("inventory")),
+        (true, |f| *f.cut_before.lock().unwrap() = Some("_currency")),
+    ];
+    for (money, cut_the_sender) in sender {
+        let what = if money { 5 } else { 1 };
+        // (parcels, what the sender keeps, kicked)
+        let sent = (1, 0, false);
+        let kept = (0, what, false);
+        let cuts: [(&str, Arm, _); 5] = [
+            ("no cut", |_| {}, sent),
+            ("the sender's save", cut_the_sender, kept),
+            ("before the commit", |f| arm(f, Cut::BeforeCommit), kept),
+            ("the commit's reply", |f| arm(f, Cut::CommitReply), sent),
+            (
+                "the reply, and the database",
+                |f| arm(f, Cut::CommitReplyAndGone),
+                (1, 0, true),
+            ),
+        ];
+        for (when, cut, want) in cuts {
+            if let Some(got) = parcel_send_cut(money, cut).await {
+                assert_eq!(got, want, "money {money}: {when}");
+            }
+        }
+    }
+}

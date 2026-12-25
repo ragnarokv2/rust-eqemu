@@ -27,6 +27,7 @@ Three limits of the queue:
 | Site | Lost reply | Server killed between writes | State |
 |---|---|---|---|
 | NPC hand-in: the items handed in, and the items and coin the script gives for them (`trade.rs`) | Run twice, same result. | One transaction. | fixed |
+| Sending a parcel: an item or coin (`parcels.rs`, `do_parcel_send`) | The parcel is read back; if that fails, the sender is kicked and what was sent is not saved back to them. | The parcel and what leaves the sender are one transaction, while the sender's save queue keeps up. | fixed |
 | Guild bank deposit and withdrawal (`guild_bank.rs`) | The cursor is read back; if that fails, the player is kicked and their items are not saved. | One transaction. | fixed |
 | Veteran reward claim (`ops_items.rs`, `try_reward`) | One claim is used for one item. | The claim goes in the item's transaction. | fixed |
 | Summon of a buried corpse (`player_corpse.rs`) | The corpse row is read back before the corpse appears. | The row is written before the corpse appears. | fixed |

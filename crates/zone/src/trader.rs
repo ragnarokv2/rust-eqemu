@@ -2133,7 +2133,7 @@ impl Server {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
-            crate::parcels::write_parcel(&db, &mut c, parcel.clone(), Vec::new()).await
+            crate::parcels::write_parcel(&db, &mut c, parcel.clone(), Vec::new(), None).await
         }
         .await;
         if ok(r, "CharacterParcelsRepository::InsertOne") == 0 {

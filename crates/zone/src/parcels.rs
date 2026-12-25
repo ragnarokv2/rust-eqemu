@@ -14,6 +14,7 @@
 use crate::transfer_check::Transfer;
 use std::collections::BTreeMap;
 
+use eq_db_repos::repo::query_affected;
 use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::character_parcels_containers::CharacterParcelsContainers;
 use eq_rof2::ops::*;
@@ -23,9 +24,9 @@ use mysql_async::prelude::Queryable;
 
 use crate::Server;
 use crate::chat::clean_mob_name;
-use crate::db::ok;
-use crate::inventory::{chat_color, check_lore_conflict};
-use crate::inventory_profile::{INVALID_INDEX, invbag, invslot};
+use crate::db::{Db, ok};
+use crate::inventory::{InvOp, chat_color, check_lore_conflict, slot_save};
+use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invbag, invslot};
 use crate::item_data::ItemDataExt;
 use crate::item_instance::ItemInstance;
 use crate::log;
@@ -97,36 +98,72 @@ fn no_connection(e: &mut mysql_async::Error) -> mysql_async::Error {
     }
 }
 
-/// Writes a send: the row and, for a bag, its contents in one transaction, so a parcel never sits in a
-/// mailbox without them. Returns the row's id. The reply to a COMMIT can be lost after it was made: then
-/// the row says.
-/// shortcut: a row that cannot be read back (the database still gone) counts as not sent; if it was
-/// written after all, what it carries is doubled
+/// What the one who sends a parcel no longer has, saved with the row.
+pub(crate) struct Sender {
+    pub cid: u32,
+    pub ops: Vec<InvOp>,
+    /// The COMMIT failed and the row could not be read: the parcel may or may not be there
+    pub unknown: bool,
+}
+
+/// Writes a send: the row, for a bag its contents, and the sender's side in one transaction, so what is
+/// sent is in one place and a parcel never sits in a mailbox without its contents. Returns the row's id.
+/// The reply to a COMMIT can be lost after it was made: then the row says.
+/// shortcut: without a `sender` (the bazaar), a row that cannot be read back counts as not sent
 pub(crate) async fn write_parcel(
     db: &crate::db::Db,
     c: &mut Conn,
     parcel: CharacterParcels,
     mut contents: Vec<CharacterParcelsContainers>,
+    sender: Option<&mut Sender>,
 ) -> Result<u32, mysql_async::Error> {
-    let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+    // no exit hands the pool an open transaction
+    c.reset_connection(true);
+    query_affected(c, "START TRANSACTION").await?;
     let repo = db.repo::<CharacterParcels>();
-    let id = repo.insert_one(&mut tx, parcel).await?.id;
-    if id != 0 && !contents.is_empty() {
-        contents.iter_mut().for_each(|e| e.parcels_id = id);
-        db.repo::<CharacterParcelsContainers>()
-            .insert_many(&mut tx, &contents)
-            .await?;
+    let written = async {
+        let id = repo.insert_one(c, parcel).await?.id;
+        if id == 0 {
+            return Ok(0);
+        }
+        if !contents.is_empty() {
+            contents.iter_mut().for_each(|e| e.parcels_id = id);
+            db.repo::<CharacterParcelsContainers>()
+                .insert_many(c, &contents)
+                .await?;
+        }
+        if let Some(s) = &sender {
+            for op in &s.ops {
+                crate::inventory::write_op(db, c, s.cid, op).await?;
+            }
+        }
+        Ok::<u32, mysql_async::Error>(id)
     }
-    let Err(e) = tx.commit().await else {
+    .await;
+    let id = match written {
+        Ok(id) if id != 0 => id,
+        r => {
+            if query_affected(c, "ROLLBACK").await.is_ok() {
+                c.reset_connection(false);
+            }
+            return r;
+        }
+    };
+    let Err(e) = query_affected(c, "COMMIT").await else {
+        c.reset_connection(false);
         return Ok(id);
     };
     // a connection of its own: this one is broken, and the pool may have no other
-    let Ok(mut c) = db.own_conn().await else {
-        return Err(e);
-    };
-    match repo.find_one(&mut c, id).await {
+    let row = async { repo.find_one(&mut db.own_conn().await?, id).await }.await;
+    match row {
         Ok(row) if row.id == id => Ok(id),
-        _ => Err(e),
+        Ok(_) => Err(e),
+        Err(_) => {
+            if let Some(s) = sender {
+                s.unknown = true;
+            }
+            Err(e)
+        }
     }
 }
 
@@ -492,23 +529,15 @@ impl Server {
             .sum()
     }
 
-    /// Client::RemoveItemBySerialNumber
-    pub(crate) async fn remove_item_by_serial_number(
-        &mut self,
-        id: u16,
-        serial: i32,
-        quantity: u32,
-    ) {
-        let slots = Self::serial_search_slots();
+    /// Client::RemoveItemBySerialNumber on `inv`: the slots taken from and the charges taken
+    fn take_by_serial(inv: &mut InventoryProfile, serial: i32, quantity: u32) -> Vec<(i16, i16)> {
+        let mut taken = vec![];
         let mut removed = 0u32;
-        for slot in slots {
+        for slot in Self::serial_search_slots() {
             if removed == quantity {
                 break;
             }
-            let Some(cl) = self.entity.clients.get(&id) else {
-                return;
-            };
-            let Some(it) = cl.items.inv.get(slot) else {
+            let Some(it) = inv.get(slot) else {
                 continue;
             };
             if it.serial_number != serial {
@@ -520,19 +549,45 @@ impl Server {
                 0
             };
             let stack_size = charges.max(1);
-            if removed + stack_size <= quantity {
+            let take = if removed + stack_size <= quantity {
                 removed += stack_size;
-                self.delete_item_in_inventory(id, slot, charges as i16, true, true)
-                    .await;
+                charges as i16
             } else {
                 let left = quantity - removed;
-                if left > 0 && stack_size >= left {
-                    removed += left;
-                    self.delete_item_in_inventory(id, slot, left as i16, true, true)
-                        .await;
-                }
-            }
+                removed += left;
+                left as i16
+            };
+            inv.delete_item(slot, take);
+            taken.push((slot, take));
         }
+        taken
+    }
+
+    /// Client::RemoveItemBySerialNumber
+    pub(crate) async fn remove_item_by_serial_number(
+        &mut self,
+        id: u16,
+        serial: i32,
+        quantity: u32,
+    ) {
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return;
+        };
+        for (slot, charges) in Self::take_by_serial(&mut cl.items.inv.clone(), serial, quantity) {
+            self.delete_item_in_inventory(id, slot, charges, true, true)
+                .await;
+        }
+    }
+
+    /// A send that may or may not have been written: the sender keeps nothing of it in memory, where a
+    /// later save would put it back, and comes in again with what the tables say.
+    fn parcel_send_unknown(&mut self, id: u16, after: Option<InventoryProfile>) {
+        let Some(c) = self.cl(id) else { return };
+        match after {
+            Some(inv) => c.items.inv = inv,
+            None => c.parcel.coin = [0; 4],
+        }
+        c.world_kick();
     }
 
     /// Client::DoParcelSend
@@ -552,6 +607,11 @@ impl Server {
         let send_to = s(&p.send_to);
         let note = s(&p.note);
 
+        // the send writes the sender's side itself, not through the queue: what is queued goes first.
+        // shortcut: a queue that stays behind is not waited out; the removal below then writes after it
+        if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
+            let _ = self.writer.wait_at(cid, "parcel send").await;
+        }
         // what may need a connection of its own comes first: none while the send's is held
         self.load_parcels_if_unknown(id).await;
         if money_flag == PARCEL_SEND_MONEY {
@@ -787,9 +847,20 @@ impl Server {
                         }
                     })
                     .collect();
+                let quantity = if out.quantity == 0 { 1 } else { out.quantity };
+                let Some(c) = self.entity.clients.get(&id) else {
+                    return;
+                };
+                let mut after = c.items.inv.clone();
+                let taken = Self::take_by_serial(&mut after, inst.serial_number, quantity);
+                let mut sender = Sender {
+                    cid: c.character_id,
+                    ops: taken.iter().map(|&(s, _)| slot_save(&after, s)).collect(),
+                    unknown: false,
+                };
                 let r = async {
                     let c = conn.as_mut().map_err(no_connection)?;
-                    write_parcel(&db, c, out.clone(), entries).await
+                    write_parcel(&db, c, out.clone(), entries, Some(&mut sender)).await
                 }
                 .await;
                 let t_insert = started.elapsed();
@@ -808,18 +879,17 @@ impl Server {
                             "Unable to save parcel to the database. Please see an administrator.",
                         );
                     }
+                    if sender.unknown {
+                        self.parcel_send_unknown(id, Some(after));
+                    }
                     return;
                 }
                 // the last statement of the send: removing the item may take a connection (evolving items)
                 drop(conn);
-                // the parcel is written: what leaves the sender is not dropped however late
+                // the parcel is written, without what left the sender: memory follows, and saves it again
                 self.items.moving = true;
-                self.remove_item_by_serial_number(
-                    id,
-                    inst.serial_number,
-                    if out.quantity == 0 { 1 } else { out.quantity },
-                )
-                .await;
+                self.remove_item_by_serial_number(id, inst.serial_number, quantity)
+                    .await;
                 self.items.moving = false;
                 if started.elapsed() > std::time::Duration::from_millis(250) {
                     log!(
@@ -936,9 +1006,19 @@ impl Server {
                     id: 0,
                     ..Default::default()
                 };
+                let Some(c) = self.entity.clients.get(&id) else {
+                    return;
+                };
+                // the purse without the window's coin
+                let purse = Db::currency_row(c.character_id, &mut c.pp.clone());
+                let mut sender = Sender {
+                    cid: c.character_id,
+                    ops: vec![InvOp::Coin(Box::new(purse))],
+                    unknown: false,
+                };
                 let r = async {
                     let c = conn.as_mut().map_err(no_connection)?;
-                    write_parcel(&db, c, out.clone(), Vec::new()).await
+                    write_parcel(&db, c, out.clone(), Vec::new(), Some(&mut sender)).await
                 }
                 .await;
                 if r.unwrap_or(0) == 0 {
@@ -955,6 +1035,10 @@ impl Server {
                             chat_color::YELLOW,
                             "Unable to save parcel to the database. Please see an administrator.",
                         );
+                    }
+                    // shortcut: if it was not written, the save at the disconnect loses the window's coin
+                    if sender.unknown {
+                        self.parcel_send_unknown(id, None);
                     }
                     return;
                 }
@@ -1770,7 +1854,9 @@ mod integrity_tests {
                 ..Default::default()
             };
             let bag = vec![CharacterParcelsContainers::default()];
-            let id = write_parcel(&through, &mut c, parcel, bag).await.unwrap();
+            let id = write_parcel(&through, &mut c, parcel, bag, None)
+                .await
+                .unwrap();
             assert!(id != 0);
             assert!(
                 !faults

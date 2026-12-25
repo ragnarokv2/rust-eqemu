@@ -429,17 +429,11 @@ impl Server {
                 self.writer.journal.lock().unwrap().push("flour saved");
             }
         }
-        // The cursor's rows are not by slot number (`cursor_rows`: a queued item may take the row of a
-        // front bag's content), so a save of any of them writes the queue as memory has it now.
-        let by_queue = |s: i16| {
-            s == invslot::slotCursor
-                || (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).contains(&s)
-        };
         let op = match what {
             Save::Slot(s) | Save::Clear(s) | Save::Inst(_, s) if by_queue(s) => {
                 InvOp::Cursor(inv.cursor.clone())
             }
-            Save::Slot(s) => InvOp::Slot(s, inv.get(s).cloned()),
+            Save::Slot(s) => slot_save(inv, s),
             Save::Clear(s) => InvOp::Slot(s, None),
             Save::Inst(i, s) => InvOp::Slot(s, Some(i.clone())),
             Save::Cursor => InvOp::Cursor(inv.cursor.clone()),
@@ -2283,6 +2277,21 @@ pub fn possessions_slot_name(slot: i16) -> &'static str {
         .and_then(|i| N.get(i))
         .copied()
         .unwrap_or("Unknown Slot")
+}
+
+/// The cursor's rows are not by slot number (`cursor_rows`: a queued item may take the row of a front
+/// bag's content), so a save of any of them writes the queue as memory has it now.
+fn by_queue(s: i16) -> bool {
+    s == invslot::slotCursor || (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).contains(&s)
+}
+
+/// What saves `slot` as `inv` has it.
+pub(crate) fn slot_save(inv: &InventoryProfile, slot: i16) -> InvOp {
+    if by_queue(slot) {
+        InvOp::Cursor(inv.cursor.clone())
+    } else {
+        InvOp::Slot(slot, inv.get(slot).cloned())
+    }
 }
 
 /// The queued form of the inventory saves: one connection, a transaction when asked or when one save

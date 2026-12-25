@@ -9,7 +9,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::{Event, LuaExtension, api_list};
+use crate::mods::{CHECKED, HOOKS};
+use crate::{Event, LuaExtension, api_list, is_setting_name};
 
 /// What the database says can have a script. Without it any NPC, item and spell file name passes.
 #[derive(Default)]
@@ -327,6 +328,96 @@ fn check_names(
     }
 }
 
+/// Character edits (add, drop, change) from `a` to `b`.
+fn distance(a: &[u8], b: &[u8]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diagonal = std::mem::replace(&mut row[0], i + 1);
+        for (j, y) in b.iter().enumerate() {
+            let change = diagonal + usize::from(x != y);
+            diagonal = row[j + 1];
+            row[j + 1] = change.min(row[j] + 1).min(diagonal + 1);
+        }
+    }
+    row[b.len()]
+}
+
+/// A function of a mod that looks like a hook's name but is not one, and that the file never calls.
+fn check_hook_names(t: &[Tok], out: &mut impl FnMut(u32, String)) {
+    let plain = |s: &str| s.replace('_', "").to_ascii_lowercase().into_bytes();
+    let hooks: Vec<&str> = HOOKS
+        .into_iter()
+        .chain(CHECKED.iter().map(|c| c.0))
+        .collect();
+    for i in 0..t.len() {
+        let Some(n) = name(t, i) else { continue };
+        let defines = i > 0 && is(t, i - 1, "function") && is(t, i + 1, "(")
+            || is(t, i + 1, "=")
+                && is(t, i + 2, "function")
+                && !(i > 0 && (is(t, i - 1, ".") || is(t, i - 1, ":")));
+        let local = i > 0 && is(t, i - 1, "local") || i > 1 && is(t, i - 2, "local");
+        let n = lossy(n);
+        if !defines
+            || local
+            || hooks.contains(&n.as_str())
+            || (0..t.len())
+                .filter(|j| name(t, *j) == Some(n.as_bytes()))
+                .count()
+                > 1
+        {
+            continue;
+        }
+        let near = hooks
+            .iter()
+            .map(|h| (distance(&plain(&n), &plain(h)), h))
+            .min();
+        if let Some((d, hook)) = near
+            && d <= if hook.len() < 10 { 1 } else { 2 }
+        {
+            out(t[i].line, format!("{n} is not a mod hook; {hook} is"));
+        }
+    }
+}
+
+/// `eq.register_command` / `eq.register_setting` with a name written out. `taken` holds what the server
+/// and the files before this one have.
+fn check_registrations(
+    t: &[Tok],
+    taken: &mut HashMap<(bool, String), String>,
+    file: &str,
+    out: &mut impl FnMut(u32, String),
+) {
+    for i in 0..t.len() {
+        let command = match name(t, i + 2) {
+            Some(b"register_command") => true,
+            Some(b"register_setting") => false,
+            _ => continue,
+        };
+        let literal = t.get(i + 4).filter(|t| t.kind == Kind::Str);
+        let (Some(literal), true) = (
+            literal,
+            name(t, i) == Some(b"eq")
+                && is(t, i + 1, ".")
+                && is(t, i + 3, "(")
+                && is(t, i + 5, ","),
+        ) else {
+            continue;
+        };
+        let (n, line) = (lossy(literal.text), literal.line);
+        if !command && !is_setting_name(&n) {
+            out(
+                line,
+                format!("setting '{n}' must be named Mod:<mod>:<setting>"),
+            );
+        } else if let Some(by) = taken.get(&(command, n.clone())) {
+            let what = if command { "command #" } else { "setting " };
+            out(line, format!("{what}{n} is already registered by {by}"));
+        } else {
+            taken.insert((command, n), file.to_string());
+        }
+    }
+}
+
 fn version(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
 }
@@ -501,6 +592,17 @@ pub fn check(
     names: Option<&Names>,
     lua_ext: Option<LuaExtension>,
 ) -> Report {
+    check_with_commands(quests, modules, names, lua_ext, &HashSet::new())
+}
+
+/// [`check`] that also knows the `#` commands a script cannot take.
+pub fn check_with_commands(
+    quests: &Path,
+    modules: &[PathBuf],
+    names: Option<&Names>,
+    lua_ext: Option<LuaExtension>,
+    server_commands: &HashSet<String>,
+) -> Report {
     let mut report = Report::default();
     let mut paths = Vec::new();
     let mut seen = HashSet::new();
@@ -546,6 +648,10 @@ pub fn check(
         defined.add(&lex(src));
     }
 
+    let mut taken: HashMap<(bool, String), String> = server_commands
+        .iter()
+        .map(|c| ((true, c.clone()), "the server".to_string()))
+        .collect();
     let lua = mlua::Lua::new();
     for (path, src) in &sources {
         let mut add = |line: u32, error: bool, message: String| {
@@ -585,9 +691,15 @@ pub fn check(
                 Some(&("lua_modules" | "plugins" | "utility" | "mods"))
             )
             || defined.required.iter().any(|r| stem_path.ends_with(r));
-        check_names(&bindings, &defined, &lex(src), !module, &mut |line, m| {
+        let tokens = lex(src);
+        check_names(&bindings, &defined, &tokens, !module, &mut |line, m| {
             add(line, true, m)
         });
+        let by = rel.unwrap_or(path).display().to_string();
+        check_registrations(&tokens, &mut taken, &by, &mut |line, m| add(line, true, m));
+        if path.parent().is_some_and(|p| p.ends_with("mods")) {
+            check_hook_names(&tokens, &mut |line, m| add(line, true, m));
+        }
         if module {
             continue;
         }
@@ -667,12 +779,34 @@ event_custom(nil)
         write("qeynos/items/999.lua", "");
         write("qeynos/v1/spells/default.lua", "");
         write("nowhere/player.lua", "");
+        write(
+            "mods/a.lua",
+            r#"function GetFallDamge(e) end
+function get_max_hp(e) end
+SetXP = function(e) end
+function GetFallDamage(e) end
+function helper(e) end
+local function SetExp(e) end
+function GetExp(e) end
+GetExp(1)
+eq.register_command("hello", "", function() end)
+eq.register_command("zone", "", function() end)
+eq.register_setting("Mod:a:x", "int", 1, "")
+eq.register_setting("Mod:x", "int", 1, "")
+eq.register_setting("Mod:" .. name, "int", 1, "")
+"#,
+        );
+        write(
+            "mods/b.lua",
+            "eq.register_command('hello', '', f)\neq.register_setting('Mod:a:x', 'int', 1, '')\n",
+        );
         let names = Names {
             npcs: vec![(7, "Guard_Bob".into())],
             zones: ["qeynos".to_string()].into(),
             ..Names::default()
         };
-        let got: Vec<String> = check(&root, &[], Some(&names), None)
+        let server = ["zone".to_string()].into();
+        let got: Vec<String> = check_with_commands(&root, &[], Some(&names), None, &server)
             .findings
             .iter()
             .map(|f| {
@@ -681,6 +815,13 @@ event_custom(nil)
             })
             .collect();
         let want = [
+            "mods/a.lua:1 GetFallDamge is not a mod hook; GetFallDamage is",
+            "mods/a.lua:2 get_max_hp is not a mod hook; GetMaxHP is",
+            "mods/a.lua:3 SetXP is not a mod hook; SetEXP is",
+            "mods/a.lua:10 command #zone is already registered by the server",
+            "mods/a.lua:12 setting 'Mod:x' must be named",
+            "mods/b.lua:1 command #hello is already registered by",
+            "mods/b.lua:2 setting Mod:a:x is already registered by",
             "nowhere/player.lua:1 is in folder nowhere/",
             "qeynos/7.lua:1 event_sya is not an event",
             "qeynos/7.lua:2 eq.no_such does not exist",

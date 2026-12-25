@@ -57,7 +57,9 @@ quest-check
 It reports, one line each as `file:line: message`: files with a typing mistake that stops them from loading,
 `eq.` functions, constants and methods this server does not have, misspelled event names (`event_sya`), and
 files that can never be loaded (wrong folder, a name no NPC, item or spell has, or hidden behind another
-file). It ends with a count. `errors` are things that break; `warnings` are files that do nothing.
+file). It also reports a function in a mod that looks like a misspelled hook (`GetFallDamge`), a command or
+setting registered twice, a command the server already has, and a setting not named `Mod:<mod>:<setting>`
+(only names written out in quotes are checked). It ends with a count. `errors` are things that break; `warnings` are files that do nothing.
 
 It reads NPC, item, spell and zone names from the database in `eqemu_config.json`. `quest-check --no-db`
 skips that, and `quest-check some/folder` checks another folder. It cannot tell which kind of object a method

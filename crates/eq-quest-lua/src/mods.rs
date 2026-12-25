@@ -61,10 +61,31 @@ impl ModOut {
     }
 }
 
+/// The C++ hooks (zone/lua_mod.cpp).
+pub(crate) const HOOKS: [&str; 17] = [
+    "MeleeMitigation",
+    "ApplyDamageTable",
+    "AvoidDamage",
+    "CheckHitChance",
+    "TryCriticalHit",
+    "GetRequiredAAExperience",
+    "GetEXPForLevel",
+    "GetExperienceForKill",
+    "CommonOutgoingHitSuccess",
+    "CalcSpellEffectValue_formula",
+    "UpdatePersonalFaction",
+    "RegisterBug",
+    "CommonDamage",
+    "HealDamage",
+    "IsImmuneToSpell",
+    "SetAAEXP",
+    "SetEXP",
+];
+
 /// The hooks of ADR 0006 and the range each one's `return_value` must be in. Unlike the C++ hooks above,
 /// their value is checked: a Lua error, a value of another type or one out of range means the zone's own
 /// result, logged once until the next reload.
-const CHECKED: [(&str, f64, f64); 11] = [
+pub(crate) const CHECKED: [(&str, f64, f64); 11] = [
     ("GetRespawnTime", 1.0, 4_000_000.0),
     ("GetMerchantPriceMod", 0.001, 1000.0),
     ("GetTradeskillChance", 0.0, 1e6),
@@ -108,25 +129,6 @@ impl QuestEngine {
 
     /// The hooks some loaded mod defines (`LuaMod::Init`'s `m_has_*`).
     pub fn mod_hooks(&self) -> Vec<String> {
-        const HOOKS: [&str; 17] = [
-            "MeleeMitigation",
-            "ApplyDamageTable",
-            "AvoidDamage",
-            "CheckHitChance",
-            "TryCriticalHit",
-            "GetRequiredAAExperience",
-            "GetEXPForLevel",
-            "GetExperienceForKill",
-            "CommonOutgoingHitSuccess",
-            "CalcSpellEffectValue_formula",
-            "UpdatePersonalFaction",
-            "RegisterBug",
-            "CommonDamage",
-            "HealDamage",
-            "IsImmuneToSpell",
-            "SetAAEXP",
-            "SetEXP",
-        ];
         let mods = self.0.st.borrow().mods.clone();
         HOOKS
             .iter()

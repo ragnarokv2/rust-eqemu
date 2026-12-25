@@ -1819,6 +1819,12 @@ struct Published {
     settings: Arc<Mutex<Vec<ScriptSetting>>>,
 }
 
+/// The `#` commands a script cannot take (ADR 0006).
+pub fn server_commands() -> std::collections::HashSet<String> {
+    let server = crate::gmcmd_table::COMMANDS.iter().map(|c| c.0);
+    server.chain(["bot", "perf"]).map(str::to_string).collect()
+}
+
 fn engine_thread(
     rx: std::sync::mpsc::Receiver<Req>,
     host: Rc<ThreadHost>,
@@ -1834,8 +1840,7 @@ fn engine_thread(
         settings,
     } = published;
     let engine = QuestEngine::unloaded(host.clone(), paths, ext);
-    let server = crate::gmcmd_table::COMMANDS.iter().map(|c| c.0);
-    engine.set_server_commands(server.chain(["bot", "perf"]).map(str::to_string).collect());
+    engine.set_server_commands(server_commands());
     let note_commands = |engine: &QuestEngine| {
         if let Some((new_commands, new_settings)) = engine.changed_registrations()
             && let Ok(mut c) = commands.lock()

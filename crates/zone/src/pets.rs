@@ -1433,7 +1433,8 @@ impl Server {
             if !activate {
                 // boxed: the cast path is a large future and make_powered_pet sits on the spell path
                 Box::pin(self.unsummon_self(id)).await;
-                return None;
+                // falls through to `Some`: the C++ `GetPet()` still finds this pet, so `SpellEffect::SummonPet`
+                // (spell_effects.cpp) resets the pet buttons for it
             }
         }
         Some(id)

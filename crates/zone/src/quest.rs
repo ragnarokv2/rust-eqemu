@@ -405,6 +405,10 @@ fn formula_ent(m: &eq_formulas::Mob) -> EntInfo {
 }
 
 impl eq_formulas::mods::ModHooks for ModBridge {
+    fn has(&self, hook: &'static str) -> bool {
+        self.hooks.lock().is_ok_and(|h| h.contains(hook))
+    }
+
     fn call(
         &self,
         hook: &'static str,

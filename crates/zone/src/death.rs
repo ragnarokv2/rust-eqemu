@@ -1135,17 +1135,17 @@ impl Server {
             &death_packet(target, source, 0, hit, spell, tick),
         );
 
-        if let Some(z) = self.zone.as_mut()
-            && let Some(spawn) = z
+        let respawn = self.zone.as_mut().and_then(|z| {
+            let spawn = z
                 .spawns
                 .spawn2_list
                 .iter_mut()
-                .find(|s| s.npc == Some(target))
-        {
-            let duration = spawn.death_reset(true, z.spawns.random.as_mut());
-            if let Some(seconds) = duration {
-                self.update_respawn_time(n.spawn2_id, seconds).await;
-            }
+                .find(|s| s.npc == Some(target))?;
+            spawn.death_reset(true, z.spawns.random.as_mut())
+        });
+        if let Some(seconds) = respawn {
+            let seconds = self.mod_respawn_time(&n, seconds);
+            self.update_respawn_time(n.spawn2_id, seconds).await;
         }
 
         // attack.cpp:2969 `WipeHateList()`: an engaged NPC whose hate list empties runs `AI_Event_NoLongerEngaged`; all
@@ -1651,6 +1651,14 @@ impl Server {
                         .map_or(0.0, |e| e.0)
                 }),
             );
+            let loss = self.mod_value("GetDeathExpLoss", &[target, source], |s| {
+                vec![
+                    ("self", s.mod_mob(target)),
+                    ("other", s.mod_mob(source)),
+                    ("exp_loss", eq_quest_lua::ModVal::Num(exp_loss.into())),
+                ]
+            });
+            exp_loss = loss.map_or(exp_loss, |v| v as i32);
             if exp_loss > 0 {
                 let c = self.entity.clients.get_mut(&target).unwrap();
                 let (old_level, old_exp) = (c.level, c.pp.exp);

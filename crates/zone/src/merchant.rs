@@ -908,7 +908,7 @@ impl Server {
         } else {
             1.0
         };
-        let price_mod = self.get_client_price_mod(id, mc.npc_id as u16, true);
+        let price_mod = self.client_price_mod(id, mc.npc_id as u16, true);
         let rate = if self.rules.b("Merchant:UsePriceMod") {
             1.0 / (buy_cost_mod * price_mod)
         } else {
@@ -1025,7 +1025,7 @@ impl Server {
             .values()
             .find(|n| n.npc_type.npc_id == npcid)
             .map_or(0, |n| n.id);
-        let price_mod = self.get_client_price_mod(id, npc_entity, false);
+        let price_mod = self.client_price_mod(id, npc_entity, false);
 
         let (level, class_, admin, char_id, sneaking, player_name) =
             match self.entity.clients.get(&id) {
@@ -1349,7 +1349,7 @@ impl Server {
             quantity = item.StackSize as u32;
         }
 
-        let price_mod = self.get_client_price_mod(id, mp.npcid as u16, false);
+        let price_mod = self.client_price_mod(id, mp.npcid as u16, false);
         let total_price = calc_buy_price(
             item.Price,
             item.SellRate,
@@ -1565,7 +1565,7 @@ impl Server {
         }
 
         let cost_quantity = if inst.is_charged() { 1 } else { mp.quantity };
-        let price_mod = self.get_client_price_mod(id, npc_id, true);
+        let price_mod = self.client_price_mod(id, npc_id, true);
         let price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
 
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
@@ -1705,7 +1705,7 @@ impl Server {
                 .await;
             if here && freeslot > 0 {
                 let mut inst2 = inst.clone();
-                let buy_price_mod = self.get_client_price_mod(id, npc_id, false);
+                let buy_price_mod = self.client_price_mod(id, npc_id, false);
                 let item_price = calc_buy_price(
                     inst2.item.Price,
                     inst2.item.SellRate,

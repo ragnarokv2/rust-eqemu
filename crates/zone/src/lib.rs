@@ -208,6 +208,7 @@ pub mod metrics;
 pub mod misc_ops;
 pub mod mob;
 mod mob_info;
+mod mod_hooks;
 pub mod movement;
 pub mod names;
 pub mod net;

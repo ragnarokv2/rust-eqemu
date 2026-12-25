@@ -677,7 +677,7 @@ pub trait Formulas {
         o: ResistOptions,
         rng: &mut dyn EqRandom,
     ) -> f32 {
-        spells::resist_spell(
+        let stock = spells::resist_spell(
             self,
             m,
             r,
@@ -688,7 +688,23 @@ pub trait Formulas {
             own_owner,
             o,
             rng,
+        );
+        // ADR 0006: after the stock roll, so its draws stay; without a caster there is nothing to resist
+        let (mods, Some(caster)) = (&r.as_ref().mods, caster) else {
+            return stock;
+        };
+        mods.ignore(
+            "ResistSpell",
+            &[("self", m.as_ref()), ("other", caster.as_ref())],
+            &[
+                ("spell_id", f64::from(spell_id)),
+                ("resist_type", f64::from(resist_type)),
+                ("effectiveness", f64::from(stock)),
+            ],
+            None,
         )
+        .and_then(|c| c.ret)
+        .map_or(stock, |v| v as f32)
     }
 
     /// `Mob::GetSpecializeSkillValue`

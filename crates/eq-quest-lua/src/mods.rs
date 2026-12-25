@@ -61,6 +61,28 @@ impl ModOut {
     }
 }
 
+/// The hooks of ADR 0006 and the range each one's `return_value` must be in. Unlike the C++ hooks above,
+/// their value is checked: a Lua error, a value of another type or one out of range means the zone's own
+/// result, logged once until the next reload.
+const CHECKED: [(&str, f64, f64); 11] = [
+    ("GetRespawnTime", 1.0, 4_000_000.0),
+    ("GetMerchantPriceMod", 0.001, 1000.0),
+    ("GetTradeskillChance", 0.0, 1e6),
+    ("GetSkillUpChance", 0.0, 1e6),
+    ("GetDeathExpLoss", 0.0, i32::MAX as f64),
+    ("GetMaxHP", 1.0, i32::MAX as f64),
+    ("GetMaxMana", 0.0, i32::MAX as f64),
+    ("GetHPRegen", 0.0, i32::MAX as f64),
+    ("GetManaRegen", 0.0, i32::MAX as f64),
+    ("ResistSpell", 0.0, 100.0),
+    ("GetFallDamage", 0.0, i32::MAX as f64),
+];
+
+fn checked(hook: &str) -> Option<(f64, f64)> {
+    let c = CHECKED.iter().find(|c| c.0 == hook)?;
+    Some((c.1, c.2))
+}
+
 /// The hooks that read `ignore_default` / `return_value` (the others: `IgnoreDefault` / `ReturnValue`).
 fn snake_case(hook: &str) -> bool {
     matches!(
@@ -72,7 +94,7 @@ fn snake_case(hook: &str) -> bool {
             | "IsImmuneToSpell"
             | "SetEXP"
             | "SetAAEXP"
-    )
+    ) || checked(hook).is_some()
 }
 
 impl QuestEngine {
@@ -108,6 +130,7 @@ impl QuestEngine {
         let mods = self.0.st.borrow().mods.clone();
         HOOKS
             .iter()
+            .chain(CHECKED.iter().map(|c| &c.0))
             .filter(|h| mods.iter().any(|m| self.0.has_function(h, m)))
             .map(|h| h.to_string())
             .collect()
@@ -119,7 +142,7 @@ impl QuestEngine {
     /// `LuaParser::GetRequiredAAExperience`, `LuaParser::GetEXPForLevel`, `LuaParser::GetExperienceForKill`,
     /// `LuaParser::CalcSpellEffectValue_formula`, `LuaParser::UpdatePersonalFaction`, `LuaParser::RegisterBug`,
     /// `LuaParser::CommonDamage`, `LuaParser::HealDamage`, `LuaParser::IsImmuneToSpell`, `LuaParser::SetEXP`,
-    /// `LuaParser::SetAAEXP`.
+    /// `LuaParser::SetAAEXP`; and the hooks of ADR 0006 ([`CHECKED`]).
     pub fn mod_hook(&self, hook: &str, e: &[(&str, ModVal)]) -> ModOut {
         let mut out = ModOut {
             tables: e
@@ -137,12 +160,41 @@ impl QuestEngine {
         } else {
             ("IgnoreDefault", "ReturnValue")
         };
+        let range = checked(hook);
+        let mut wrong = None;
         for m in mods {
             let Some(f) = self.0.package_function(hook, &m) else {
                 continue;
             };
-            if let Err(err) = self.0.run_mod(&f, e, &mut out, ignore_key, ret_key) {
-                self.0.add_error(err.to_string());
+            match self.0.run_mod(&f, e, &mut out, ignore_key, ret_key) {
+                Ok(true) => {}
+                Ok(false) => wrong = Some(format!("{m} returned a {ret_key} that is no number")),
+                Err(err) if range.is_some() => wrong = Some(err.to_string()),
+                Err(err) => self.0.add_error(err.to_string()),
+            }
+        }
+        if let Some((min, max)) = range {
+            if wrong.is_none()
+                && out.ignore_default
+                && !out.num().is_some_and(|v| (min..=max).contains(&v))
+            {
+                let got = match &out.ret {
+                    Some(ModVal::Num(n)) => n.to_string(),
+                    Some(ModVal::Bool(b)) => b.to_string(),
+                    _ => "nothing".to_string(),
+                };
+                wrong = Some(format!(
+                    "{ret_key} is {got}, not a number from {min} to {max}"
+                ));
+            }
+            if let Some(why) = wrong {
+                out.ignore_default = false;
+                out.ret = None;
+                if self.0.st.borrow_mut().reg.first_warning(hook) {
+                    self.0.add_error(format!(
+                        "mod hook {hook}: {why}; the server's own result is used (logged once until the next reload)"
+                    ));
+                }
             }
         }
         out
@@ -166,6 +218,7 @@ impl Inner {
         }
     }
 
+    /// Runs one mod's hook into `out`; false when it gave a return value of a type no hook reads.
     fn run_mod(
         &self,
         f: &mlua::Function,
@@ -173,7 +226,7 @@ impl Inner {
         out: &mut ModOut,
         ignore_key: &str,
         ret_key: &str,
-    ) -> mlua::Result<()> {
+    ) -> mlua::Result<bool> {
         let lua = self.lua();
         let t = lua.create_table()?;
         for (k, v) in e {
@@ -195,7 +248,7 @@ impl Inner {
             t.set(*k, v)?;
         }
         let Value::Table(r) = f.call::<Value>(t)? else {
-            return Ok(());
+            return Ok(true);
         };
         if let Value::Boolean(b) = r.get::<Value>(ignore_key)? {
             out.ignore_default |= b;
@@ -204,7 +257,8 @@ impl Inner {
             Value::Number(n) => out.ret = Some(ModVal::Num(n)),
             Value::Integer(n) => out.ret = Some(ModVal::Num(n as f64)),
             Value::Boolean(b) => out.ret = Some(ModVal::Bool(b)),
-            _ => {}
+            Value::Nil => {}
+            _ => return Ok(false),
         }
         for (name, fields) in &mut out.tables {
             let Value::Table(sub) = r.get::<Value>(name.as_str())? else {
@@ -218,7 +272,7 @@ impl Inner {
                 }
             }
         }
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -226,6 +280,77 @@ impl Inner {
 mod tests {
     use super::*;
     use crate::QuestPaths;
+
+    fn engine_with(mods: &[&str]) -> (QuestEngine, PathBuf) {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("eq-mods-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut order = String::new();
+        for (i, lua) in mods.iter().enumerate() {
+            std::fs::write(dir.join(format!("m{i}.lua")), lua).unwrap();
+            order += &format!("m{i}.lua\n");
+        }
+        std::fs::write(dir.join("load_order.txt"), order).unwrap();
+        let e = QuestEngine::new(
+            std::rc::Rc::new(crate::api_list::NoZone),
+            QuestPaths::default(),
+        );
+        e.set_mods_dir(Some(dir.clone()));
+        (e, dir)
+    }
+
+    fn hp(body: &str) -> String {
+        format!("function GetMaxHP(e) {body} end")
+    }
+
+    #[test]
+    fn a_bad_value_or_an_error_means_the_stock_result_and_one_log_line() {
+        for bad in [
+            "0/0", "1/0", "-5", "0", "1e18", "'many'", "{}", "true", "nil",
+        ] {
+            let body = format!("return {{ ignore_default = true, return_value = {bad} }}");
+            let (e, dir) = engine_with(&[&hp(&body)]);
+            for _ in 0..3 {
+                let out = e.mod_hook("GetMaxHP", &[]);
+                assert_eq!((out.ignore_default, out.num()), (false, None), "{bad}");
+            }
+            assert_eq!(e.errors().len(), 1, "{bad}: {:?}", e.errors());
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        let (e, dir) = engine_with(&[&hp("error('broken')")]);
+        for _ in 0..3 {
+            assert!(!e.mod_hook("GetMaxHP", &[]).ignore_default);
+        }
+        assert_eq!(e.errors().len(), 1, "{:?}", e.errors());
+        assert!(e.errors()[0].contains("broken"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn two_mods_on_one_hook_run_in_load_order() {
+        let ask = hp("return { ignore_default = true, return_value = 10 }");
+        let later = hp("return { return_value = 20 }");
+        let silent = hp("");
+        for (mods, want) in [
+            // any mod sets the flag; the last value wins
+            ([&ask, &later], Some(20.0)),
+            ([&later, &ask], Some(10.0)),
+            // a mod that returns nothing changes nothing
+            ([&ask, &silent], Some(10.0)),
+        ] {
+            let (e, dir) = engine_with(&[mods[0], mods[1]]);
+            assert_eq!(e.mod_hooks(), ["GetMaxHP"]);
+            let out = e.mod_hook("GetMaxHP", &[]);
+            assert_eq!((out.ignore_default, out.num()), (true, want), "{mods:?}");
+            assert_eq!(e.errors(), Vec::<String>::new());
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        // one broken mod takes the whole call back to the stock result
+        let (e, dir) = engine_with(&[&hp("error('no')"), &ask]);
+        assert!(!e.mod_hook("GetMaxHP", &[]).ignore_default);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     /// The example of docs/modding.md, loaded the way a server's `mods` folder is.
     #[test]

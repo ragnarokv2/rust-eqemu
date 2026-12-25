@@ -95,7 +95,47 @@ in the order they should run. Do not leave empty lines or comments in that list,
 The hooks a mod can define are: `MeleeMitigation`, `ApplyDamageTable`, `AvoidDamage`, `CheckHitChance`,
 `TryCriticalHit`, `CommonOutgoingHitSuccess`, `CommonDamage`, `HealDamage`, `IsImmuneToSpell`,
 `CalcSpellEffectValue_formula`, `GetRequiredAAExperience`, `GetEXPForLevel`, `GetExperienceForKill`,
-`SetEXP`, `SetAAEXP`, `UpdatePersonalFaction` and `RegisterBug`.
+`SetEXP`, `SetAAEXP`, `UpdatePersonalFaction`, `RegisterBug` and the ones in the next table.
+
+When several mods define the same hook, all of them run, in the order of `load_order.txt`. The last value a mod
+returns is the one used, and one mod saying `ignore_default` is enough to use it. A mod that returns nothing
+changes nothing.
+
+### More hooks
+
+Each gets the number the server worked out and may put another in its place:
+
+```lua
+-- Falls hurt a quarter as much.
+function GetFallDamage(e)
+    return { ignore_default = true, return_value = e.damage / 4 }
+end
+```
+
+Both fields are needed: without `ignore_default = true` the server's own number stands. `e.self` is the player
+in question and `e.other` the second mob, where there is one.
+
+| Hook | Fields of `e` | `return_value` | Notes |
+|---|---|---|---|
+| `GetRespawnTime` | `time`, `npc_type_id`, `level`, `spawn_point_id` | seconds, 1 to 4,000,000 | when an NPC of a spawn point dies, not when it despawns |
+| `GetMerchantPriceMod` | `self`, `other` (the merchant), `price_mod`, `reverse` | price factor, 0.001 to 1000 | `reverse` is true when the player sells |
+| `GetTradeskillChance` | `self`, `chance`, `recipe_id`, `tradeskill`, `trivial` | percent, 0 or more | game masters and trap removal always succeed; the AA that saves a failed combine still applies |
+| `GetSkillUpChance` | `self`, `chance`, `skill_id`, `skill_value` | percent, 0 or more | not asked for tradeskill skill-ups |
+| `GetDeathExpLoss` | `self`, `other` (the killer), `exp_loss` | experience points, 0 or more | asked even when the server would take nothing |
+| `GetMaxHP` | `self`, `max_hp` | 1 or more | runs every time the server works out a player's stats, in combat too: keep it small |
+| `GetMaxMana` | `self`, `max_mana` | 0 or more | the same |
+| `GetHPRegen` | `self`, `hp_regen` | points per tic, 0 or more | once per player per tic; a drain (negative regeneration) is not asked |
+| `GetManaRegen` | `self`, `mana_regen` | points per tic, 0 or more | the same |
+| `ResistSpell` | `self`, `other` (the caster), `spell_id`, `resist_type`, `effectiveness` | 0 (resisted) to 100 (full effect) | asked after the server's own roll |
+| `GetFallDamage` | `self`, `damage` | hit points, 0 or more | asked before the game master protection |
+
+A hook that fails, returns something that is no number or a number outside its range changes nothing: the server
+uses its own number and notes it in `#questerrors`, once per hook until the next reload.
+
+In `GetMaxHP`, `GetMaxMana`, `GetHPRegen`, `GetManaRegen` and `ResistSpell`, `e.self` (and `e.other`) only knows
+its hit points, maximum hit points, level, race, class and gender. While a quest script is running, the server
+uses its own number for these five. The character window and the quest functions that report regeneration or a
+price factor also show the server's own number.
 
 ### Example: double experience
 

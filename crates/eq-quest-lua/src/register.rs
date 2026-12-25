@@ -157,6 +157,11 @@ impl Registry {
         self.settings.extend(taken.settings);
     }
 
+    /// True the first time since the last reload that `key` (a setting, a hook) has something to log.
+    pub(crate) fn first_warning(&mut self, key: &str) -> bool {
+        self.warned.insert(key.to_string())
+    }
+
     /// Forgets everything (`#reload quests`).
     pub(crate) fn clear(&mut self) {
         self.changed = true;
@@ -375,8 +380,7 @@ impl Inner {
         if let Some(v) = default.parse(&text) {
             return Ok(v);
         }
-        let first = self.st.borrow_mut().reg.warned.insert(name.to_string());
-        if first {
+        if self.st.borrow_mut().reg.first_warning(name) {
             self.add_error(format!(
                 "{name} is '{text}', which is no {}; using the default {default}",
                 default.type_name()

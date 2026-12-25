@@ -1,0 +1,250 @@
+//! Helpers of the hooks of ADR 0006 (docs/modding.md has their fields). eq-quest-lua checks what a mod returns:
+//! a value out of range never gets here.
+
+use eq_quest_lua::ModVal;
+
+use crate::Server;
+use crate::client::Client;
+use crate::combat::client_mob;
+use crate::combat_data::CombatData;
+use crate::npc::Npc;
+use crate::rules::Rules;
+
+impl Server {
+    /// The number a mod gives in place of the stock one: None when no mod defines `hook` or none sets
+    /// `ignore_default`.
+    pub(crate) fn mod_value(
+        &mut self,
+        hook: &'static str,
+        mobs: &[u16],
+        e: impl FnOnce(&Server) -> Vec<(&'static str, ModVal)>,
+    ) -> Option<f64> {
+        self.mod_hook(hook, mobs, e)
+            .filter(|o| o.ignore_default)?
+            .num()
+    }
+
+    /// GetRespawnTime for the spawn point of the dead `n`, `stock` seconds: a mod's time restarts the point's
+    /// timer.
+    pub(crate) fn mod_respawn_time(&mut self, n: &Npc, stock: u32) -> u32 {
+        let Some(v) = self.mod_value("GetRespawnTime", &[], |_| {
+            use ModVal::Num;
+            vec![
+                ("time", Num(stock.into())),
+                ("npc_type_id", Num(n.npc_type.npc_id.into())),
+                ("level", Num(n.level.into())),
+                ("spawn_point_id", Num(n.spawn2_id.into())),
+            ]
+        }) else {
+            return stock;
+        };
+        let seconds = v as u32;
+        let points = self.zone.as_mut().map(|z| &mut z.spawns.spawn2_list);
+        if let Some(point) = points.and_then(|p| p.iter_mut().find(|p| p.spawn2_id == n.spawn2_id))
+        {
+            // checked to be at most 4,000,000 seconds
+            point.timer.start(seconds * 1000);
+        }
+        seconds
+    }
+
+    /// `Client::CalcPriceMod` with the hook GetMerchantPriceMod over it.
+    pub(crate) fn client_price_mod(&mut self, id: u16, npc: u16, reverse: bool) -> f32 {
+        let stock = self.get_client_price_mod(id, npc, reverse);
+        self.mod_value("GetMerchantPriceMod", &[id, npc], |s| {
+            vec![
+                ("self", s.mod_mob(id)),
+                ("other", s.mod_mob(npc)),
+                ("price_mod", ModVal::Num(stock.into())),
+                ("reverse", ModVal::Bool(reverse)),
+            ]
+        })
+        .map_or(stock, |v| v as f32)
+    }
+}
+
+impl Client {
+    /// GetHPRegen / GetManaRegen over the tic's `stock`. A negative one is a drain: it stays the server's.
+    pub(crate) fn mod_regen(
+        &self,
+        hook: &'static str,
+        field: &'static str,
+        stock: i64,
+        data: &CombatData,
+        rules: &Rules,
+    ) -> i64 {
+        let mods = &rules.formula.mods;
+        if stock < 0 || !mods.has(hook) {
+            return stock;
+        }
+        mods.number(hook, &client_mob(self, data, rules), field, stock)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::npc_types::NpcType;
+    use crate::quest::tests::{mods_dir, start_with_mods};
+    use crate::spell_effects::tests::zone_fixture;
+
+    struct Dir(PathBuf);
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn load(s: &mut Server, name: &str, lua: &str) -> Dir {
+        let dir = mods_dir(name, lua);
+        start_with_mods(s, &dir);
+        Dir(dir)
+    }
+
+    /// A mod of one hook that always gives `value`.
+    fn always(hook: &str, value: &str) -> String {
+        format!(
+            "function {hook}(e) return {{ ignore_default = true, return_value = {value} }} end\n"
+        )
+    }
+
+    #[test]
+    fn a_mod_sets_the_merchant_price_and_the_tics_regeneration() {
+        let (mut s, id, npc) = zone_fixture();
+        let stock = s.get_client_price_mod(id, npc, false);
+        assert_eq!(s.client_price_mod(id, npc, false), stock);
+        let tic = |s: &mut Server| {
+            let (data, rules) = (s.combat_data.clone(), s.rules.clone());
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.set_combat_hp(1);
+            c.mana = 0;
+            c.vitals_tic(&data, &rules, false);
+            (c.combat_hp(), c.mana)
+        };
+        let before = tic(&mut s);
+
+        let lua = always("GetMerchantPriceMod", "e.reverse and 3 or e.price_mod * 2")
+            + &always("GetHPRegen", "7")
+            + &always("GetManaRegen", "9");
+        let _dir = load(&mut s, "price", &lua);
+        assert_eq!(s.client_price_mod(id, npc, false), stock * 2.0);
+        assert_eq!(s.client_price_mod(id, npc, true), 3.0);
+        assert_eq!(tic(&mut s), (8, 9));
+        assert_ne!(before, (8, 9));
+    }
+
+    #[test]
+    fn a_mod_sets_maximum_hp_mana_and_the_resist_value() {
+        let (mut s, id, npc) = zone_fixture();
+        let spell = eq_formulas::spells::Spell::default();
+        let ask = |s: &mut Server| {
+            let c = client_mob(&s.entity.clients[&id], &s.combat_data, &s.rules);
+            let target = s.fighter(npc).unwrap();
+            let (f, r) = (s.rules.f(), &s.rules.formula);
+            let resist = f.resist_spell(
+                &target,
+                r,
+                1,
+                930,
+                &spell,
+                Some(&c),
+                None,
+                Default::default(),
+                &mut crate::combat::FormulaRandom(&mut crate::random::Scripted::new(&[100.0; 8])),
+            );
+            (
+                f.calc_max_hp(&c, r, &[]).max,
+                f.calc_max_mana(&c, r, &[]).max,
+                resist,
+            )
+        };
+        let before = ask(&mut s);
+        let lua = always("GetMaxHP", "4321")
+            + &always("GetMaxMana", "1234")
+            + &always("ResistSpell", "37");
+        let _dir = load(&mut s, "max", &lua);
+        assert_eq!(ask(&mut s), (4321, 1234, 37.0));
+        assert_ne!(before, (4321, 1234, 37.0));
+    }
+
+    #[test]
+    fn a_mod_decides_the_skill_up() {
+        let (mut s, id, _npc) = zone_fixture();
+        const KICK: usize = 30;
+        Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((6, 10, KICK as u8), 200);
+        // the stock chance is nothing: only the mod can give a skill-up
+        s.rules.set("Character:SkillUpModifier", "0");
+        assert!(!s.check_increase_skill(id, KICK, None, 0));
+        let _dir = load(&mut s, "skill", &always("GetSkillUpChance", "1000"));
+        assert!(s.check_increase_skill(id, KICK, None, 0));
+        assert_eq!({ s.entity.clients[&id].pp.skills[KICK] }, 1);
+    }
+
+    #[tokio::test]
+    async fn a_mod_sets_the_combine_chance() {
+        let (mut s, id, _npc) = zone_fixture();
+        let spec = crate::tradeskills::Recipe {
+            tradeskill: 60,
+            nofail: true,
+            ..Default::default()
+        };
+        assert!(s.tradeskill_execute(id, &spec).await);
+        let _dir = load(&mut s, "combine", &always("GetTradeskillChance", "0"));
+        assert!(!s.tradeskill_execute(id, &spec).await);
+    }
+
+    #[test]
+    fn a_mod_sets_the_respawn_time_and_restarts_the_timer() {
+        let (mut s, _id, _npc) = zone_fixture();
+        let mut rng = crate::random::Scripted::default();
+        let mut point = crate::spawn2::Spawn2::new(
+            36831, 5, [0.0; 4], 600, 0, 0, 0, false, 0, 0, true, 0, &mut rng,
+        );
+        point.timer.start(600_000);
+        s.zone.as_mut().unwrap().spawns.spawn2_list.push(point);
+        let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        n.spawn2_id = 36831;
+        let timer = |s: &Server| {
+            s.zone.as_ref().unwrap().spawns.spawn2_list[0]
+                .timer
+                .duration()
+        };
+        assert_eq!(s.mod_respawn_time(&n, 600), 600);
+        assert_eq!(timer(&s), 600_000);
+        let _dir = load(&mut s, "respawn", &always("GetRespawnTime", "e.time / 20"));
+        assert_eq!(s.mod_respawn_time(&n, 600), 30);
+        assert_eq!(timer(&s), 30_000);
+    }
+
+    #[tokio::test]
+    async fn a_mod_sets_the_experience_lost_at_death() {
+        async fn lost(mod_lua: Option<&str>) -> u32 {
+            let (mut s, id, npc) = zone_fixture();
+            let _dir = mod_lua.map(|lua| load(&mut s, "death", lua));
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            (c.level, c.pp.level) = (30, 30);
+            c.pp.binds[0].zone_id = 2;
+            let m = client_mob(c, &s.combat_data, &s.rules);
+            let start = s.rules.f().exp_for_level(&m, &s.rules.formula, 30) + 500_000;
+            s.entity.clients.get_mut(&id).unwrap().pp.exp = start;
+            let hit = eq_formulas::combat::DamageHitInfo {
+                damage_done: 100_000,
+                ..Default::default()
+            };
+            s.apply_melee_damage(npc, id, &hit).await;
+            // A client takes a new entity id at its death.
+            let c = s.entity.clients.values().next().unwrap();
+            assert!(c.combat.dead);
+            let exp = c.pp.exp;
+            start - exp
+        }
+        assert!(lost(None).await > 1234);
+        let lua = always("GetDeathExpLoss", "1234");
+        assert_eq!(lost(Some(&lua)).await, 1234);
+    }
+}

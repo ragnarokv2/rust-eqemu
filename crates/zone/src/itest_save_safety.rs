@@ -215,3 +215,45 @@ async fn a_reward_claim_cut_anywhere_gives_one_item_for_one_claim() {
         }
     }
 }
+
+/// A buried corpse summoned while the unbury write is cut as `arm` says: (corpses in the zone, rows
+/// unburied). None without a database.
+async fn summon_cut(arm: fn(&Faults)) -> Option<(usize, i64)> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out = seen.clone();
+    let tables = [("character_corpses", ""), ("character_corpse_items", "")];
+    with_scratch(&tables, move |db| async move {
+        let (through, faults) = db_through_proxy(&db).await;
+        let (mut s, _) = zone_on(&through);
+        let table = db.t("character_corpses");
+        db.raw_ok(&format!(
+            "INSERT INTO {table} (charid, charname, is_buried, time_of_death) VALUES ({CID}, 'Buried', 1, NOW())"
+        ))
+        .await
+        .unwrap();
+        arm(&faults);
+        s.quest_summon_buried_corpse(CID, [0.0; 4]).await;
+        let r = db
+            .raw(&format!("SELECT COUNT(*) FROM {table} WHERE is_buried = 0"))
+            .await;
+        let unburied = String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+            .parse()
+            .unwrap();
+        *out.lock().unwrap() = Some((s.entity.corpses.len(), unburied));
+    })
+    .await;
+    *seen.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_summoned_corpse_is_there_only_when_its_row_is_unburied() {
+    // the name is a parameter of the unbury write alone
+    let never_sent: fn(&Faults) = |f| *f.cut_before.lock().unwrap() = Some("Buried");
+    if let Some(r) = summon_cut(never_sent).await {
+        assert_eq!(r, (0, 0));
+    }
+    let reply_lost: fn(&Faults) = |f| *f.lose_reply_to.lock().unwrap() = Some("Buried");
+    if let Some(r) = summon_cut(reply_lost).await {
+        assert_eq!(r, (1, 1));
+    }
+}

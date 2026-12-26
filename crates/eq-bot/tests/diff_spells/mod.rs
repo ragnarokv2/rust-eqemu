@@ -955,12 +955,20 @@ const KNOWN: &[(&str, u32, &str)] = &[
 /// The ops of a spell whose count or bytes differ by the phase of a timer, not by what the spell does: only that op of
 /// that spell is left out of the verdict (the rest of the spell is compared). `Mob::BuffProcess` and the regen timer
 /// run on a 6 s clock of their own on each stack, and the HP update of a tic is in the cast window or not.
-const PHASE_OPS: &[(&str, u32, &str, &str)] = &[(
-    "spfx",
-    13077,
-    "OP_HPUpdate",
-    "Resurrection Effects - Test 1: C++ sends a second OP_HPUpdate of the caster whose hit points are 9 more (514, then 523, the same maximum): a regen tic in the window (Client::DoHPRegen sends SendHPUpdate on the 6 s regen tic, client_process.cpp:1933-1936)",
-)];
+const PHASE_OPS: &[(&str, u32, &str, &str)] = &[
+    (
+        "spfx",
+        13077,
+        "OP_HPUpdate",
+        "Resurrection Effects - Test 1: C++ sends a second OP_HPUpdate of the caster whose hit points are 9 more (514, then 523, the same maximum): a regen tic in the window (Client::DoHPRegen sends SendHPUpdate on the 6 s regen tic, client_process.cpp:1933-1936)",
+    ),
+    (
+        "spfx",
+        16490,
+        "OP_Buff",
+        "Brell's Personal Blessing: the refresh that an earlier buff of the slot asked for (8032 Mana Flare, 20 hits: `UpdateClient`). BuffFadeBySlot and AddBuff leave the flag of the slot (spells.cpp:3748-3753), so the first buff tic that finds a buff there sends it (spell_effects.cpp:3877), in whichever row that tic falls. Rust keeps the flag too (`the_refresh_flag_of_a_faded_buff_stays_with_its_slot`): its tic comes some rows earlier",
+    ),
+];
 
 /// A `compare` line (`zone < OP_x: C++ n Rust m ...`) of an op that `PHASE_OPS` leaves out for this spell.
 fn phase_op(kind: &str, spell: u32, line: &str) -> bool {

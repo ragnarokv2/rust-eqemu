@@ -73,6 +73,7 @@ dragon targets.
 
 - the wizard's base hit point regen is 0 (`base_data.hp_regen`): its 6 s tic would fill the headroom of a max HP buff inside one stack's window and not the other's;
 - DoT tic lines (`YOUR_HIT_DOT` 9072, `OTHER_HIT_DOT` 13327): the buff timer of a mob runs on its own 6 s clock, so whether a first tic falls in a 2.5 s window is a roll of the phase;
+- `PHASE_OPS`: one op of one spell. 16490's `OP_Buff` is the refresh an earlier buff of the slot (8032, a buff with hits) asked for: `UpdateClient` stays on the slot when the buff goes, and the first 6 s tic that finds a buff there sends it, usually in the row of 16490 on C++ and some rows earlier on Rust;
 - in the stats window `OP_HPUpdate`, `OP_Damage`, `OP_ManaUpdate`, `OP_EnduranceUpdate` (regen and DoT tics) and the current HP, mana and endurance in the popup (`blank_vitals`: `cur / max` becomes `V / max`);
 - `[CombatRecord] [Stop]` (the combat record's timer runs out);
 - the `tics` of each entry of `OP_BuffCreate` and `OP_TargetBuffs` (`blank_buff_tics`; the buff timer takes one off at a phase of its own);

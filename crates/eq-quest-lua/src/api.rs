@@ -373,7 +373,7 @@ pub(crate) fn has_item_equipped(e: &Ent, item: u32) -> mlua::Result<bool> {
     Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
 }
 
-/// `MobInfo::slot_items` is in slot order: `client_ext.lua`'s `HasItem` asks some 3,000 times.
+/// `MobInfo::slot_items` is in slot order: `client_ext.lua`'s `HasItem` asks some 52,000 times for an item that is nowhere.
 fn slot_item(i: &crate::MobInfo, slot: i32) -> Option<&(i16, u32, [u32; 6])> {
     let slot = i16::try_from(slot).ok()?;
     let at = i.slot_items.binary_search_by_key(&slot, |s| s.0).ok()?;

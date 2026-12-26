@@ -922,8 +922,8 @@ end"#
         let mut mobs = host.mobs.borrow_mut();
         let c = mobs.get_mut(&CLIENT).unwrap();
         c.class = 12;
-        // an augment (2000) in a worn item, an item (3000) in a bank bag
-        c.slot_items = vec![(13, 1001, [0, 0, 2000, 0, 0, 0]), (4100, 3000, [0; 6])];
+        // an augment (2000) in a worn item, an item (3000) in the second bank bag: 200 slot ids to a bag
+        c.slot_items = vec![(13, 1001, [0, 0, 2000, 0, 0, 0]), (6410, 3000, [0; 6])];
     }
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());

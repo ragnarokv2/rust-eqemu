@@ -172,6 +172,6 @@ shards that ran: a shard of it with no episode in a `tallies.json` is named at t
 - `EQBOT_FUZZ_TIMELINE=<seed>` (with `EQBOT_FUZZ_DEBUG=1` and a replay) prints when each action of that episode began and when
   its group, raid and trade packets came, per stack, to tell a late packet from a different one.
 - Items: the worn gear is one item a slot from the class's candidates; what the character carries (general slots 23-30), what is in
-  a bag of those (4010 + 10 * (slot - 23) + k) and in its bank (2000 +) comes from `1 in 101` of the items table (the residue
+  a bag of those (4010 + 200 * (slot - 23) + k) and in its bank (2000 +) comes from `1 in 101` of the items table (the residue
   moves with the base seed, `id % 101 = base / 1000 % 101`) and from bags with 2 to 10 slots. The first zone-in is a window of
   its own (`enter`: the whole inventory is serialized in it) and the saved inventory and coin are compared after the camp.

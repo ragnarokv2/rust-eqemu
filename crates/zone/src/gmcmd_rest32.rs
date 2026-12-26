@@ -496,6 +496,7 @@ impl Server {
             {
                 c.tasks = cts;
             }
+            self.load_client_shared_completed_tasks(id).await;
             self.load_shared_task_state(id).await;
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 self.tasks.send_active_tasks_to_client(c);

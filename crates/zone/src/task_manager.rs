@@ -1348,11 +1348,10 @@ impl Server {
                 );
                 return;
             }
+            // C++ asks without the client (task_client_state.cpp:2081): completed shared tasks do not count here
             if !task.repeatable
-                && c.tasks.is_task_completed_client(
-                    task_id,
-                    self.rules.b("TaskSystem:RecordCompletedTasks"),
-                )
+                && self.rules.b("TaskSystem:RecordCompletedTasks")
+                && c.tasks.is_task_completed(task_id)
             {
                 return;
             }
@@ -1916,6 +1915,11 @@ impl Server {
                     false,
                 );
                 c.queue(OP_TaskActivityComplete, pkt);
+                // LoadClientSharedCompletedTasks (task_client_state.cpp:963): IsTaskCompleted knows the task from now on.
+                // Guard: added to the list, not read back: world may not have written the completion yet
+                if !c.tasks.completed_shared_tasks.contains(&task_id) {
+                    c.tasks.completed_shared_tasks.push(task_id);
+                }
             }
             // IncrementDoneCount ends with SaveClientState
             self.queue_task_state(client_id).await;

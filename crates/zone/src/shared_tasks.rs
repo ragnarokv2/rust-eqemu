@@ -821,6 +821,8 @@ impl Server {
                         c.shared_task_id = 0;
                         c.queue(OP_CancelTask, cancel.clone());
                     }
+                    // LoadClientTaskState reads the completed ones again: world emptied them
+                    self.load_client_shared_completed_tasks(id).await;
                     self.load_shared_task_state(id).await;
                 }
             }
@@ -1305,8 +1307,20 @@ mod tests {
             }
             s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
             assert_eq!(sent(&mut s, id, OP_TaskActivityComplete), complete);
+            // IsTaskCompleted is true from the completion on, without a zone-in between
+            assert_eq!(s.entity.clients[&id].tasks.completed_shared_tasks, [7]);
         }
         assert_eq!(sent(&mut s, id, OP_CashReward), 1);
+        // Taking a task asks IsTaskCompleted without the client (task_client_state.cpp:2081): a completed shared task that is not
+        // repeatable is still taken when world gives it. Before, world had the member and the zone no task.
+        s.tasks.tasks.get_mut(&7).unwrap().repeatable = false;
+        s.cl(id).unwrap().tasks.active_shared_task = crate::tasks::ClientTaskInformation {
+            slot: TASKSLOTSHAREDTASK,
+            ..Default::default()
+        };
+        s.world_shared_task_message(OP_SHARED_TASK_ACCEPT_NEW_TASK, &accept(1234, 0))
+            .await;
+        assert_eq!(s.entity.clients[&id].tasks.active_shared_task.task_id, 7);
     }
 
     /// SyncClientSharedTaskWithPersistedState: the member who was away is rewarded whatever

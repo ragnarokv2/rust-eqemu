@@ -600,7 +600,8 @@ impl Server {
 
     /// `ClientTaskState::UpdateTasksOnDeliver` (before EVENT_TRADE): the coin counts for the GiveCash
     /// activities, each item for the Deliver ones. An NPC without EVENT_TRADE keeps what a task took
-    /// (`RemoveTaskDeliveredItems`); a quest NPC still sees the whole hand-in.
+    /// (`RemoveTaskDeliveredItems`); a quest NPC still sees the whole hand-in, each item with what a task
+    /// took of it (`SetTaskDeliveredCount`).
     async fn update_tasks_on_deliver(
         &mut self,
         id: u16,
@@ -638,6 +639,14 @@ impl Server {
         self.snap_add(&mut snap, u32::from(npc));
         self.snap_add(&mut snap, u32::from(id));
         if q.npc_has_trade(type_id, snap) {
+            for (n, d, _) in taken {
+                if let Some(ext) = trade.items[n].as_mut().and_then(|i| i.ext.as_mut()) {
+                    ext.task_delivered_count = d;
+                }
+                if let Some((_, inst)) = insts.iter_mut().find(|(s, _)| usize::from(*s) == n) {
+                    inst.task_delivered_count = d;
+                }
+            }
             return;
         }
         for (n, d, count) in taken {
@@ -1258,12 +1267,15 @@ end"#,
 
     /// A Deliver task activity advances on a hand-in. A quest NPC (EVENT_TRADE) still sees the item, an
     /// NPC without one keeps it, as UpdateTasksOnDeliver does; what was in a container it keeps is given back.
-    /// Before, that was destroyed.
+    /// Before, that was destroyed, and the script read a delivered count of 0.
     #[tokio::test(flavor = "current_thread")]
     async fn a_hand_in_advances_a_deliver_task_step() {
         use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
         for (script, kept) in [
-            ("function event_trade(e) end", false),
+            (
+                "function event_trade(e) e.other:Message(15, 'delivered ' .. e.trade.item1:GetTaskDeliveredCount()) end",
+                false,
+            ),
             ("function event_say(e) end", true),
         ] {
             let (mut s, cid, nid) = setup(script);
@@ -1292,6 +1304,10 @@ end"#,
             bag.contents.insert(0, item(555));
             s.cl(cid).unwrap().items.inv.put_item(3000, bag);
             s.handle_trade_accept_click(cid, &[]).await;
+            if !kept {
+                let said = texts(&mut s, cid);
+                assert!(said.contains("delivered 1"), "{said}");
+            }
             let c = &s.entity.clients[&cid];
             let loose = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
                 .filter(|&slot| c.items.inv.get(slot).is_some_and(|i| i.id() == 555))

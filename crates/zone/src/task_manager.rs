@@ -1469,7 +1469,23 @@ impl Server {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
-        let act = &task.activities[activity_id];
+        // ClientTaskState::UpdateTaskActivity: the client has the task, the activity exists and is not hidden (an
+        // update from world, SharedTaskIncrementDoneCount, does not ask that)
+        let (Some(act), Some(c)) = (
+            task.activities.get(activity_id),
+            self.entity.clients.get(&client_id),
+        ) else {
+            return;
+        };
+        let open = c.tasks.get_task(task_id).is_some_and(|t| {
+            c.shared_task_update
+                || t.activity
+                    .get(activity_id)
+                    .is_some_and(|a| a.activity_state != ActivityState::Hidden)
+        });
+        if !open {
+            return;
+        }
 
         // a shared task update goes to world first, which tells every member
         if task.type_ == TaskType::Shared
@@ -1716,16 +1732,7 @@ impl Server {
             return false;
         };
         for (activity_id, count) in goals.into_iter().enumerate() {
-            let ok = self.entity.clients.get(&id).is_some_and(|c| {
-                c.tasks.get_task(task_id).is_some_and(|t| {
-                    t.activity
-                        .get(activity_id)
-                        .is_some_and(|a| a.activity_state != ActivityState::Hidden)
-                })
-            });
-            if ok {
-                Box::pin(self.update_task_activity(id, task_id, activity_id, count)).await;
-            }
+            Box::pin(self.update_task_activity(id, task_id, activity_id, count)).await;
         }
         true
     }
@@ -2756,6 +2763,32 @@ mod accept_tests {
             *op == eq_rof2::ops::OP_FormattedMessage && b.get(4..8) == Some(&id[..])
         });
         assert_eq!(told.count(), 3);
+    }
+
+    /// ClientTaskState::UpdateTaskActivity: an activity the task does not have, or a hidden one, is left alone.
+    /// Before, a GM's `#task update` with a wrong activity number stopped the zone, and a hidden step counted.
+    #[tokio::test]
+    async fn a_missing_or_hidden_activity_is_not_updated() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                goal_count: 3,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Hidden;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 7, 1).await;
+        s.update_task_activity(a, TASK, 0, 1).await;
+        let task = &s.entity.clients[&a].tasks.active_task;
+        assert_eq!(task.activity[0].done_count, 0);
     }
 
     /// IncrementDoneCount (task_client_state.cpp:946): after the activity's completion packet, one more for the

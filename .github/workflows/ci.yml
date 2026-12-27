@@ -4,7 +4,7 @@ on:
   pull_request:
 jobs:
   linux:
-    # the server's platform (Ubuntu 24.04 arm64); the Windows and x64 jobs were dropped to save time
+    # the server's platform (Ubuntu 24.04 arm64)
     runs-on: ubuntu-24.04-arm
     env:
       # lld is installed by the step below; kept out of .cargo/config.toml so that a plain arm64 build needs no lld
@@ -26,6 +26,19 @@ jobs:
       - run: .github/check-doc-links.py
       # docs/ledger is what the source gives, and no count of missing units got worse (docs/ledger/README.md)
       - run: cargo run -p eq-ledger -- check
+  # lint and test what only compiles on Windows; fmt and the repository checks run in the job above
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # the repository's cache is full: branches restore main's copy and save none
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # no database here: the database and server tests skip themselves
+      - run: cargo test --workspace
   # security advisories, licences and crate sources (deny.toml)
   dependencies:
     uses: ./.github/workflows/dependencies.yml

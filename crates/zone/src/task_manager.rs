@@ -1399,7 +1399,6 @@ impl Server {
 
         // Fire events
         let tid_str = task_id.to_string();
-        self.quest_event_player(crate::quest::Event::TaskAccepted, client_id, &tid_str);
         if mob_id != 0 {
             self.quest_event_npc(
                 crate::quest::Event::TaskAccepted,
@@ -1410,6 +1409,7 @@ impl Server {
                 &[],
             );
         }
+        self.quest_event_player(crate::quest::Event::TaskAccepted, client_id, &tid_str);
     }
 
     pub async fn handle_cancel_task(&mut self, client_id: u16, d: &[u8]) {
@@ -3052,6 +3052,47 @@ mod accept_tests {
         s.entity.npcs.remove(&NPC);
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+    }
+
+    /// EVENT_TASK_ACCEPTED is raised to the giver first, with the client as `e.other`, then to the player
+    /// (task_client_state.cpp:2230, handle_npc_task_accepted). Before, the player's script ran first and the
+    /// giver's had no `e.other`.
+    #[tokio::test]
+    async fn the_giver_hears_of_the_accepted_task_before_the_player() {
+        let (mut s, id) = setup(quest(|_| {}));
+        let dir = std::env::temp_dir().join(format!("zz_task_accepted_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        for (file, to) in [("global_npc", "e.other"), ("global_player", "e.self")] {
+            let script =
+                format!("function event_task_accepted(e) {to}:Message(15, \"{file}\") end");
+            std::fs::write(dir.join("global").join(format!("{file}.lua")), script).unwrap();
+        }
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            Default::default(),
+            (1, 0, "Test".into()),
+            None,
+        ));
+        s.handle_task_quest_set_selector(id, NPC, &[TASK], false);
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        s.quest_flush().await;
+        let said: Vec<String> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .filter_map(|d| {
+                ["global_npc", "global_player"]
+                    .iter()
+                    .find(|f| d.contains(**f))
+            })
+            .map(|f| f.to_string())
+            .collect();
+        assert_eq!(said, ["global_npc", "global_player"]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// An offered task is taken once, only from the NPC that offered it and within 60 units; the one-time and the

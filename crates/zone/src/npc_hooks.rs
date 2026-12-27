@@ -39,8 +39,9 @@ pub trait NpcHooks: Send + Sync {
     fn spawn2_row(&self, _rules: &Rules, _version: u16, _row: &mut Spawn2Row, _enabled: &mut bool) {
     }
 
-    /// Start of PopulateZoneSpawnList, before any NPC spawns (the place for a fork to read what it needs
-    /// from the database once per zone). Vanilla: nothing.
+    /// Before any NPC spawns: at boot before the quest scripts load (a script may spawn as it loads), and at a
+    /// repop before PopulateZoneSpawnList (the place for a fork to read what it needs from the database once
+    /// per zone). Vanilla: nothing.
     fn before_populate<'a>(&'a self, _s: &'a mut Server) -> HookFuture<'a> {
         Box::pin(async {})
     }

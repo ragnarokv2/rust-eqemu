@@ -669,12 +669,20 @@ fn boss_types(s: &mut Server) {
 
 /// A zone nobody is in, booted through `zone_init_npcs` with these files under `quests/`.
 async fn boot(files: &[(&str, &str)]) -> (Server, PathBuf) {
+    boot_with(files, Arc::new(crate::npc_hooks::Vanilla)).await
+}
+
+async fn boot_with(
+    files: &[(&str, &str)],
+    hooks: Arc<dyn crate::npc_hooks::NpcHooks>,
+) -> (Server, PathBuf) {
     let (mut s, _) = crate::itest::server(
         0,
         crate::itest::dead_db(),
         vec![crate::itest::test_zone_row()],
     );
     s.skip_npc_load = true;
+    s.npc_hooks = hooks;
     s.zone = Some(crate::zone::Zone::new(
         &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
     ));
@@ -739,6 +747,34 @@ async fn init_scripts_spawn_at_boot() {
     let later = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
     assert_eq!(var(&s, later, "spawned").as_deref(), Some("yes"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Records how many NPCs the zone held when the hook before its spawns ran.
+#[derive(Default)]
+struct NpcsAtHook(std::sync::Mutex<Vec<usize>>);
+
+impl crate::npc_hooks::NpcHooks for NpcsAtHook {
+    fn before_populate<'a>(&'a self, s: &'a mut Server) -> crate::npc_hooks::HookFuture<'a> {
+        self.0.lock().unwrap().push(s.entity.npcs.len());
+        Box::pin(async {})
+    }
+}
+
+/// A script spawns as it loads at boot: the hook "before any NPC spawns" has run by then, and once.
+#[tokio::test(flavor = "current_thread")]
+async fn the_hook_before_the_spawns_runs_before_a_script_spawns_at_boot() {
+    let seen = Arc::new(NpcsAtHook::default());
+    let (s, dir) = boot_with(
+        &[(
+            "quests/qeynos2/script_init.lua",
+            "eq.spawn2(100, 0, 0, 1, 2, 3, 4)",
+        )],
+        seen.clone(),
+    )
+    .await;
+    assert_eq!(of_type(&s, 100).len(), 1);
+    assert_eq!(*seen.0.lock().unwrap(), [0]);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// `#reload quests` runs script_init again (lua_parser.cpp:1062): `spawn2` makes a second NPC and `unique_spawn` does

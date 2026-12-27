@@ -291,6 +291,9 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.spawns.boot_unique = saving.then(Vec::new);
         }
+        // a script spawns NPCs as it loads: the hook's "before any NPC spawns" holds for those too
+        let hooks = self.npc_hooks.clone();
+        hooks.before_populate(self).await;
         self.quests_start(false);
         self.quest_flush_boxed().await;
         tm.step("quests");
@@ -606,8 +609,6 @@ impl Server {
 
     /// ZoneDatabase::PopulateZoneSpawnList.
     pub async fn populate_zone_spawn_list(&mut self) {
-        let hooks = self.npc_hooks.clone();
-        hooks.before_populate(self).await;
         let (short, inst) = self.here();
         let version = self.content_version();
         let zone_version = self.zone.as_ref().map_or(0, |z| z.instance_version);
@@ -2149,6 +2150,8 @@ impl Server {
                 .map_or((0, 0), |z| (z.zone_id, z.instance_id));
             self.clear_zone_state(zid, inst).await;
         }
+        let hooks = self.npc_hooks.clone();
+        hooks.before_populate(self).await;
         self.populate_zone_spawn_list().await;
         self.load_grids().await;
         if let Some(z) = self.zone.as_mut() {

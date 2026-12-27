@@ -777,6 +777,7 @@ Two	X	5	"
     }
     fn mob_get_str(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<String> {
         match (id, key, args[0] as u32) {
+            (0, "TaskName", 8) => Some("Eight".into()),
             (0, "Group:GetLeaderName", 5) => Some("Leader".into()),
             (0, "Group:MemberNames", 5) => Some("Leader\nPc".into()),
             (0, "Group:MemberRoles", 5) => Some("Leader\t8\nPc\t2".into()),

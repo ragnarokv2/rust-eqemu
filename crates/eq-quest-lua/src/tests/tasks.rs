@@ -303,6 +303,8 @@ end"#,
     );
 }
 
+/// `CompleteTask` answers true for a task that exists, held or not. Before, `eq.complete_task` answered
+/// whether the client held it and `client:CompleteTask` answered nil.
 #[test]
 fn eq_task_calls_act_on_the_initiator() {
     let (q, host, _d) = setup(
@@ -313,6 +315,7 @@ fn eq_task_calls_act_on_the_initiator() {
   eq.disable_task({13})
   eq.enable_task(1, {14})
   e.self:Say(tostring(eq.complete_task(8)) .. eq.is_task_completed(8) .. tostring(eq.is_task_enabled(1)) .. eq.get_task_name(3))
+  e.self:Say(tostring(e.other:CompleteTask(8)) .. tostring(e.other:CompleteTask(99)))
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -338,11 +341,14 @@ end"#,
             (CLIENT, "DisableTask", 13, 0),
             (CLIENT, "EnableTask", 14, 0),
             (CLIENT, "CompleteTask", 8, 0),
+            (CLIENT, "CompleteTask", 8, 0),
+            (CLIENT, "CompleteTask", 99, 0),
         ]
     );
-    // no task active, none completed, the fake host answers no name or enabled flag
+    // task 8 exists and 99 does not; none completed, the fake host answers no enabled flag
+    let calls = host.calls().join("|");
     assert!(
-        host.calls().join("|").contains("false0false"),
+        calls.contains("true0false") && calls.contains("truefalse"),
         "{:?}",
         host.calls()
     );

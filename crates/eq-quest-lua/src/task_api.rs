@@ -109,18 +109,10 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             )?,
         ))
     });
-    // completetask answers whether the client had the task
     with_inner!("complete_task", |_, i, a| {
-        let task = n(a, 0) as u32;
-        let Some(c) = initiator(i) else {
-            return Ok(Value::Boolean(false));
-        };
-        let had = i
-            .host
-            .mob(c)
-            .is_some_and(|m| m.tasks_active.contains(&task));
-        set(i, c, "CompleteTask", [f64::from(task), 0.0, 0.0, 0.0]);
-        Ok(Value::Boolean(had))
+        Ok(Value::Boolean(initiator(i).is_some_and(|c| {
+            complete_task(&*i.host, c, n(a, 0) as u32)
+        })))
     });
     with_inner!("fail_task", |_, i, a| {
         if let Some(c) = initiator(i) {
@@ -194,6 +186,19 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
         )))
     });
     Ok(())
+}
+
+/// `ClientTaskState::CompleteTask`: true when the task exists, held or not (no name: no such task)
+pub(crate) fn complete_task(host: &dyn QuestHost, client: u32, task: u32) -> bool {
+    host.act(HostAction::MobOp {
+        id: client,
+        op: MobOp::Set {
+            key: "CompleteTask",
+            args: [f64::from(task), 0.0, 0.0, 0.0],
+        },
+    });
+    host.mob_get_str(0, "TaskName", [f64::from(task), 0.0])
+        .is_some_and(|name| !name.is_empty())
 }
 
 /// `Client::UncompleteTask`: true when the client had the task recorded as completed; a completed

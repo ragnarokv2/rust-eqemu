@@ -800,23 +800,8 @@ impl Server {
                     .tasks
                     .build_cancel_task(TASKSLOTSHAREDTASK, TaskType::Shared);
                 for id in ids {
-                    // SyncClientSharedTaskRemoveLocalIfNotExists: world purged every shared task, so the
-                    // character's rows of its shared task go
-                    if let Some((cid, tid)) = self
-                        .cl(id)
-                        .map(|c| (c.character_id, c.tasks.active_shared_task.task_id))
-                        .filter(|&(_, t)| t != TASKSLOTEMPTY)
-                    {
-                        // behind the character's queued saves, which would otherwise bring the rows back
-                        for t in ["character_tasks", "character_activities"] {
-                            let t = self.db.t(t);
-                            self.queue_sql(
-                                cid,
-                                format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {tid}"),
-                            )
-                            .await;
-                        }
-                    }
+                    // world purged every shared task, so the character's own goes
+                    self.sync_shared_task_remove_local(id).await;
                     if let Some(c) = self.cl(id) {
                         c.tasks.active_shared_task = crate::tasks::ClientTaskInformation {
                             slot: TASKSLOTSHAREDTASK,
@@ -1720,8 +1705,9 @@ mod tests {
         assert!(sent(&mut s, id, OP_TaskActivityComplete) >= 2);
     }
 
-    /// The rows of a shared task that ends here are deleted through the character's write queue. Before,
-    /// they were deleted past it and a save still queued wrote them again.
+    /// The rows of a shared task that ends here are deleted through the character's write queue, and the
+    /// character is told. Before, they were deleted past it and a save still queued wrote them again;
+    /// later, a purge of all shared tasks said nothing.
     #[tokio::test]
     async fn a_left_shared_task_is_deleted_behind_the_queued_saves() {
         let (mut s, id, _rx) = world();
@@ -1736,6 +1722,12 @@ mod tests {
                 s.sync_shared_task_remove_local(id).await;
             }
             assert_eq!(s.writer.submitted(21), before + 2, "{purge}");
+            // TaskStr::NO_LONGER_MEMBER_TITLE
+            let out = std::mem::take(&mut s.cl(id).unwrap().outbox);
+            let told = out
+                .iter()
+                .filter(|(op, b)| *op == OP_FormattedMessage && u32_at(b, 4) == 8960);
+            assert_eq!(told.count(), 1, "{purge}");
         }
     }
 

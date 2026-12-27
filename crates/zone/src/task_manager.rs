@@ -1268,7 +1268,7 @@ impl Server {
         let Some(mob) = mob.filter(|_| offered && near) else {
             return;
         };
-        self.accept_task(client_id, task_id, mob, true).await;
+        self.accept_task(client_id, task_id, mob, false).await;
     }
 
     /// The giver part of `ClientTaskState::CanAcceptNewTask`: the offering mob is still there and within
@@ -3054,8 +3054,9 @@ mod accept_tests {
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
     }
 
-    /// An offered task is taken once, only from the NPC that offered it and within 60 units;
-    /// the level, the one-time and the duplicate checks apply.
+    /// An offered task is taken once, only from the NPC that offered it and within 60 units; the one-time and the
+    /// duplicate checks apply. `AcceptNewTask` leaves the level alone (client_packet.cpp:1950 passes no
+    /// enforce_level_requirement). Before, an offered task out of the level range was refused.
     #[tokio::test]
     async fn an_offered_task_is_accepted_with_the_upstream_checks() {
         let offer = |s: &mut Server, id: u16| {
@@ -3078,11 +3079,11 @@ mod accept_tests {
         s.entity.clients.get_mut(&id).unwrap().position = [100.0, 0.0, 0.0, 0.0];
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
-        // wrong level
+        // the level is not asked again
         let (mut s, id) = setup(quest(|t| t.min_level = 40));
         offer(&mut s, id);
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
-        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+        assert!(s.entity.clients[&id].tasks.is_task_active(TASK));
         // a one-time task already completed
         let (mut s, id) = setup(quest(|_| {}));
         s.entity

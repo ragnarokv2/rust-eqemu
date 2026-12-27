@@ -475,7 +475,7 @@ impl Server {
                 .is_some_and(|c| c.tasks.can_accept_new_task(task_id, m))
         }) && self.task_giver_near(id, u16::try_from(npc).ok());
         if offered && let Ok(npc) = u16::try_from(npc) {
-            self.accept_task(id, task_id, npc, true).await;
+            self.accept_task(id, task_id, npc, false).await;
         }
         if let Some(c) = self.cl(id) {
             c.tasks.clear_last_offers();

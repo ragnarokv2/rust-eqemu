@@ -161,13 +161,12 @@ impl Dz {
             .iter()
             .find(|m| m.name.eq_ignore_ascii_case(name))
     }
-    pub fn has_lockout(&self, event: &str, now: i64) -> bool {
-        self.lockouts
-            .iter()
-            .any(|l| l.event == event && !l.is_expired(now))
+    /// `DynamicZoneBase::HasLockout`: an expired lockout of the dynamic zone still counts
+    pub fn has_lockout(&self, event: &str) -> bool {
+        self.lockouts.iter().any(|l| l.event == event)
     }
-    pub fn has_replay_lockout(&self, now: i64) -> bool {
-        self.has_lockout(REPLAY_TIMER, now)
+    pub fn has_replay_lockout(&self) -> bool {
+        self.has_lockout(REPLAY_TIMER)
     }
 }
 

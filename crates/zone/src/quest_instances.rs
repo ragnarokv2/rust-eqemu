@@ -332,17 +332,11 @@ pub(crate) fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
         seconds_remaining: d.seconds_remaining(now),
         locked: d.locked,
         members: d.members.iter().map(|m| (m.name.clone(), m.id)).collect(),
-        lockouts: d
-            .lockouts
-            .iter()
-            .filter(|l| !l.is_expired(now))
-            .map(|l| l.event.clone())
-            .collect(),
+        lockouts: d.lockouts.iter().map(|l| l.event.clone()).collect(),
         uuid: d.uuid.clone(),
         lockout_secs: d
             .lockouts
             .iter()
-            .filter(|l| !l.is_expired(now))
             .map(|l| (l.event.clone(), (l.expire_time - now).max(0) as u32))
             .collect(),
     }
@@ -604,6 +598,24 @@ pub(crate) async fn run_expedition(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Expedition:HasLockout` and `GetLockouts` report an expired lockout with no time left. Before, a
+    /// script did not see it and could add the event again.
+    #[test]
+    fn an_expired_lockout_is_still_the_expeditions() {
+        let d = crate::dz_db::Dz {
+            lockouts: vec![crate::dz_db::DzLockout {
+                event: "Boss".into(),
+                expire_time: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(d.has_lockout("Boss"));
+        let info = dz_info(&d);
+        assert_eq!(info.lockouts, ["Boss"]);
+        assert_eq!(info.lockout_secs, [("Boss".to_string(), 0)]);
+    }
 
     /// The zone could not be asked who is in the group: the request must not go ahead as the requester alone.
     #[tokio::test]

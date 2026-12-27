@@ -164,7 +164,7 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
         assert_eq!(loaded.name, "Test Expedition");
         assert_eq!(loaded.leader.name, b.1);
         assert_eq!(loaded.members.len(), 2);
-        assert!(loaded.has_lockout("Boss", now));
+        assert!(loaded.has_lockout("Boss"));
         assert!(
             db.check_instance_by_char_id(dz.instance_id as u16, a.0)
                 .await

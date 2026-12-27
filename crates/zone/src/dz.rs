@@ -1769,7 +1769,7 @@ impl Server {
                     3591,
                     vec![tname.clone(), d.to_string(), h.to_string(), m.to_string()],
                 ));
-            } else if !l.is_replay() && !dz.has_lockout(&l.event, now) {
+            } else if !l.is_replay() && !dz.has_lockout(&l.event) {
                 problems.push((
                     3592,
                     vec![

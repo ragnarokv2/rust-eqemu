@@ -333,6 +333,15 @@ impl Server {
         self.update_tasks_on_deliver(id, npc, &mut trade, &mut insts)
             .await;
         self.pet_takes_items(id, npc, &mut trade, &mut insts);
+        // trading.cpp:605: the NPC turns to who handed it something, unless dead (appearance 3)
+        if self
+            .entity
+            .npcs
+            .get(&npc)
+            .is_some_and(|n| n.appearance != 3)
+        {
+            self.quest_mob_op(npc, eq_quest_lua::MobOp::FaceTarget(Some(id as _)));
+        }
         // CheckAggro: an NPC in combat does not take the hand-in either (it never got here)
         let given: Vec<crate::player_events_more::HandinItem> = insts
             .iter()
@@ -1267,7 +1276,7 @@ end"#,
 
     /// A Deliver task activity advances on a hand-in. A quest NPC (EVENT_TRADE) still sees the item, an
     /// NPC without one keeps it, as UpdateTasksOnDeliver does; what was in a container it keeps is given back.
-    /// Before, that was destroyed, and the script read a delivered count of 0.
+    /// Before, that was destroyed, the script read a delivered count of 0, and the NPC did not turn to the player.
     #[tokio::test(flavor = "current_thread")]
     async fn a_hand_in_advances_a_deliver_task_step() {
         use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
@@ -1297,6 +1306,8 @@ end"#,
                 },
             );
             s.accept_task(cid, 7, nid, false).await;
+            s.cl(cid).unwrap().position = s.entity.npcs[&nid].position;
+            s.cl(cid).unwrap().position[0] += 10.0;
             let mut req = u32::from(nid).to_le_bytes().to_vec();
             req.extend(u32::from(cid).to_le_bytes());
             s.handle_trade_request(cid, &req).await;
@@ -1304,6 +1315,10 @@ end"#,
             bag.contents.insert(0, item(555));
             s.cl(cid).unwrap().items.inv.put_item(3000, bag);
             s.handle_trade_accept_click(cid, &[]).await;
+            assert!(
+                !s.entity.npcs[&nid].mv.commands.is_empty(),
+                "the NPC did not turn to the player"
+            );
             if !kept {
                 let said = texts(&mut s, cid);
                 assert!(said.contains("delivered 1"), "{said}");

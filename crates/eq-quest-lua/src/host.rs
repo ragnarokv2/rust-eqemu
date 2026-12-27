@@ -2221,7 +2221,8 @@ pub enum DzOpKind {
         seconds: i32,
         members_only: bool,
     },
-    SetLocked(bool),
+    /// locked, then the lock message (0 none, 1 closing, 2 trial begun) and its colour
+    SetLocked(bool, u8, u32),
     SetReplayOnJoin(bool),
     /// `Expedition:RemoveLockout(event)`
     RemoveLockout(String),

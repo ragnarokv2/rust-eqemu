@@ -103,7 +103,7 @@ fn expedition_objects_read_the_host_and_queue_changes() {
     " " .. tostring(exp:HasMember("other")))
   exp:AddLockout("Boss2", 60)
   exp:SetCompass("testzone", 1, 2, 3)
-  exp:SetLocked(true)
+  exp:SetLocked(true, 2)
   exp:RemoveAllMembers()
   local again = eq.get_expedition_by_char_id(555)
   e.self:Say(tostring(again:GetID()) .. " " .. tostring(not eq.get_expedition_by_char_id(1).valid))
@@ -144,7 +144,7 @@ end"#,
     }));
     assert!(acts.contains(&HostAction::DzOp {
         dz_id: 9,
-        op: SetLocked(true)
+        op: SetLocked(true, 2, 15)
     }));
     assert!(acts.contains(&HostAction::DzOp {
         dz_id: 9,

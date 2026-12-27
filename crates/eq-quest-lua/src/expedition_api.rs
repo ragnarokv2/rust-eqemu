@@ -201,7 +201,10 @@ impl UserData for Expedition {
         );
         m.add_method("SetLocked", |_, e, v: Variadic<Value>| {
             let locked = !matches!(v.first(), Some(Value::Boolean(false)) | Some(Value::Nil));
-            e.op(DzOpKind::SetLocked(locked));
+            // (lock, ExpeditionLockMessage = None, colour = Chat::Yellow)
+            let msg = v.get(1).map_or(0.0, num) as u8;
+            let color = v.get(2).map_or(15.0, num) as u32;
+            e.op(DzOpKind::SetLocked(locked, msg, color));
             Ok(())
         });
         m.add_method("SetReplayLockoutOnMemberJoin", |_, e, on: bool| {

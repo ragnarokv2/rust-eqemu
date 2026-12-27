@@ -306,7 +306,7 @@ pub(crate) async fn dz_write(
             };
             db.dz_set_zone_in(dz.id, &loc, true).await;
         }
-        SetLocked(v) => db.dz_set_locked(dz.id, *v).await,
+        SetLocked(v, ..) => db.dz_set_locked(dz.id, *v).await,
         SetReplayOnJoin(v) => db.dz_set_replay_on_join(dz.id, *v).await,
         SetSwitchId(v) => db.dz_set_switch_id(dz.id, *v).await,
         RemoveAllMembers => db.dz_remove_all_members(dz).await,
@@ -700,6 +700,29 @@ impl Server {
         b.extend(tail);
         b.resize(b.len().max(200), 0);
         self.world.send(op, &b);
+    }
+
+    /// DynamicZone::SetLocked: in the dynamic zone's own instance, everybody is told of a lock that has a message
+    fn dz_lock_message(&mut self, dz_id: u32, msg: u8, color: u32) {
+        let text = match msg {
+            0 => return,
+            1 => {
+                "Your expedition is nearing its close. You cannot bring any additional people into your expedition at this time."
+            }
+            _ => {
+                "The trial has begun. You cannot bring any additional people into your expedition at this time."
+            }
+        };
+        let here = self.dz_zone_ident();
+        if self
+            .dzs
+            .get(&dz_id)
+            .is_some_and(|dz| (dz.zone_id, dz.instance_id) == (here.0, u32::from(here.1)))
+        {
+            for c in self.entity.clients.values_mut() {
+                c.message(color, text);
+            }
+        }
     }
 
     /// Reload one dynamic zone from the database into the cache and refresh the windows of everybody
@@ -1237,7 +1260,7 @@ impl Server {
         let code = match op {
             AddLockout { .. } | RemoveLockout(_) | UpdateLockoutDuration { .. } => OP_DZ_LOCKOUT,
             AddLockoutDuration { .. } => OP_DZ_LOCKOUT_DURATION,
-            SetLocked(_) => OP_DZ_LOCK,
+            SetLocked(..) => OP_DZ_LOCK,
             SetReplayOnJoin(_) => OP_DZ_REPLAY_ON_JOIN,
             SetCompass { .. } => OP_DZ_SET_COMPASS,
             SetSafeReturn { .. } => OP_DZ_SET_SAFE_RETURN,
@@ -1259,7 +1282,15 @@ impl Server {
                 tail.extend(l.event.as_bytes());
                 self.dz_announce_with(code, dz.id, (0, status::UNKNOWN), &tail);
             }
-            None => self.dz_announce(code, dz.id),
+            None => match op {
+                // ServerDzLock_Struct's lock_msg and color, for the other zones
+                SetLocked(true, msg, color) => {
+                    let tail = [&[*msg][..], &color.to_le_bytes()].concat();
+                    self.dz_announce_with(code, dz.id, (0, status::UNKNOWN), &tail);
+                    self.dz_lock_message(dz.id, *msg, *color);
+                }
+                _ => self.dz_announce(code, dz.id),
+            },
         }
         self.dz_reload(dz.id).await;
         match op {
@@ -1631,7 +1662,7 @@ impl Server {
     }
 
     pub async fn dz_set_locked(&mut self, dz_id: u32, locked: bool) {
-        self.dz_apply_op(dz_id, eq_quest_lua::DzOpKind::SetLocked(locked))
+        self.dz_apply_op(dz_id, eq_quest_lua::DzOpKind::SetLocked(locked, 0, 0))
             .await;
     }
 
@@ -2367,6 +2398,11 @@ impl Server {
                 let keep = !matches!(op, OP_DZ_ADD_REMOVE_MEMBER | OP_DZ_REMOVE_ALL_MEMBERS);
                 self.dz_reload_with(dz_id, announced_member(op, d), keep)
                     .await;
+                if op == OP_DZ_LOCK
+                    && let Some(&[msg, a, b, c, e]) = d.get(15..20)
+                {
+                    self.dz_lock_message(dz_id, msg, u32::from_le_bytes([a, b, c, e]));
+                }
                 if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
                     if let Some(dz) = cached.or_else(|| self.dzs.get(&dz_id).cloned())
                         && let Some((kind, l, seconds)) = announced_lockout(&dz, d)
@@ -3056,6 +3092,35 @@ mod tests {
             String::from_utf8_lossy(&pod::cstr_u8(&text.1[4..])),
             "Warning! You will be given replay timers for the following events if you enter Vault:\nBoss - 1D:1H:1M"
         );
+    }
+
+    /// `DynamicZone::SetLocked`: `expedition:SetLocked(true, ExpeditionLockMessage.Begin)` tells everybody in the
+    /// instance, whether the lock was made here or in another zone. Before, nobody was told.
+    #[tokio::test]
+    async fn a_lock_with_a_message_tells_everybody_in_the_instance() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().instance_id = 5;
+        let (zone_id, instance_id) = s.dz_zone_ident();
+        s.dzs.insert(
+            5,
+            Dz {
+                zone_id,
+                instance_id: instance_id.into(),
+                ..dz()
+            },
+        );
+        let d = s.dzs[&5].clone();
+        s.cl(client).unwrap().outbox.clear();
+        s.dz_written(&d, &eq_quest_lua::DzOpKind::SetLocked(true, 2, 15), None)
+            .await;
+        assert_eq!(s.cl(client).unwrap().outbox.len(), 1);
+
+        let mut b = [0u8; 200];
+        b[..4].copy_from_slice(&5u32.to_le_bytes());
+        b[4..8].copy_from_slice(&999u32.to_le_bytes());
+        b[15..20].copy_from_slice(&[1, 15, 0, 0, 0]);
+        s.world_handle_dz_message(OP_DZ_LOCK, &b).await;
+        assert_eq!(s.cl(client).unwrap().outbox.len(), 2);
     }
 
     /// `DynamicZone:EnableInDynamicZoneStatus`: in the dynamic zone's instance a member is online, not "in the

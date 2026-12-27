@@ -878,7 +878,9 @@ impl Server {
                             .get_task(t)
                             .is_some_and(|k| k.type_ == crate::tasks::TaskType::Shared)
                     });
-                    if shared {
+                    if tasks.is_empty() {
+                        // TaskQuestSetSelector says nothing for no tasks
+                    } else if shared {
                         self.pending_task_selectors.push((
                             client_id as u16,
                             mob_id as u16,

@@ -1558,6 +1558,21 @@ mod tests {
         assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 1);
     }
 
+    /// `TaskManager::TaskQuestSetSelector` returns for no tasks. Before, the script's empty list said there was
+    /// nothing to offer.
+    #[tokio::test]
+    async fn an_empty_script_selector_says_nothing() {
+        let (mut s, a, _rx) = world();
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        s.quest_apply(vec![crate::quest::Action::TaskSelector {
+            client_id: u32::from(a),
+            mob_id: 0,
+            tasks: vec![],
+            ignore_cooldown: true,
+        }]);
+        assert!(s.entity.clients[&a].outbox.is_empty());
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {

@@ -1881,7 +1881,7 @@ zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	present	crates/zone/src/que
 zone/dynamic_zone.cpp DynamicZone::CacheAllFromDatabase	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::CacheNewDynamicZone	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::CanClientLootCorpse	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::ConfirmLeaderCommand	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ConfirmLeaderCommand	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::CreateExpireWarningPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::CreateInfoPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::CreateInvitePacket	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -1897,7 +1897,7 @@ zone/dynamic_zone.cpp DynamicZone::DzKickPlayers	present	crates/zone/src/dz.rs	-
 zone/dynamic_zone.cpp DynamicZone::DzMakeLeader	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::DzPlayerList	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::DzQuit	present	crates/zone/src/dz.rs	-	evidence.tsv
-zone/dynamic_zone.cpp DynamicZone::DzRemovePlayer	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzRemovePlayer	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::DzSwapPlayer	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	excluded	the zone's dynamic zones are a map by id (dz_of_client / dz lookups in dz.rs)	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::FindExpeditionByCharacter	present	crates/zone/src/dz.rs	-	evidence.tsv

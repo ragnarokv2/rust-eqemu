@@ -1685,7 +1685,14 @@ impl Server {
 
     // ---- the client's commands ----
 
+    /// DynamicZone::ConfirmLeaderCommand
     fn dz_leader_check(&mut self, id: u16, dz: &Dz) -> bool {
+        if dz.leader.id == 0 || dz.leader.name.is_empty() {
+            if let Some(c) = self.cl(id) {
+                text(c, RED, 3512, &[]); // DZ_NO_LEADER_INFO
+            }
+            return false;
+        }
         let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         if dz.leader.id != char_id {
             let leader = dz.leader.name.clone();
@@ -2032,6 +2039,7 @@ impl Server {
             Some(t) => self.dz_remove_member(dz.id, t).await,
             None => false,
         };
+        let name = dz_format_name(&name);
         if let Some(c) = self.cl(id) {
             if removed {
                 text(c, YELLOW, str_id::DZ_REMOVED, &[&name, &dz.name]);
@@ -2105,7 +2113,7 @@ impl Server {
         }
         if rem.is_empty() || dz.member_by_name(&rem).is_none() {
             if let Some(c) = self.cl(id) {
-                text(c, RED, 3595, &[&rem]);
+                text(c, RED, 3595, &[&dz_format_name(&rem)]);
             }
             return;
         }
@@ -3051,6 +3059,31 @@ mod tests {
         b[69..75].copy_from_slice(b"nobody");
         s.world_handle_dz_message(OP_DZ_ADD_PLAYER, &b).await;
         assert_eq!(ids(&mut s), [3586, 3511]);
+    }
+
+    /// `DynamicZone::DzRemovePlayer` / `DzSwapPlayer`: the name in the answer is `FormatName`'s, and an expedition
+    /// with no leader refuses the command with `DZ_NO_LEADER_INFO`. Before, the name came back as typed and the
+    /// caller was told they are not the leader.
+    #[tokio::test]
+    async fn leader_commands_answer_as_upstream_words_them() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().character_id = 1;
+        let expedition = Dz {
+            kind: DZ_TYPE_EXPEDITION,
+            ..dz()
+        };
+        s.dzs.insert(5, expedition);
+        s.cl(client).unwrap().outbox.clear();
+        let mut d = [0u8; 72];
+        d[8..14].copy_from_slice(b"nOBODY");
+        s.handle_dz_remove_player(client, &d).await;
+        let said = std::mem::take(&mut s.cl(client).unwrap().outbox);
+        assert!(String::from_utf8_lossy(&said[0].1).contains("Nobody"));
+
+        s.dzs.get_mut(&5).unwrap().leader.name.clear();
+        s.handle_dz_remove_player(client, &d).await;
+        let said = std::mem::take(&mut s.cl(client).unwrap().outbox);
+        assert_eq!(said[0].1[..4], 3512u32.to_le_bytes()); // no arguments: a SimpleMessage
     }
 
     /// `DynamicZone::SendClientInvite`: the invitee is warned of the expedition's event lockouts they would get by

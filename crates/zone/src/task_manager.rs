@@ -1238,11 +1238,8 @@ impl Server {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
-        let level = self.cl(client_id).map_or(0, |c| c.level);
-        if enforce_level_requirement && !self.tasks.validate_level(task_id, level) {
-            return;
-        }
-        self.accept_task(client_id, task_id, mob_id, false).await;
+        self.accept_task(client_id, task_id, mob_id, enforce_level_requirement)
+            .await;
     }
 
     pub async fn handle_accept_new_task(&mut self, client_id: u16, d: &[u8]) {
@@ -1309,6 +1306,12 @@ impl Server {
         accept_time: Option<u32>,
     ) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
+            if let Some(c) = self.entity.clients.get_mut(&client_id) {
+                c.message(
+                    crate::worldserver::chat::RED,
+                    &format!("Invalid task_id {task_id}"),
+                );
+            }
             return;
         };
         // a shared task is requested from world first; its answer comes back here
@@ -3017,6 +3020,27 @@ mod accept_tests {
                 ..=crate::inventory_profile::invslot::slotGeneral10)
                 .any(|slot| c.items.inv.get(slot).is_some_and(|i| i.id() == 9001)),
             "the item in a general slot"
+        );
+    }
+
+    /// Client::AssignTask is AcceptNewTask, which tells the player why a task is not given. Before, an unknown
+    /// id and a wrong level said nothing.
+    #[tokio::test]
+    async fn assigning_a_task_that_cannot_be_given_says_why() {
+        let (mut s, id) = setup(quest(|t| t.min_level = 200));
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_assign_task(id, NPC, 999_999, false).await;
+        s.handle_assign_task(id, NPC, TASK, true).await;
+        let sent = &s.entity.clients[&id].outbox;
+        let level = u32::from(crate::tasks::TASK_NOT_RIGHT_LEVEL).to_le_bytes();
+        assert!(
+            sent.iter()
+                .any(|(_, b)| b.windows(22).any(|w| w == b"Invalid task_id 999999")),
+            "{sent:?}"
+        );
+        assert!(
+            sent.iter().any(|(_, b)| b.windows(4).any(|w| w == level)),
+            "{sent:?}"
         );
     }
 

@@ -703,7 +703,14 @@ impl Server {
                 if let Some(c) = self.cl(id) {
                     c.requesting_shared_task = false;
                 }
-                self.load_shared_task_ids(id).await;
+                // then Client::LoadClientTaskState: a member who joins a task in progress takes the steps
+                // already done. Only the shared task is read again, the other tasks' saves are queued
+                self.load_client_shared_completed_tasks(id).await;
+                self.load_shared_task_state(id).await;
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    self.tasks.send_active_tasks_to_client(c);
+                    self.tasks.send_completed_tasks_to_client(c);
+                }
             }
             OP_SHARED_TASK_UPDATE => {
                 let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
@@ -846,29 +853,6 @@ impl Server {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// the `m_shared_task_id` of a client that just accepted its shared task
-    async fn load_shared_task_ids(&mut self, id: u16) {
-        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
-            return;
-        };
-        let rows = self
-            .db
-            .raw(&format!(
-                "SELECT shared_task_id FROM {} WHERE character_id = {cid} LIMIT 1",
-                self.db.t("shared_task_members")
-            ))
-            .await;
-        let sid = rows
-            .first()
-            .and_then(|r| r.first())
-            .and_then(|c| c.as_ref())
-            .and_then(|b| String::from_utf8_lossy(b).trim().parse::<i64>().ok())
-            .unwrap_or(0);
-        if let Some(c) = self.cl(id) {
-            c.shared_task_id = sid;
         }
     }
 }
@@ -1282,6 +1266,37 @@ mod tests {
                 "local {local}"
             );
         }
+    }
+
+    /// SharedTaskZoneMessaging::HandleWorldMessage, accept: the client's task state is loaded again, so a
+    /// member added to a task in progress has the steps already done. Before, the member who joined saw
+    /// every step undone and nothing counted.
+    #[tokio::test]
+    async fn a_member_who_joins_late_has_the_steps_already_done() {
+        let (mut s, a, _rx) = world();
+        let task = s.tasks.tasks.get_mut(&7).unwrap();
+        task.activity_count = 2;
+        let mut second = task.activities[0].clone();
+        (task.activities[0].step, second.step) = (1, 2);
+        task.activities.push(second);
+        let row = |v: &[&str]| -> Vec<Option<Vec<u8>>> {
+            v.iter().map(|x| Some(x.as_bytes().to_vec())).collect()
+        };
+        s.zone_in_connect.insert(
+            a,
+            crate::zone_entry::ConnectReads::shared_task_for_test(
+                s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+                vec![row(&["99", "7", "1"])],
+                vec![row(&["0", "2", "500"]), row(&["1", "0", "0"])],
+            ),
+        );
+        s.world_shared_task_message(OP_SHARED_TASK_ACCEPT_NEW_TASK, &accept(1234, 0))
+            .await;
+        let c = &s.entity.clients[&a];
+        assert_eq!(c.shared_task_id, 99);
+        let st = &c.tasks.active_shared_task;
+        assert_eq!(st.activity[0].done_count, 2);
+        assert_eq!(st.activity[1].activity_state, ActivityState::Active);
     }
 
     /// ClientTaskState::RewardTask: a shared task stays in its slot after completion, and an optional

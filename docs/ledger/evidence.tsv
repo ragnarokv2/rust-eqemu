@@ -1255,7 +1255,7 @@ functions	zone/client.cpp Client::TryItemTimer	present	crates/zone/src/quest_gro
 functions	zone/client.cpp Client::UpdateClientXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_refresh_client(
 functions	zone/client_packet.cpp Client::IsFilteredAFKPacket	present	crates/zone/src/client.rs	if self.afk_idle && op == OP_ClientUpdate {
 functions	zone/client_packet.cpp Client::ReloadExpansionProfileSetting	present	crates/zone/src/client_packet.rs	pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
-functions	zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	c.shared_task_id = sid;
+functions	zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	c.shared_task_id = shared_id;
 functions	zone/doors.cpp Doors::Doors	present	crates/zone/src/doors.rs	pub fn new(row: DoorRow) -> Door {
 functions	zone/doors.cpp Doors::~Doors	excluded		a destructor: the Door is dropped with the entity list
 functions	zone/doors.cpp Doors::GetX	present	crates/zone/src/doors.rs	d.xPos = self.row.pos_x;

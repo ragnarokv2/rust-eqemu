@@ -8,8 +8,7 @@
 //!
 //! Kept C++ quirks: the tokens are replaced one after the other, so `$mclassp`, `$classp`, `$racep` after
 //! their shorter forms come out as "<Class>p" (the shorter token goes first); the KilledPC emote is never
-//! said (`Client::Death` passes the dead client's own, always 0, emote id); the Hailed emote's quest pause
-//! (`DoQuestPause`) is not made here: `quest_say` pauses the NPC that is spoken to (not without a quest engine).
+//! said (`Client::Death` passes the dead client's own, always 0, emote id).
 
 use crate::Server;
 use crate::chat::clean_mob_name;
@@ -233,6 +232,11 @@ impl Server {
         let Some(e) = self.get_npc_emote(emote_id, event) else {
             return;
         };
+        if event == EMOTE_HAILED
+            && let Some(t) = t
+        {
+            self.npc_do_quest_pause(me.id, t.id);
+        }
         let old_sk = self.rules.b("World:UseOldShadowKnightClassExport");
         let text = process_emote_text(&e.text, me, t, old_sk);
         let name = me.name.as_bytes();
@@ -433,5 +437,18 @@ mod tests {
         let silent = npc(&mut s, 0);
         s.do_npc_emote(silent, EMOTE_ON_SPAWN, None);
         assert!(!texts(&mut s, near).iter().any(|t| t.contains("snarls")));
+    }
+
+    /// NPC::DoNPCEmote (npc.cpp:2799): an NPC that answers a hail with an emote does `DoQuestPause`, so it
+    /// faces the speaker without a say script of its own. Before, it did not turn.
+    #[test]
+    fn a_hail_emote_turns_the_npc_to_the_speaker() {
+        let mut s = server();
+        let near = client(&mut s, [10.0, 0.0, 0.0, 0.0]);
+        s.zone.as_mut().unwrap().spawns.npc_emotes = vec![row(7, EMOTE_HAILED, TYPE_SAY, "Hello")];
+        let n = npc(&mut s, 7);
+        s.check_emote_hail(near, n, b"hail");
+        // the turn is queued for the movement pass
+        assert!(!s.entity.npcs[&n].mv.commands.is_empty());
     }
 }

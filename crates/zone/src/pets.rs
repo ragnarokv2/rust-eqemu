@@ -2254,6 +2254,7 @@ impl Server {
     }
 
     /// The pet of a dying owner (Client::Death's SetPet(0)) or leaving owner (~Client).
+    /// `Mob::SetOwnerID(0)`: a pet of type None (an LDoN rescue captive) is let go and stays.
     pub fn depop_pet_of(&mut self, owner: u16) {
         // a charmed NPC is let go, not depopped (Client::Death: BuffFadeByEffect(Charm))
         if let Some(pet) = self.pet_of(owner)
@@ -2270,7 +2271,11 @@ impl Server {
         if let Some(pet) = self.pet_of(owner)
             && let Some(n) = self.entity.npcs.get_mut(&pet)
         {
-            n.p_depop = true;
+            if n.pet.as_ref().is_some_and(|p| p.pet_type == pet_type::NONE) {
+                n.pet = None;
+            } else {
+                n.p_depop = true;
+            }
         }
     }
 

@@ -1090,7 +1090,7 @@ impl Server {
             n.pet = Some(crate::pets::PetState::new(
                 id,
                 name,
-                crate::pets::pet_type::NORMAL,
+                crate::pets::pet_type::NONE,
                 0,
                 0,
             ));
@@ -1703,6 +1703,27 @@ mod tests {
         let got = sent(&mut rx);
         assert!(got.iter().any(|(o, _)| *o == OP_ADVENTURE_COUNT_UPDATE));
         assert!(says(&mut s, "saving me from this wretched place."));
+    }
+
+    /// CheckLDoNHail leaves the captive's pet type at None: when its escort dies or feigns death
+    /// (`SetPet(0)`) it is let go, not depopped. Before, it was gone and the rescue was lost.
+    #[tokio::test]
+    async fn the_ldon_captive_stays_when_its_escort_dies() {
+        use crate::npc_types::NpcType;
+        let (mut s, _rx, a, _) = world();
+        let mut d = zone_data(4, 0, 1, 77);
+        d[38..42].copy_from_slice(&500i32.to_le_bytes());
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &d).await;
+        let t = NpcType {
+            npc_id: 77,
+            ..NpcType::default()
+        };
+        let captive = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        s.check_ldon_hail(a, captive);
+        assert_eq!(s.pet_of(a), Some(captive));
+        s.depop_pet_of(a);
+        assert!(!s.entity.npcs[&captive].p_depop);
+        assert_eq!(s.pet_of(a), None);
     }
 
     /// CheckLDoNHail fades the charm off a charmed pet (`BuffFadeByEffect`): the NPC does not stay

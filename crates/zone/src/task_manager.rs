@@ -2737,7 +2737,7 @@ mod accept_tests {
         s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
         s.update_task_activity(a, TASK, 0, 1).await;
         s.quest_flush().await;
-        let _ = std::fs::remove_dir_all(dir);
+        std::fs::remove_dir_all(dir).unwrap();
         let text = b"stage 500 0|";
         assert!(
             s.entity.clients[&a]

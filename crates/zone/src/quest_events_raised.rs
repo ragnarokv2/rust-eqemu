@@ -143,7 +143,7 @@ async fn an_npc_that_cannot_see_the_speaker_hears_no_say() {
     s.quest_say(cid, b"hail", 0);
     s.quest_flush().await;
     assert_eq!(var(&s, nid, "say").as_deref(), Some("hail"));
-    let _ = std::fs::remove_dir_all(dir);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// EVENT_ATTACK, for a server that keeps the name (`lua_own_event_names`), fires on a hit that comes after 12 quiet

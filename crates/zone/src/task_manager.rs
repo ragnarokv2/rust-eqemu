@@ -1479,7 +1479,7 @@ impl Server {
             return;
         }
 
-        let (slot, type_, done, is_act_complete, is_task_complete) = {
+        let (slot, type_, count, done, is_act_complete, is_task_complete) = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
@@ -1489,8 +1489,10 @@ impl Server {
             let slot = ti.slot;
             let type_ = task.type_;
             let ca = &mut ti.activity[activity_id];
+            // IncrementDoneCount (task_client_state.cpp:819-820): no more than what is left
+            let count = count.min(act.goal_count - ca.done_count);
             // a script may count down; `donecount` is unsigned and a negative value refuses the whole save
-            ca.done_count = (ca.done_count + count).min(act.goal_count).max(0);
+            ca.done_count = (ca.done_count + count).max(0);
             ca.updated = true;
             ti.updated = true;
             let done = ca.done_count;
@@ -1504,7 +1506,7 @@ impl Server {
             let is_task_complete = is_act_complete && unlock_activities_internal(&task, ti);
 
             c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
-            (slot, type_, done, is_act_complete, is_task_complete)
+            (slot, type_, count, done, is_act_complete, is_task_complete)
         };
 
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
@@ -2726,6 +2728,34 @@ mod accept_tests {
                 .iter()
                 .any(|(_, b)| b.windows(text.len()).any(|w| w == text))
         );
+    }
+
+    /// IncrementDoneCount (task_client_state.cpp:819-820): a count is cut to what is left before anything is said.
+    /// Before, 5 counted where 3 were wanted said "updated" 5 times.
+    #[tokio::test]
+    async fn only_the_counted_increments_are_announced() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                goal_count: 3,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 0, 5).await;
+        let id = u32::from(crate::tasks::TASK_UPDATED).to_le_bytes();
+        let told = s.entity.clients[&a].outbox.iter().filter(|(op, b)| {
+            *op == eq_rof2::ops::OP_FormattedMessage && b.get(4..8) == Some(&id[..])
+        });
+        assert_eq!(told.count(), 3);
     }
 
     /// Client::CompleteConnect (client_packet.cpp:685, 833): LoadClientTaskState sends the task windows before the

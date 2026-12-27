@@ -2316,8 +2316,6 @@ impl Server {
         }
         let now = crate::unix_now() as u32;
         let mut failed = Vec::new();
-        let mut check_explore = false;
-        let mut pos = [0.0; 3];
 
         if let Some(c) = self.entity.clients.get(&client_id) {
             // ClientTaskState::TaskOutOfTime: a duration that has run out since the task was accepted
@@ -2341,10 +2339,6 @@ impl Server {
             {
                 failed.push((q.task_id, i, TaskType::Quest));
             }
-            if c.tasks.has_explore_task {
-                check_explore = true;
-                pos = [c.position[0], c.position[1], c.position[2]];
-            }
         }
 
         for (tid, slot, task_type) in failed {
@@ -2357,10 +2351,6 @@ impl Server {
                 c.queue(OP_TaskActivityComplete, pkt);
             }
             self.cancel_task(client_id, slot, task_type).await;
-        }
-
-        if check_explore {
-            self.handle_task_explore(client_id, pos).await;
         }
     }
 }
@@ -2645,6 +2635,51 @@ mod accept_tests {
         b.extend(task.to_le_bytes());
         b.extend(u32::from(npc).to_le_bytes());
         b
+    }
+
+    /// Client::ProcessTaskProximities (client_packet.cpp:4965): an Explore activity is checked as the position
+    /// updates come, once for each position that changed, and not by TaskPeriodicChecks. Before, only the 5 second
+    /// periodic checks looked, and counted a client standing still each time.
+    #[tokio::test]
+    async fn explore_is_checked_by_position_updates_not_by_the_periodic_checks() {
+        use crate::tasks::{
+            ActivityInformation, ActivityState, ClientTaskInformation, TaskActivityType,
+        };
+        crate::timer::set_for_test(1_000);
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                activity_type: TaskActivityType::Explore,
+                goal_count: 3,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        let c = s.entity.clients.get_mut(&a).unwrap();
+        c.tasks.active_task = t;
+        c.tasks.has_explore_task = true;
+        // no stream here: LinkDead keeps the tick from treating that as a disconnect on every call
+        c.client_state = ClientState::LinkDead;
+        let done = |s: &Server| s.entity.clients[&a].tasks.active_task.activity[0].done_count;
+        // the first call starts the proximity timer
+        s.quest_proximity_update(a, [1.0, 2.0, 3.0]);
+        for (time, pos, want) in [
+            (1_151, [1.0, 2.0, 3.0], 1),
+            (1_302, [1.0, 2.0, 3.0], 1),
+            (1_453, [2.0, 2.0, 3.0], 2),
+        ] {
+            crate::timer::set_for_test(time);
+            s.quest_proximity_update(a, pos);
+            assert!(s.client_process(a).await);
+            s.task_periodic_checks(a).await;
+            assert_eq!(done(&s), want, "at {time}");
+        }
     }
 
     /// Client::CompleteConnect (client_packet.cpp:685, 833): LoadClientTaskState sends the task windows before the

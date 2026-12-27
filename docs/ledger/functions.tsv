@@ -10972,7 +10972,7 @@ zone/task_client_state.cpp ClientTaskState::IsTaskEnabled	present	crates/zone/sr
 zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_get.rs	-	
-zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/quest_prox.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	-	evidence.tsv

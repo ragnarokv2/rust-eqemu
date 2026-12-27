@@ -849,7 +849,7 @@ functions	zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	cra
 functions	zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	pub fn is_task_active(&self, task_id: u32) -> bool {
 functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	task_activities_active: c
 functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded		no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
-functions	zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	self.handle_task_explore(client_id, pos).await;
+functions	zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/client_process.rs	Box::pin(self.handle_task_explore(id, pos)).await;
 functions	zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	pub fn cancel_task_slot(
 functions	zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	TASK_REMOVE => {
 functions	zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	// SharedTaskIncrementDoneCount: the count is absolute

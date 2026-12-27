@@ -96,7 +96,13 @@ impl Server {
             return;
         }
         self.quest_process_move(id, loc);
-        self.quest_prox.last.insert(id, loc);
+        // ClientTaskState::ProcessTaskProximities: only for a position that changed since the last pass
+        if self.quest_prox.last.insert(id, loc) != Some(loc)
+            && self.rules.b("TaskSystem:EnableTaskProximity")
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
+            c.explore_at = Some(loc);
+        }
     }
 
     /// EVENT_HATE_LIST of NPC::Death's `WipeHateList()` (attack.cpp:2969, hate_list.cpp:50): the joins the quest pass has

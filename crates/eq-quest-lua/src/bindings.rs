@@ -353,6 +353,14 @@ impl UserData for Ent {
                 _ => false,
             })
         });
+        m.add_method("CompleteTask", |_, e, task: i32| {
+            e.client_only("CompleteTask")?;
+            Ok(crate::task_api::complete_task(
+                &*e.host,
+                e.r.id,
+                task as u32,
+            ))
+        });
         m.add_method("UncompleteTask", |_, e, task: i32| {
             e.client_only("UncompleteTask")?;
             Ok(crate::task_api::uncomplete_task(

@@ -107,12 +107,13 @@ impl UserData for Expedition {
             Ok(e.info()
                 .members
                 .iter()
-                .any(|m| m.eq_ignore_ascii_case(&name)))
+                .any(|(m, _)| m.eq_ignore_ascii_case(&name)))
         });
         m.add_method("GetMembers", |lua, e, _: ()| {
             let t = lua.create_table()?;
-            for (i, n) in e.info().members.into_iter().enumerate() {
-                t.set(i + 1, n)?;
+            // Lua_Expedition::GetMembers: name -> character id
+            for (name, id) in e.info().members {
+                t.set(name, id)?;
             }
             Ok(t)
         });
@@ -200,7 +201,10 @@ impl UserData for Expedition {
         );
         m.add_method("SetLocked", |_, e, v: Variadic<Value>| {
             let locked = !matches!(v.first(), Some(Value::Boolean(false)) | Some(Value::Nil));
-            e.op(DzOpKind::SetLocked(locked));
+            // (lock, ExpeditionLockMessage = None, colour = Chat::Yellow)
+            let msg = v.get(1).map_or(0.0, num) as u8;
+            let color = v.get(2).map_or(15.0, num) as u32;
+            e.op(DzOpKind::SetLocked(locked, msg, color));
             Ok(())
         });
         m.add_method("SetReplayLockoutOnMemberJoin", |_, e, on: bool| {

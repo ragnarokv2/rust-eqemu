@@ -188,6 +188,9 @@ pub struct MobInfo {
     pub tasks_active: Vec<u32>,
     pub task_activities_active: Vec<(u32, u32)>,
     pub tasks_completed: Vec<u32>,
+    /// `m_completed_tasks` alone, without the completed shared tasks and whatever
+    /// `TaskSystem:RecordCompletedTasks` says (`AreTasksCompleted`, `UncompleteTask`)
+    pub tasks_completed_solo: Vec<u32>,
     /// a client's group: its id and the entity ids of the members in the zone, in slot order
     /// (0 for a member that is elsewhere), so the length is the member count
     pub group_id: u32,
@@ -2144,10 +2147,11 @@ pub struct DzInfo {
     pub max_players: u32,
     pub seconds_remaining: u32,
     pub locked: bool,
-    pub members: Vec<String>,
-    /// the event names of its unexpired lockouts
+    /// name and character id of each member
+    pub members: Vec<(String, u32)>,
+    /// the event names of its lockouts, expired ones too
     pub lockouts: Vec<String>,
-    /// the uuid, and the seconds each unexpired lockout has left (`Expedition:GetLockouts`)
+    /// the uuid, and the seconds each lockout has left (`Expedition:GetLockouts`)
     pub uuid: String,
     pub lockout_secs: Vec<(String, u32)>,
 }
@@ -2217,7 +2221,8 @@ pub enum DzOpKind {
         seconds: i32,
         members_only: bool,
     },
-    SetLocked(bool),
+    /// locked, then the lock message (0 none, 1 closing, 2 trial begun) and its colour
+    SetLocked(bool, u8, u32),
     SetReplayOnJoin(bool),
     /// `Expedition:RemoveLockout(event)`
     RemoveLockout(String),

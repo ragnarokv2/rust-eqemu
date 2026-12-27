@@ -164,7 +164,7 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
         assert_eq!(loaded.name, "Test Expedition");
         assert_eq!(loaded.leader.name, b.1);
         assert_eq!(loaded.members.len(), 2);
-        assert!(loaded.has_lockout("Boss", now));
+        assert!(loaded.has_lockout("Boss"));
         assert!(
             db.check_instance_by_char_id(dz.instance_id as u16, a.0)
                 .await
@@ -775,7 +775,7 @@ async fn lockouts_reach_non_members_inside_the_instance() {
         // every member is removed before the instance hears of the changes: they are still the ones it knows,
         // whichever message comes first (C++ changes its cached m_members on member messages only), and none gets
         // the duration a second time
-        outside.dz_apply_op(id, SetLocked(true)).await;
+        outside.dz_apply_op(id, SetLocked(true, 0, 15)).await;
         outside.dz_apply_op(id, longer("Last")).await;
         relay(&mut outside, &mut inside, RemoveAllMembers).await;
         assert_eq!(rows("Last").await, [(a.0, 1000), (INSIDE, 1000)]);

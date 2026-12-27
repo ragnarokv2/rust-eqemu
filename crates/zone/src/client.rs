@@ -396,6 +396,9 @@ pub struct Client {
     /// where the client was before the position update `handle_client_update` took, when it got to the point where
     /// `Handle_OP_ClientUpdate` calls `DragCorpses` (client_packet.cpp:4937): the corpses are brought to that position
     pub drag_corpses_from: Option<[f32; 4]>,
+    /// the position a proximity pass found changed, for the Explore activities (ProcessTaskProximities): the client
+    /// tick takes it
+    pub explore_at: Option<[f32; 3]>,
     /// RespawnFromHoverTimer (None = disabled)
     pub hover_timer: Option<Timer>,
     /// PendingRezzXP (-1: no OP_RezzAnswer is expected), PendingRezzSpellID, PendingRezzDBID and
@@ -663,6 +666,7 @@ impl Client {
             buyer: Default::default(),
             dragged_corpses: Vec::new(),
             drag_corpses_from: None,
+            explore_at: None,
             hover_timer: None,
             pending_rezz_exp: -1,
             pending_rezz_spell_id: 0,

@@ -279,7 +279,7 @@ impl QuestHost for Fake {
                     leader: "Tester".into(),
                     zone_id: 77,
                     instance_id: 3,
-                    members: vec!["Tester".into(), "Other".into()],
+                    members: vec![("Tester".into(), 555), ("Other".into(), 556)],
                     lockouts: vec!["Boss".into()],
                     uuid: "u-1".into(),
                     lockout_secs: vec![("Boss".into(), 90)],
@@ -777,6 +777,7 @@ Two	X	5	"
     }
     fn mob_get_str(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<String> {
         match (id, key, args[0] as u32) {
+            (0, "TaskName", 8) => Some("Eight".into()),
             (0, "Group:GetLeaderName", 5) => Some("Leader".into()),
             (0, "Group:MemberNames", 5) => Some("Leader\nPc".into()),
             (0, "Group:MemberRoles", 5) => Some("Leader\t8\nPc\t2".into()),

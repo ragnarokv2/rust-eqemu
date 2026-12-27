@@ -874,6 +874,9 @@ impl Server {
             if self.cl(id).is_some_and(|c| c.item_quest_timer.check()) {
                 self.item_timer_check(id);
             }
+            if let Some(pos) = self.cl(id).and_then(|c| c.explore_at.take()) {
+                Box::pin(self.handle_task_explore(id, pos)).await;
+            }
             let task_periodic = self.cl(id).is_some_and(|c| c.task_periodic_timer.check());
             if task_periodic {
                 Box::pin(self.task_periodic_checks(id)).await;

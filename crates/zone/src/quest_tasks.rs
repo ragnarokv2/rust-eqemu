@@ -136,7 +136,6 @@ impl Server {
                 }
             }
             "TaskSetSelector" => {
-                self.prefetch_shared_task_levels(id).await;
                 self.task_set_selector(id, a[1] as u16, a[0] as i64 as i32, a[2] != 0.0)
             }
             _ => {}
@@ -329,7 +328,13 @@ impl Server {
             .filter(|&&t| shared || all || c.tasks.is_task_enabled(t))
             .map(|&t| t as u32)
             .collect();
-        self.handle_task_quest_set_selector(id, mob_id, &offers, ignore_cooldown);
+        if shared {
+            // as the quest selector: the request's members are read from the database first (quest_process)
+            self.pending_task_selectors
+                .push((id, mob_id, offers, ignore_cooldown));
+        } else {
+            self.handle_task_quest_set_selector(id, mob_id, &offers, ignore_cooldown);
+        }
     }
 }
 

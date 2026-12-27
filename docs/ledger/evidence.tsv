@@ -849,7 +849,7 @@ functions	zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	cra
 functions	zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	pub fn is_task_active(&self, task_id: u32) -> bool {
 functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	task_activities_active: c
 functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded		no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
-functions	zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	self.handle_task_explore(client_id, pos).await;
+functions	zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/client_process.rs	Box::pin(self.handle_task_explore(id, pos)).await;
 functions	zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	pub fn cancel_task_slot(
 functions	zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	TASK_REMOVE => {
 functions	zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	// SharedTaskIncrementDoneCount: the count is absolute
@@ -1255,7 +1255,7 @@ functions	zone/client.cpp Client::TryItemTimer	present	crates/zone/src/quest_gro
 functions	zone/client.cpp Client::UpdateClientXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_refresh_client(
 functions	zone/client_packet.cpp Client::IsFilteredAFKPacket	present	crates/zone/src/client.rs	if self.afk_idle && op == OP_ClientUpdate {
 functions	zone/client_packet.cpp Client::ReloadExpansionProfileSetting	present	crates/zone/src/client_packet.rs	pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
-functions	zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	c.shared_task_id = sid;
+functions	zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	c.shared_task_id = shared_id;
 functions	zone/doors.cpp Doors::Doors	present	crates/zone/src/doors.rs	pub fn new(row: DoorRow) -> Door {
 functions	zone/doors.cpp Doors::~Doors	excluded		a destructor: the Door is dropped with the entity list
 functions	zone/doors.cpp Doors::GetX	present	crates/zone/src/doors.rs	d.xPos = self.row.pos_x;
@@ -2445,9 +2445,9 @@ functions	zone/dynamic_zone.cpp DynamicZone::StartAllClientRemovalTimers	present
 functions	zone/dynamic_zone.cpp DynamicZone::SetLocked	present	crates/zone/src/dz.rs	pub async fn dz_set_locked(&mut self, dz_id: u32, locked: bool) {
 functions	zone/dynamic_zone.cpp SendWorldCharacterLockout	present	crates/zone/src/dz_db.rs	pub async fn dz_add_character_lockout(&self, char_ids: &[u32], l: &DzLockout) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	AddLockoutDuration {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	pub fn has_lockout(&self, event: &str, now: i64) -> bool {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	pub fn has_lockout(&self, event: &str) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	present	crates/zone/src/dz_db.rs	pub fn has_member(&self, id: u32) -> bool {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	present	crates/zone/src/dz_db.rs	pub fn has_replay_lockout(&self, now: i64) -> bool {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	present	crates/zone/src/dz_db.rs	pub fn has_replay_lockout(&self) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::RemoveLockout	present	crates/zone/src/dz.rs	RemoveLockout(event) => {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetCompass	present	crates/zone/src/dz.rs	db.dz_set_compass(dz.id, &loc).await
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetLeader	present	crates/zone/src/dz.rs	pub async fn dz_set_leader(&mut self, dz_id: u32, char_id: u32) {

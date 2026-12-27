@@ -864,15 +864,9 @@ impl Server {
         match sub {
             TASK_RESET => self.reset_task_activity(id, task, sub_id).await,
             TASK_UPDATE => {
-                // a task or activity that does not exist is ignored
-                let valid = self
-                    .tasks
-                    .get_task(task)
-                    .is_some_and(|t| sub_id >= 0 && (sub_id as usize) < t.activities.len());
-                if valid {
-                    self.update_task_activity(id, task, sub_id as usize, count)
-                        .await
-                }
+                // a task or activity that does not exist is ignored (a negative id is out of range)
+                self.update_task_activity(id, task, sub_id as usize, count)
+                    .await
             }
             TASK_ASSIGN => {
                 self.handle_assign_task(id, sub_id.max(0) as u16, task, enforce)

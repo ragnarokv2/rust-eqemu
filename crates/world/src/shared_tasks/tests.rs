@@ -571,3 +571,96 @@ fn a_shared_task_dz_follows_the_task_members() {
         pool.disconnect().await.ok();
     });
 }
+
+/// The accept is sent after the new member is saved: the zone reloads the member's state from those rows.
+/// Before, it was sent first, and a zone quicker than the save found no membership.
+#[test]
+fn a_new_member_is_saved_before_the_zone_is_told() {
+    let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+        eprintln!("EQEMU_SERVER_DIR not set, skipping the shared task add player test");
+        return;
+    };
+    crate::run_big_stack(async move {
+        let Ok(opts) =
+            eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+        else {
+            eprintln!("no database config, skipping the shared task add player test");
+            return;
+        };
+        let pool = mysql_async::Pool::new(opts);
+        let Ok(mut c) = pool.get_conn().await else {
+            eq_db_repos::conn::database_unreachable("the shared task add player test");
+        };
+        use mysql_async::prelude::Queryable;
+        let prefix = format!("{SCRATCH}add{}_", std::process::id());
+        const TABLES: [&str; 2] = ["shared_task_members", "character_task_timers"];
+        for t in TABLES {
+            c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                .await
+                .unwrap();
+            c.query_drop(format!("CREATE TABLE {prefix}{t} LIKE {t}"))
+                .await
+                .unwrap();
+        }
+        let members = format!("{prefix}shared_task_members");
+        c.query_drop(format!(
+            "INSERT INTO {members} (shared_task_id, character_id, is_leader) VALUES (55, 11, 1)"
+        ))
+        .await
+        .unwrap();
+
+        let mut w = crate::zones::barter_route_tests::world();
+        w.db = crate::db::Db::with_scratch_prefix(pool.clone(), &prefix);
+        let mut rx = crate::zones::barter_route_tests::add_zone(&mut w, 1, 2, 0);
+        let mut cle = crate::cle::Cle::blank(1);
+        cle.char_id = 12;
+        cle.name = b"Bb".to_vec();
+        cle.server = Some(1);
+        w.cles.push(cle);
+        w.shared_tasks.tasks.push(SharedTask {
+            id: 55,
+            task_id: 900,
+            accepted_time: 0,
+            expire_time: 0,
+            completion_time: 0,
+            is_locked: false,
+            task: Tasks::default(),
+            state: vec![],
+            members: vec![Member {
+                character_id: 11,
+                name: "Aa".into(),
+                is_leader: true,
+            }],
+            member_history: vec![],
+            dynamic_zone_ids: vec![],
+            terminate_timer: Timer::disabled(0),
+        });
+
+        // the save is held back by another transaction's row lock
+        c.query_drop("BEGIN").await.unwrap();
+        c.query_drop(format!("SELECT * FROM {members} FOR UPDATE"))
+            .await
+            .unwrap();
+        let accepted = |rx: &mut crate::zones::barter_route_tests::Rx| {
+            let want = ops::SharedTaskAcceptNewTask.to_le_bytes();
+            std::iter::from_fn(|| rx.try_recv().ok()).any(|p| p.windows(2).any(|b| b == want))
+        };
+        {
+            let mut add = std::pin::pin!(w.st_add_player(0, 12, "Bb"));
+            let held = tokio::time::timeout(std::time::Duration::from_secs(2), &mut add).await;
+            assert!(held.is_err(), "the save waits for the lock");
+            assert!(!accepted(&mut rx), "the zone was told before the save");
+            c.query_drop("COMMIT").await.unwrap();
+            add.await;
+        }
+        assert!(accepted(&mut rx), "the zone is told after the save");
+
+        for t in TABLES {
+            c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                .await
+                .unwrap();
+        }
+        drop(c);
+        pool.disconnect().await.unwrap();
+    });
+}

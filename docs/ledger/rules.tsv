@@ -664,7 +664,7 @@ TaskSystem:SharedTasksWorldProcessRate	present	crates/world/src/shared_tasks.rs	
 TaskSystem:SharedTasksTerminateTimerMS	present	crates/world/src/shared_tasks.rs	-	int
 TaskSystem:UpdateOneElementPerTask	present	crates/zone/src/task_manager.rs	-	bool
 TaskSystem:MaxUpdateMessages	present	crates/zone/src/task_manager.rs	-	int
-Range:Say	present	crates/zone/src/adventure.rs	-	int
+Range:Say	present	crates/zone/src/npc_emotes.rs	-	int
 Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
 Range:BeginCast	present	crates/zone/src/bot/spells/cast.rs	-	int
 Range:Anims	present	crates/zone/src/combat.rs	-	int

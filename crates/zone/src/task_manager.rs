@@ -237,7 +237,7 @@ impl TaskManager {
                         max_z: a.max_z,
                         zone_ids: Vec::new(),
                         zones: a.zones.clone(),
-                        zone_version: a.zone_version,
+                        zone_version: a.zone_version.max(-1),
                         optional: a.optional != 0,
                         list_group: a.list_group,
                         has_area: false,
@@ -1238,11 +1238,8 @@ impl Server {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
-        let level = self.cl(client_id).map_or(0, |c| c.level);
-        if enforce_level_requirement && !self.tasks.validate_level(task_id, level) {
-            return;
-        }
-        self.accept_task(client_id, task_id, mob_id, false).await;
+        self.accept_task(client_id, task_id, mob_id, enforce_level_requirement)
+            .await;
     }
 
     pub async fn handle_accept_new_task(&mut self, client_id: u16, d: &[u8]) {
@@ -1268,7 +1265,7 @@ impl Server {
         let Some(mob) = mob.filter(|_| offered && near) else {
             return;
         };
-        self.accept_task(client_id, task_id, mob, true).await;
+        self.accept_task(client_id, task_id, mob, false).await;
     }
 
     /// The giver part of `ClientTaskState::CanAcceptNewTask`: the offering mob is still there and within
@@ -1309,6 +1306,12 @@ impl Server {
         accept_time: Option<u32>,
     ) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
+            if let Some(c) = self.entity.clients.get_mut(&client_id) {
+                c.message(
+                    crate::worldserver::chat::RED,
+                    &format!("Invalid task_id {task_id}"),
+                );
+            }
             return;
         };
         // a shared task is requested from world first; its answer comes back here
@@ -1399,7 +1402,6 @@ impl Server {
 
         // Fire events
         let tid_str = task_id.to_string();
-        self.quest_event_player(crate::quest::Event::TaskAccepted, client_id, &tid_str);
         if mob_id != 0 {
             self.quest_event_npc(
                 crate::quest::Event::TaskAccepted,
@@ -1410,6 +1412,7 @@ impl Server {
                 &[],
             );
         }
+        self.quest_event_player(crate::quest::Event::TaskAccepted, client_id, &tid_str);
     }
 
     pub async fn handle_cancel_task(&mut self, client_id: u16, d: &[u8]) {
@@ -1469,7 +1472,23 @@ impl Server {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
-        let act = &task.activities[activity_id];
+        // ClientTaskState::UpdateTaskActivity: the client has the task, the activity exists and is not hidden (an
+        // update from world, SharedTaskIncrementDoneCount, does not ask that)
+        let (Some(act), Some(c)) = (
+            task.activities.get(activity_id),
+            self.entity.clients.get(&client_id),
+        ) else {
+            return;
+        };
+        let open = c.tasks.get_task(task_id).is_some_and(|t| {
+            c.shared_task_update
+                || t.activity
+                    .get(activity_id)
+                    .is_some_and(|a| a.activity_state != ActivityState::Hidden)
+        });
+        if !open {
+            return;
+        }
 
         // a shared task update goes to world first, which tells every member
         if task.type_ == TaskType::Shared
@@ -1479,7 +1498,7 @@ impl Server {
             return;
         }
 
-        let (slot, type_, done, is_act_complete, is_stage_complete, is_task_complete) = {
+        let (slot, type_, count, done, is_act_complete, is_task_complete) = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
@@ -1489,8 +1508,10 @@ impl Server {
             let slot = ti.slot;
             let type_ = task.type_;
             let ca = &mut ti.activity[activity_id];
+            // IncrementDoneCount (task_client_state.cpp:819-820): no more than what is left
+            let count = count.min(act.goal_count - ca.done_count);
             // a script may count down; `donecount` is unsigned and a negative value refuses the whole save
-            ca.done_count = (ca.done_count + count).min(act.goal_count).max(0);
+            ca.done_count = (ca.done_count + count).max(0);
             ca.updated = true;
             ti.updated = true;
             let done = ca.done_count;
@@ -1502,27 +1523,9 @@ impl Server {
             // IncrementDoneCount (task_client_state.cpp:892): only an activity that reaches its goal can complete the task,
             // so an optional one's steps after a shared task's completion raise no second EVENT_TASK_COMPLETE
             let is_task_complete = is_act_complete && unlock_activities_internal(&task, ti);
-            let is_stage_complete = is_act_complete
-                && ti.activity.iter().enumerate().all(|(i, a)| {
-                    if i >= task.activities.len() {
-                        return true;
-                    }
-                    if task.activities[i].step == act.step && !task.activities[i].optional {
-                        a.activity_state == ActivityState::Completed
-                    } else {
-                        true
-                    }
-                });
 
             c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
-            (
-                slot,
-                type_,
-                done,
-                is_act_complete,
-                is_stage_complete,
-                is_task_complete,
-            )
+            (slot, type_, count, done, is_act_complete, is_task_complete)
         };
 
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
@@ -1544,7 +1547,15 @@ impl Server {
                 }
             }
             if is_act_complete {
-                // IncrementDoneCount (task_client_state.cpp:907-911): "Task Stage Completed", then the whole task
+                // IncrementDoneCount (task_client_state.cpp:904-907): a shared task's one update message
+                if type_ == TaskType::Shared {
+                    c.message_string_args(
+                        crate::worldserver::chat::DEFAULT_TEXT,
+                        crate::tasks::TASK_UPDATED as u32,
+                        &[task.title.as_bytes()],
+                    );
+                }
+                // IncrementDoneCount (task_client_state.cpp:908-911): "Task Stage Completed", then the whole task
                 // again (OP_TaskDescription and every activity, the unlocked ones included)
                 let complete_pkt = self.tasks.build_task_activity_complete(
                     slot,
@@ -1589,7 +1600,9 @@ impl Server {
             );
         }
 
-        if is_stage_complete {
+        // IncrementDoneCount (task_client_state.cpp:913): every finished activity is a "stage"
+        // (complete_task raises the last one's, once the completion is recorded)
+        if is_act_complete && !is_task_complete {
             let stage_str = format!("{task_id} {activity_id}");
             self.quest_event_player(
                 crate::quest::Event::TaskStageComplete,
@@ -1723,16 +1736,7 @@ impl Server {
             return false;
         };
         for (activity_id, count) in goals.into_iter().enumerate() {
-            let ok = self.entity.clients.get(&id).is_some_and(|c| {
-                c.tasks.get_task(task_id).is_some_and(|t| {
-                    t.activity
-                        .get(activity_id)
-                        .is_some_and(|a| a.activity_state != ActivityState::Hidden)
-                })
-            });
-            if ok {
-                Box::pin(self.update_task_activity(id, task_id, activity_id, count)).await;
-            }
+            Box::pin(self.update_task_activity(id, task_id, activity_id, count)).await;
         }
         true
     }
@@ -1889,6 +1893,33 @@ impl Server {
         };
         let cid = self.cl(client_id).map_or(0, |c| c.character_id);
         let now = crate::unix_now() as u32;
+        // ClientTaskState::UnlockActivities: the completion is recorded before any script hears of it
+        // (RecordCompletedTask); with KeepOneRecordPerCompletedTask (upstream writes RuleB(TasksSystem, ...), and
+        // RuleB ignores the category) the earlier completions of the task go, here and in the table
+        // (DeleteCompletedTaskFromDatabase). A shared task is recorded by world
+        let record = self.rules.b("TaskSystem:RecordCompletedTasks");
+        let keep_one = self.rules.b("TaskSystem:KeepOneRecordPerCompletedTask");
+        let mut erased = 0;
+        if record
+            && task.type_ != TaskType::Shared
+            && let Some(c) = self.entity.clients.get_mut(&client_id)
+        {
+            if keep_one {
+                let before = c.tasks.completed_tasks.len();
+                c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
+                erased = before - c.tasks.completed_tasks.len();
+                c.tasks.last_completed_task_loaded =
+                    c.tasks.last_completed_task_loaded.saturating_sub(erased);
+            }
+            c.tasks.record_completed_task(task_id, now);
+        }
+        // the finishing activity's "stage" (IncrementDoneCount)
+        let stage_str = format!("{task_id} {}", last.1);
+        self.quest_event_player(
+            crate::quest::Event::TaskStageComplete,
+            client_id,
+            &stage_str,
+        );
         // a solo task's replay timer starts at its completion, before the event and the rewards
         self.add_replay_timer(client_id, &task).await;
 
@@ -1897,6 +1928,16 @@ impl Server {
         let event_res =
             self.quest_event_player(crate::quest::Event::TaskComplete, client_id, &complete_str);
 
+        // IncrementDoneCount (task_client_state.cpp:946): the task's own completion packet, before the reward
+        if let Some(c) = self.entity.clients.get_mut(&client_id)
+            && let Some(slot) = c.tasks.get_task(task_id).map(|t| t.slot)
+        {
+            let pkt = self
+                .tasks
+                .build_task_activity_complete(slot, task.type_, task_id, 0, true, false);
+            c.queue(OP_TaskActivityComplete, pkt);
+        }
+
         // If event returns 0, give rewards
         if event_res == 0 {
             self.reward_task(client_id, &task).await;
@@ -1904,17 +1945,7 @@ impl Server {
 
         // a shared task lingers at the completion step; world records it and adds the timers
         if task.type_ == TaskType::Shared {
-            let slot = crate::tasks::TASKSLOTSHAREDTASK;
             if let Some(c) = self.entity.clients.get_mut(&client_id) {
-                let pkt = self.tasks.build_task_activity_complete(
-                    slot,
-                    TaskType::Shared,
-                    task_id,
-                    0,
-                    true,
-                    false,
-                );
-                c.queue(OP_TaskActivityComplete, pkt);
                 // LoadClientSharedCompletedTasks (task_client_state.cpp:963): IsTaskCompleted knows the task from now on.
                 // Guard: added to the list, not read back: world may not have written the completion yet
                 if !c.tasks.completed_shared_tasks.contains(&task_id) {
@@ -1926,36 +1957,15 @@ impl Server {
             return;
         }
 
-        // Add to completed_tasks
-        let record = self.rules.b("TaskSystem:RecordCompletedTasks");
-        // ClientTaskState::RecordCompletedTask: with KeepOneRecordPerCompletedTask (upstream writes
-        // RuleB(TasksSystem, ...), and RuleB ignores the category) the earlier completions of the task go, here
-        // and in the table (DeleteCompletedTaskFromDatabase)
-        let keep_one = self.rules.b("TaskSystem:KeepOneRecordPerCompletedTask");
-        let mut erased = 0;
-        let (slot, type_) = {
-            let Some(c) = self.entity.clients.get_mut(&client_id) else {
-                return;
-            };
-            if keep_one {
-                let before = c.tasks.completed_tasks.len();
-                c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
-                erased = before - c.tasks.completed_tasks.len();
-                c.tasks.last_completed_task_loaded =
-                    c.tasks.last_completed_task_loaded.saturating_sub(erased);
-            }
-            let (slot, type_) = c.tasks.complete_task(task_id, now, &task);
-            if !record {
-                // RecordCompletedTasks off: the task is not kept as completed
-                c.tasks.completed_tasks.pop();
-            }
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            let (slot, type_) = c.tasks.clear_task_slot(task_id, &task);
             self.tasks.send_completed_tasks_to_client(c);
             let cancel_pkt = self.tasks.build_cancel_task(slot, type_);
             c.queue(OP_CancelTask, cancel_pkt);
             c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
-            (slot, type_)
-        };
-        let _ = (slot, type_);
+        } else {
+            return;
+        }
 
         // Save DB: record in completed_tasks and delete from character_tasks/activities. A job of the save
         // queue behind the rewards queued above (upstream saves them before SaveClientState): a crash can
@@ -2316,8 +2326,6 @@ impl Server {
         }
         let now = crate::unix_now() as u32;
         let mut failed = Vec::new();
-        let mut check_explore = false;
-        let mut pos = [0.0; 3];
 
         if let Some(c) = self.entity.clients.get(&client_id) {
             // ClientTaskState::TaskOutOfTime: a duration that has run out since the task was accepted
@@ -2341,10 +2349,6 @@ impl Server {
             {
                 failed.push((q.task_id, i, TaskType::Quest));
             }
-            if c.tasks.has_explore_task {
-                check_explore = true;
-                pos = [c.position[0], c.position[1], c.position[2]];
-            }
         }
 
         for (tid, slot, task_type) in failed {
@@ -2357,10 +2361,6 @@ impl Server {
                 c.queue(OP_TaskActivityComplete, pkt);
             }
             self.cancel_task(client_id, slot, task_type).await;
-        }
-
-        if check_explore {
-            self.handle_task_explore(client_id, pos).await;
         }
     }
 }
@@ -2647,6 +2647,192 @@ mod accept_tests {
         b
     }
 
+    /// Client::ProcessTaskProximities (client_packet.cpp:4965): an Explore activity is checked as the position
+    /// updates come, once for each position that changed, and not by TaskPeriodicChecks. Before, only the 5 second
+    /// periodic checks looked, and counted a client standing still each time.
+    #[tokio::test]
+    async fn explore_is_checked_by_position_updates_not_by_the_periodic_checks() {
+        use crate::tasks::{
+            ActivityInformation, ActivityState, ClientTaskInformation, TaskActivityType,
+        };
+        crate::timer::set_for_test(1_000);
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                activity_type: TaskActivityType::Explore,
+                goal_count: 3,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        let c = s.entity.clients.get_mut(&a).unwrap();
+        c.tasks.active_task = t;
+        c.tasks.has_explore_task = true;
+        // no stream here: LinkDead keeps the tick from treating that as a disconnect on every call
+        c.client_state = ClientState::LinkDead;
+        let done = |s: &Server| s.entity.clients[&a].tasks.active_task.activity[0].done_count;
+        // the first call starts the proximity timer
+        s.quest_proximity_update(a, [1.0, 2.0, 3.0]);
+        for (time, pos, want) in [
+            (1_151, [1.0, 2.0, 3.0], 1),
+            (1_302, [1.0, 2.0, 3.0], 1),
+            (1_453, [2.0, 2.0, 3.0], 2),
+        ] {
+            crate::timer::set_for_test(time);
+            s.quest_proximity_update(a, pos);
+            assert!(s.client_process(a).await);
+            s.task_periodic_checks(a).await;
+            assert_eq!(done(&s), want, "at {time}");
+        }
+    }
+
+    /// ClientTaskState::IncrementDoneCount (task_client_state.cpp:913): EVENT_TASK_STAGE_COMPLETE follows every
+    /// activity that reaches its goal. Before, it waited for every required activity of the same step.
+    #[tokio::test]
+    async fn stage_complete_is_raised_for_each_finished_activity() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 2;
+            t.activities = vec![
+                ActivityInformation {
+                    goal_count: 1,
+                    req_activity_id: -1,
+                    ..Default::default()
+                };
+                2
+            ];
+        }));
+        let dir = std::env::temp_dir().join(format!("zz_stage_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_task_stage_complete(e)\n\
+               e.self:Message(15, 'stage ' .. e.task_id .. ' ' .. e.activity_id .. '|')\n\
+             end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            Default::default(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        t.activity[1].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 0, 1).await;
+        s.quest_flush().await;
+        std::fs::remove_dir_all(dir).unwrap();
+        let text = b"stage 500 0|";
+        assert!(
+            s.entity.clients[&a]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text))
+        );
+    }
+
+    /// IncrementDoneCount (task_client_state.cpp:819-820): a count is cut to what is left before anything is said.
+    /// Before, 5 counted where 3 were wanted said "updated" 5 times.
+    #[tokio::test]
+    async fn only_the_counted_increments_are_announced() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                goal_count: 3,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 0, 5).await;
+        let id = u32::from(crate::tasks::TASK_UPDATED).to_le_bytes();
+        let told = s.entity.clients[&a].outbox.iter().filter(|(op, b)| {
+            *op == eq_rof2::ops::OP_FormattedMessage && b.get(4..8) == Some(&id[..])
+        });
+        assert_eq!(told.count(), 3);
+    }
+
+    /// ClientTaskState::UpdateTaskActivity: an activity the task does not have, or a hidden one, is left alone.
+    /// Before, a GM's `#task update` with a wrong activity number stopped the zone, and a hidden step counted.
+    #[tokio::test]
+    async fn a_missing_or_hidden_activity_is_not_updated() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                goal_count: 3,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Hidden;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 7, 1).await;
+        s.update_task_activity(a, TASK, 0, 1).await;
+        let task = &s.entity.clients[&a].tasks.active_task;
+        assert_eq!(task.activity[0].done_count, 0);
+    }
+
+    /// IncrementDoneCount (task_client_state.cpp:946): after the activity's completion packet, one more for the
+    /// task itself. Before, only a shared task got it.
+    #[tokio::test]
+    async fn a_finished_solo_task_sends_the_task_completion() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                goal_count: 1,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 0, 1).await;
+        let done: Vec<&Vec<u8>> = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_TaskActivityComplete)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(done.len(), 2);
+        // task_completed 1, stage_complete 0 marks the task's own packet
+        assert_eq!(done[1][16..], [1, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
     /// Client::CompleteConnect (client_packet.cpp:685, 833): LoadClientTaskState sends the task windows before the
     /// EVENT_ENTER_ZONE scripts run, so the task a zone-in script assigns (a new character's first one) reaches the
     /// client once, as AssignTask sends it, and not again with the list of active tasks.
@@ -2837,6 +3023,27 @@ mod accept_tests {
         );
     }
 
+    /// Client::AssignTask is AcceptNewTask, which tells the player why a task is not given. Before, an unknown
+    /// id and a wrong level said nothing.
+    #[tokio::test]
+    async fn assigning_a_task_that_cannot_be_given_says_why() {
+        let (mut s, id) = setup(quest(|t| t.min_level = 200));
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_assign_task(id, NPC, 999_999, false).await;
+        s.handle_assign_task(id, NPC, TASK, true).await;
+        let sent = &s.entity.clients[&id].outbox;
+        let level = u32::from(crate::tasks::TASK_NOT_RIGHT_LEVEL).to_le_bytes();
+        assert!(
+            sent.iter()
+                .any(|(_, b)| b.windows(22).any(|w| w == b"Invalid task_id 999999")),
+            "{sent:?}"
+        );
+        assert!(
+            sent.iter().any(|(_, b)| b.windows(4).any(|w| w == level)),
+            "{sent:?}"
+        );
+    }
+
     /// ClientTaskState::AcceptNewTask: a full task slot is told with message string MAX_ACTIVE_TASKS.
     #[tokio::test]
     async fn a_full_task_slot_is_told_with_the_message_string() {
@@ -2878,8 +3085,96 @@ mod accept_tests {
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
     }
 
-    /// An offered task is taken once, only from the NPC that offered it and within 60 units;
-    /// the level, the one-time and the duplicate checks apply.
+    /// EVENT_TASK_ACCEPTED is raised to the giver first, with the client as `e.other`, then to the player
+    /// (task_client_state.cpp:2230, handle_npc_task_accepted). Before, the player's script ran first and the
+    /// giver's had no `e.other`.
+    #[tokio::test]
+    async fn the_giver_hears_of_the_accepted_task_before_the_player() {
+        let (mut s, id) = setup(quest(|_| {}));
+        let dir = std::env::temp_dir().join(format!("zz_task_accepted_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        for (file, to) in [("global_npc", "e.other"), ("global_player", "e.self")] {
+            let script =
+                format!("function event_task_accepted(e) {to}:Message(15, \"{file}\") end");
+            std::fs::write(dir.join("global").join(format!("{file}.lua")), script).unwrap();
+        }
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            Default::default(),
+            (1, 0, "Test".into()),
+            None,
+        ));
+        s.handle_task_quest_set_selector(id, NPC, &[TASK], false);
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        s.quest_flush().await;
+        let said: Vec<String> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .filter_map(|d| {
+                ["global_npc", "global_player"]
+                    .iter()
+                    .find(|f| d.contains(**f))
+            })
+            .map(|f| f.to_string())
+            .collect();
+        assert_eq!(said, ["global_npc", "global_player"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// ClientTaskState::UnlockActivities records a finished task (RecordCompletedTask) before the completion is
+    /// scripted. Before, `IsTaskCompleted` was false in event_task_stage_complete and event_task_complete.
+    #[tokio::test]
+    async fn the_task_is_completed_when_its_completion_is_scripted() {
+        let (mut s, id) = setup(quest(|t| {
+            t.activity_count = 1;
+            t.activities = vec![Default::default()];
+        }));
+        let dir = std::env::temp_dir().join(format!("zz_task_done_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        let script = ["stage_complete", "complete"]
+            .map(|e| {
+                format!(
+                    "function event_task_{e}(e) e.self:Message(15, \"zz_{e}=\" .. tostring(e.self:IsTaskCompleted({TASK}))) end\n"
+                )
+            })
+            .concat();
+        std::fs::write(dir.join("global/global_player.lua"), script).unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            Default::default(),
+            (1, 0, "Test".into()),
+            None,
+        ));
+        let task = s.tasks.get_task(TASK).cloned().unwrap();
+        s.cl(id).unwrap().tasks.accept_task_slot(&task, 1).unwrap();
+        s.complete_task(id, TASK, (1, 0)).await;
+        s.quest_flush().await;
+        let said: Vec<String> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter_map(|(_, d)| {
+                let d = String::from_utf8_lossy(d);
+                let at = d.find("zz_")?;
+                Some(d[at..].trim_end_matches('\0').to_string())
+            })
+            .collect();
+        assert_eq!(said, ["zz_stage_complete=true", "zz_complete=true"]);
+        assert_eq!(s.entity.clients[&id].tasks.completed_tasks.len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// An offered task is taken once, only from the NPC that offered it and within 60 units; the one-time and the
+    /// duplicate checks apply. `AcceptNewTask` leaves the level alone (client_packet.cpp:1950 passes no
+    /// enforce_level_requirement). Before, an offered task out of the level range was refused.
     #[tokio::test]
     async fn an_offered_task_is_accepted_with_the_upstream_checks() {
         let offer = |s: &mut Server, id: u16| {
@@ -2902,11 +3197,11 @@ mod accept_tests {
         s.entity.clients.get_mut(&id).unwrap().position = [100.0, 0.0, 0.0, 0.0];
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
-        // wrong level
+        // the level is not asked again
         let (mut s, id) = setup(quest(|t| t.min_level = 40));
         offer(&mut s, id);
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
-        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+        assert!(s.entity.clients[&id].tasks.is_task_active(TASK));
         // a one-time task already completed
         let (mut s, id) = setup(quest(|_| {}));
         s.entity
@@ -3176,6 +3471,39 @@ mod accept_tests {
                     .unwrap();
                 assert_eq!(rows, want);
             }
+        })
+        .await;
+    }
+
+    /// `TaskManager::LoadTasks`: any negative `zone_version` means every version. Before, one below -1 was kept and
+    /// the step matched no zone.
+    #[tokio::test]
+    async fn a_negative_zone_version_is_any_version() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [("tasks", "*"), ("task_activities", "*")];
+        crate::itest::with_scratch(&t, |db| async move {
+            let mut c = db.conn().await.unwrap();
+            let table = db.t("task_activities");
+            let id: u32 = c
+                .query_first(format!(
+                    "SELECT a.taskid FROM {table} a JOIN {} t ON t.id = a.taskid \
+                     WHERE t.enabled = 1 AND a.activityid = 0 ORDER BY a.taskid LIMIT 1",
+                    db.t("tasks")
+                ))
+                .await
+                .unwrap()
+                .unwrap();
+            c.query_drop(format!(
+                "UPDATE {table} SET zone_version = -5 WHERE taskid = {id}"
+            ))
+            .await
+            .unwrap();
+            let mut tasks = TaskManager::default();
+            tasks.load_tasks(&db).await.unwrap();
+            assert_eq!(tasks.get_task(id).unwrap().activities[0].zone_version, -1);
         })
         .await;
     }

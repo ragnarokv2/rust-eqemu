@@ -440,6 +440,7 @@ impl Server {
             } else {
                 vec![]
             },
+            tasks_completed_solo: c.tasks.completed_tasks.iter().map(|t| t.task_id).collect(),
             slot_items: {
                 let mut v = vec![];
                 // GetItem(slotCursor) is the queue's front: the items behind it have no slot
@@ -1811,29 +1812,10 @@ impl Server {
                 activity_id,
                 count,
             } => {
-                // ClientTaskState::UpdateTaskActivity's sanity checks: the client has the task, the
-                // activity exists and is not hidden
-                let ok = self.entity.clients.get(&(client as u16)).is_some_and(|c| {
-                    c.tasks.get_task(task_id).is_some_and(|t| {
-                        self.tasks
-                            .get_task(task_id)
-                            .is_some_and(|d| (activity_id as usize) < d.activities.len())
-                            && t.activity.get(activity_id as usize).is_some_and(|a| {
-                                a.activity_state != crate::tasks::ActivityState::Hidden
-                            })
-                    })
-                });
-                if ok {
-                    heap(|| {
-                        self.update_task_activity(
-                            client as u16,
-                            task_id,
-                            activity_id as usize,
-                            count,
-                        )
-                    })
-                    .await;
-                }
+                heap(|| {
+                    self.update_task_activity(client as u16, task_id, activity_id as usize, count)
+                })
+                .await;
             }
             HostAction::MessageClose {
                 sender,

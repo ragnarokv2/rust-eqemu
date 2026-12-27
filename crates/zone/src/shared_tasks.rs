@@ -475,7 +475,7 @@ impl Server {
                 .is_some_and(|c| c.tasks.can_accept_new_task(task_id, m))
         }) && self.task_giver_near(id, u16::try_from(npc).ok());
         if offered && let Ok(npc) = u16::try_from(npc) {
-            self.accept_task(id, task_id, npc, true).await;
+            self.accept_task(id, task_id, npc, false).await;
         }
         if let Some(c) = self.cl(id) {
             c.tasks.clear_last_offers();
@@ -700,10 +700,14 @@ impl Server {
                     Some(time),
                 )
                 .await;
-                if let Some(c) = self.cl(id) {
+                // Client::LoadClientTaskState: a member added to a running task takes the steps done
+                self.load_client_shared_completed_tasks(id).await;
+                crate::client_packet::heap(|| self.load_shared_task_state(id)).await;
+                if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.requesting_shared_task = false;
+                    self.tasks.send_active_tasks_to_client(c);
+                    self.tasks.send_completed_tasks_to_client(c);
                 }
-                self.load_shared_task_ids(id).await;
             }
             OP_SHARED_TASK_UPDATE => {
                 let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
@@ -796,23 +800,8 @@ impl Server {
                     .tasks
                     .build_cancel_task(TASKSLOTSHAREDTASK, TaskType::Shared);
                 for id in ids {
-                    // SyncClientSharedTaskRemoveLocalIfNotExists: world purged every shared task, so the
-                    // character's rows of its shared task go
-                    if let Some((cid, tid)) = self
-                        .cl(id)
-                        .map(|c| (c.character_id, c.tasks.active_shared_task.task_id))
-                        .filter(|&(_, t)| t != TASKSLOTEMPTY)
-                    {
-                        // behind the character's queued saves, which would otherwise bring the rows back
-                        for t in ["character_tasks", "character_activities"] {
-                            let t = self.db.t(t);
-                            self.queue_sql(
-                                cid,
-                                format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {tid}"),
-                            )
-                            .await;
-                        }
-                    }
+                    // world purged every shared task, so the character's own goes
+                    self.sync_shared_task_remove_local(id).await;
                     if let Some(c) = self.cl(id) {
                         c.tasks.active_shared_task = crate::tasks::ClientTaskInformation {
                             slot: TASKSLOTSHAREDTASK,
@@ -846,29 +835,6 @@ impl Server {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// the `m_shared_task_id` of a client that just accepted its shared task
-    async fn load_shared_task_ids(&mut self, id: u16) {
-        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
-            return;
-        };
-        let rows = self
-            .db
-            .raw(&format!(
-                "SELECT shared_task_id FROM {} WHERE character_id = {cid} LIMIT 1",
-                self.db.t("shared_task_members")
-            ))
-            .await;
-        let sid = rows
-            .first()
-            .and_then(|r| r.first())
-            .and_then(|c| c.as_ref())
-            .and_then(|b| String::from_utf8_lossy(b).trim().parse::<i64>().ok())
-            .unwrap_or(0);
-        if let Some(c) = self.cl(id) {
-            c.shared_task_id = sid;
         }
     }
 }
@@ -1284,6 +1250,37 @@ mod tests {
         }
     }
 
+    /// SharedTaskZoneMessaging::HandleWorldMessage, accept: the client's task state is loaded again, so a
+    /// member added to a task in progress has the steps already done. Before, the member who joined saw
+    /// every step undone and nothing counted.
+    #[tokio::test]
+    async fn a_member_who_joins_late_has_the_steps_already_done() {
+        let (mut s, a, _rx) = world();
+        let task = s.tasks.tasks.get_mut(&7).unwrap();
+        task.activity_count = 2;
+        let mut second = task.activities[0].clone();
+        (task.activities[0].step, second.step) = (1, 2);
+        task.activities.push(second);
+        let row = |v: &[&str]| -> Vec<Option<Vec<u8>>> {
+            v.iter().map(|x| Some(x.as_bytes().to_vec())).collect()
+        };
+        s.zone_in_connect.insert(
+            a,
+            crate::zone_entry::ConnectReads::shared_task_for_test(
+                s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+                vec![row(&["99", "7", "1"])],
+                vec![row(&["0", "2", "500"]), row(&["1", "0", "0"])],
+            ),
+        );
+        s.world_shared_task_message(OP_SHARED_TASK_ACCEPT_NEW_TASK, &accept(1234, 0))
+            .await;
+        let c = &s.entity.clients[&a];
+        assert_eq!(c.shared_task_id, 99);
+        let st = &c.tasks.active_shared_task;
+        assert_eq!(st.activity[0].done_count, 2);
+        assert_eq!(st.activity[1].activity_state, ActivityState::Active);
+    }
+
     /// ClientTaskState::RewardTask: a shared task stays in its slot after completion, and an optional
     /// activity done later completes it again, without a second reward. Before, the coin was paid twice.
     #[tokio::test]
@@ -1533,6 +1530,34 @@ mod tests {
         assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 1);
     }
 
+    /// `TaskManager::TaskSetSelector` sends a set with a shared task through `SharedTaskSelector`, members and
+    /// all. Before, it opened at once, without asking whether a member already had a shared task.
+    #[tokio::test]
+    async fn a_shared_task_set_waits_for_the_member_check() {
+        let (mut s, a, _rx) = world();
+        s.tasks.task_sets.insert(1, vec![7]);
+        s.entity.clients.get_mut(&a).unwrap().level = 30;
+        s.task_set_selector(a, 0, 1, true);
+        assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 0);
+        s.quest_process().await;
+        assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 1);
+    }
+
+    /// `TaskManager::TaskQuestSetSelector` returns for no tasks. Before, the script's empty list said there was
+    /// nothing to offer.
+    #[tokio::test]
+    async fn an_empty_script_selector_says_nothing() {
+        let (mut s, a, _rx) = world();
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        s.quest_apply(vec![crate::quest::Action::TaskSelector {
+            client_id: u32::from(a),
+            mob_id: 0,
+            tasks: vec![],
+            ignore_cooldown: true,
+        }]);
+        assert!(s.entity.clients[&a].outbox.is_empty());
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {
@@ -1585,6 +1610,28 @@ mod tests {
                 .iter()
                 .all(|(op, _)| *op == OP_SHARED_TASK_REQUEST)
         );
+    }
+
+    /// SharedTaskZoneMessaging::HandleWorldMessage (ServerOP_SharedTaskAcceptNewTask) ends with
+    /// Client::LoadClientTaskState: a member added to a shared task in progress has the steps
+    /// already done at once. Before, they stayed at zero until the member zoned.
+    #[tokio::test]
+    async fn a_member_added_to_a_running_shared_task_has_the_steps_done() {
+        let (mut s, id, _rx) = world();
+        let row = |c: &[&str]| c.iter().map(|v| Some(v.as_bytes().to_vec())).collect();
+        s.zone_in_connect.insert(
+            id,
+            crate::zone_entry::ConnectReads::shared_task_for_test(
+                s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+                vec![row(&["99", "7", "1234"])],
+                vec![row(&["0", "1", "0"])],
+            ),
+        );
+        s.world_shared_task_message(OP_SHARED_TASK_ACCEPT_NEW_TASK, &accept(1234, 0))
+            .await;
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.shared_task_id, 99);
+        assert_eq!(c.tasks.active_shared_task.activity[0].done_count, 1);
     }
 
     /// ClientTaskState::SyncSharedTaskZoneClientDoneCountState: a shared task update sets the
@@ -1649,11 +1696,18 @@ mod tests {
         s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
         let st = &s.entity.clients[&id].tasks.active_shared_task;
         assert_eq!((st.task_id, st.was_rewarded), (7, true));
+        // IncrementDoneCount (task_client_state.cpp:904-907): a shared task says "updated" once, when the
+        // activity completes. Before, it never did.
+        let told = s.entity.clients[&id].outbox.iter().filter(|(op, b)| {
+            *op == OP_FormattedMessage && u32_at(b, 4) == u32::from(crate::tasks::TASK_UPDATED)
+        });
+        assert_eq!(told.count(), 1);
         assert!(sent(&mut s, id, OP_TaskActivityComplete) >= 2);
     }
 
-    /// The rows of a shared task that ends here are deleted through the character's write queue. Before,
-    /// they were deleted past it and a save still queued wrote them again.
+    /// The rows of a shared task that ends here are deleted through the character's write queue, and the
+    /// character is told. Before, they were deleted past it and a save still queued wrote them again;
+    /// later, a purge of all shared tasks said nothing.
     #[tokio::test]
     async fn a_left_shared_task_is_deleted_behind_the_queued_saves() {
         let (mut s, id, _rx) = world();
@@ -1668,6 +1722,12 @@ mod tests {
                 s.sync_shared_task_remove_local(id).await;
             }
             assert_eq!(s.writer.submitted(21), before + 2, "{purge}");
+            // TaskStr::NO_LONGER_MEMBER_TITLE
+            let out = std::mem::take(&mut s.cl(id).unwrap().outbox);
+            let told = out
+                .iter()
+                .filter(|(op, b)| *op == OP_FormattedMessage && u32_at(b, 4) == 8960);
+            assert_eq!(told.count(), 1, "{purge}");
         }
     }
 

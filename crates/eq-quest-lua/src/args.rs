@@ -194,7 +194,9 @@ impl Inner {
             | Event::Enter
             | Event::Exit
             | Event::CharmStart
-            | Event::CharmEnd => {
+            | Event::CharmEnd
+            // handle_npc_task_accepted: the client that took it
+            | Event::TaskAccepted => {
                 t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
             }
             Event::WaypointArrive | Event::WaypointDepart => {

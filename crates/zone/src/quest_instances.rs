@@ -331,18 +331,12 @@ pub(crate) fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
         max_players: d.max_players,
         seconds_remaining: d.seconds_remaining(now),
         locked: d.locked,
-        members: d.members.iter().map(|m| m.name.clone()).collect(),
-        lockouts: d
-            .lockouts
-            .iter()
-            .filter(|l| !l.is_expired(now))
-            .map(|l| l.event.clone())
-            .collect(),
+        members: d.members.iter().map(|m| (m.name.clone(), m.id)).collect(),
+        lockouts: d.lockouts.iter().map(|l| l.event.clone()).collect(),
         uuid: d.uuid.clone(),
         lockout_secs: d
             .lockouts
             .iter()
-            .filter(|l| !l.is_expired(now))
             .map(|l| (l.event.clone(), (l.expire_time - now).max(0) as u32))
             .collect(),
     }
@@ -572,7 +566,12 @@ pub(crate) async fn run_expedition(
         },
         ExpCall::Exists(id) => (
             ExpReply {
-                id: u32::from(db.dz_load(id).await.is_some()) * id,
+                // FindDynamicZoneByID(dz_id, DynamicZoneType::Expedition)
+                id: u32::from(
+                    db.dz_load(id)
+                        .await
+                        .is_some_and(|d| d.kind == DZ_TYPE_EXPEDITION),
+                ) * id,
                 info: None,
             },
             vec![],
@@ -593,7 +592,12 @@ pub(crate) async fn run_expedition(
                 db.dz_load_all()
                     .await
                     .into_iter()
-                    .find(|d| d.zone_id == zone && d.instance_id == instance)
+                    // FindExpeditionByZone
+                    .find(|d| {
+                        d.kind == DZ_TYPE_EXPEDITION
+                            && d.zone_id == zone
+                            && d.instance_id == instance
+                    })
                     .map_or(0, |d| d.id)
             };
             (ExpReply { id, info: None }, vec![])
@@ -604,6 +608,69 @@ pub(crate) async fn run_expedition(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Expedition:HasLockout` and `GetLockouts` report an expired lockout with no time left. Before, a
+    /// script did not see it and could add the event again.
+    #[test]
+    fn an_expired_lockout_is_still_the_expeditions() {
+        let d = crate::dz_db::Dz {
+            lockouts: vec![crate::dz_db::DzLockout {
+                event: "Boss".into(),
+                expire_time: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(d.has_lockout("Boss"));
+        let info = dz_info(&d);
+        assert_eq!(info.lockouts, ["Boss"]);
+        assert_eq!(info.lockout_secs, [("Boss".to_string(), 0)]);
+    }
+
+    /// `eq.get_expedition_by_dz_id` and `get_expedition_by_zone_instance` find expeditions only. Before,
+    /// they also gave a script the dynamic zone of a task.
+    #[tokio::test]
+    async fn expedition_lookups_skip_other_dynamic_zones() {
+        let tables = [
+            ("instance_list", ""),
+            ("instance_list_player", ""),
+            ("respawn_times", ""),
+            ("spawn_condition_values", ""),
+            ("dynamic_zones", "1 = 0"),
+            ("dynamic_zone_members", "1 = 0"),
+            ("dynamic_zone_lockouts", "1 = 0"),
+            ("character_data", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let cfg = InstanceCfg {
+                db,
+                rules: Rules::default(),
+                zones: HashMap::new(),
+            };
+            for (kind, found) in [(crate::dz_db::DZ_TYPE_EXPEDITION, true), (3, false)] {
+                let mut dz = crate::dz_db::Dz {
+                    kind,
+                    name: "x".into(),
+                    zone_id: 2,
+                    duration: 3600,
+                    ..Default::default()
+                };
+                let id = cfg.db.dz_create(&mut dz, &cfg.rules).await;
+                assert!(id > 0 && dz.instance_id > 0);
+                for call in [
+                    ExpCall::Exists(id),
+                    ExpCall::ByZoneInstance {
+                        zone: 2,
+                        instance: dz.instance_id,
+                    },
+                ] {
+                    let (reply, _) = run_expedition(&cfg.db, &cfg, call, None).await;
+                    assert_eq!(reply.id == id, found, "kind {kind}");
+                }
+            }
+        })
+        .await;
+    }
 
     /// The zone could not be asked who is in the group: the request must not go ahead as the requester alone.
     #[tokio::test]

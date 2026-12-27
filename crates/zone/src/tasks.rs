@@ -814,24 +814,29 @@ impl ClientTaskState {
         }
     }
 
-    pub fn complete_task(
-        &mut self,
-        task_id: u32,
-        completed_time: u32,
-        task: &TaskInformation,
-    ) -> (usize, TaskType) {
-        let mut act_done = [false; MAXACTIVITIESPERTASK];
+    /// The push of `ClientTaskState::RecordCompletedTask`: the task as it stands, still in its slot
+    pub fn record_completed_task(&mut self, task_id: u32, completed_time: u32) {
+        let mut activity_done = [false; MAXACTIVITIESPERTASK];
+        if let Some(t) = self.get_task(task_id) {
+            for (done, a) in activity_done.iter_mut().zip(&t.activity) {
+                *done = a.activity_state == ActivityState::Completed;
+            }
+        }
+        self.completed_tasks.push(CompletedTaskInformation {
+            task_id,
+            completed_time,
+            activity_done,
+        });
+    }
+
+    /// Empties a finished solo task's or quest's slot, for `OP_CancelTask`
+    pub fn clear_task_slot(&mut self, task_id: u32, task: &TaskInformation) -> (usize, TaskType) {
         let mut slot = 0;
         let mut task_type = task.type_;
 
         if self.active_task.task_id == task_id {
             slot = self.active_task.slot;
             task_type = TaskType::Task;
-            for i in 0..task.activity_count {
-                if self.active_task.activity[i].activity_state == ActivityState::Completed {
-                    act_done[i] = true;
-                }
-            }
             self.active_task = ClientTaskInformation {
                 slot: TASKSLOTTASK,
                 ..Default::default()
@@ -839,26 +844,25 @@ impl ClientTaskState {
         } else if let Some(pos) = self.active_quests.iter().position(|q| q.task_id == task_id) {
             slot = pos;
             task_type = TaskType::Quest;
-            let q = &mut self.active_quests[pos];
-            for i in 0..task.activity_count {
-                if q.activity[i].activity_state == ActivityState::Completed {
-                    act_done[i] = true;
-                }
-            }
-            *q = ClientTaskInformation {
+            self.active_quests[pos] = ClientTaskInformation {
                 slot: pos,
                 ..Default::default()
             };
             self.active_task_count = self.active_task_count.saturating_sub(1);
         }
 
-        self.completed_tasks.push(CompletedTaskInformation {
-            task_id,
-            completed_time,
-            activity_done: act_done,
-        });
-
         (slot, task_type)
+    }
+
+    /// Recorded and gone from its slot at once (a script's `UpdateTaskActivity`)
+    pub fn complete_task(
+        &mut self,
+        task_id: u32,
+        completed_time: u32,
+        task: &TaskInformation,
+    ) -> (usize, TaskType) {
+        self.record_completed_task(task_id, completed_time);
+        self.clear_task_slot(task_id, task)
     }
 
     pub fn clear_last_offers(&mut self) {

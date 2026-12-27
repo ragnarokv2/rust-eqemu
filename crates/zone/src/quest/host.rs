@@ -97,6 +97,7 @@ impl ThreadHost {
             e.tasks_active = fresh.tasks_active;
             e.task_activities_active = fresh.task_activities_active;
             e.tasks_completed = fresh.tasks_completed;
+            e.tasks_completed_solo = fresh.tasks_completed_solo;
         }
     }
 

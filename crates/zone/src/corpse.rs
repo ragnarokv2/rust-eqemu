@@ -869,10 +869,10 @@ impl Server {
         }
         // safe to ACK now
         ack(self);
-        self.adventure_item_looted(item.ID);
         if player_db_id.is_none() {
             self.pe_loot(id, lootee, &inst);
             self.check_item_discoverability(id, item.ID).await;
+            self.adventure_item_looted(item.ID);
         }
         // ItemInstance::SetRecastTimestamp from the character's recast table
         if item.RecastDelay != 0 {
@@ -1567,5 +1567,53 @@ mod tests {
         s.handle_end_loot_request(looter, &700u32.to_le_bytes())
             .await;
         assert!(s.entity.corpses[&700].loot.depop);
+    }
+
+    /// Only an NPC's corpse gives a collect adventure its item (`Corpse::LootCorpseItem`). Before, taking it
+    /// back from a player's corpse counted again.
+    #[tokio::test]
+    async fn a_player_corpse_does_not_count_for_a_collect_adventure() {
+        use crate::item_data::{Fut, ItemData, ItemSource};
+        struct One(std::sync::Arc<ItemData>);
+        impl ItemSource for One {
+            fn get_item(&self, id: u32) -> Option<std::sync::Arc<ItemData>> {
+                (id == self.0.ID).then(|| self.0.clone())
+            }
+            fn load<'a>(
+                &'a mut self,
+                _: &'a crate::db::Db,
+                _: &'a crate::rules::Rules,
+                _: Vec<u32>,
+            ) -> Fut<'a> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+        for (player, count) in [(true, 0u32), (false, 1)] {
+            let (mut s, looter, _) = looted_corpse();
+            let mut item: ItemData = eq_rof2::pod::zeroed();
+            item.ID = 1001;
+            s.items.source = Box::new(One(std::sync::Arc::new(item)));
+            s.entity.clients.get_mut(&looter).unwrap().items.loaded = true;
+            // count 0 of 5, type collect, data_id the item
+            let mut adv = vec![0u8; 18];
+            adv[6..10].copy_from_slice(&5u32.to_le_bytes());
+            adv[10..14].copy_from_slice(&3u32.to_le_bytes());
+            adv[14..18].copy_from_slice(&1001u32.to_le_bytes());
+            s.adv_data = Some(adv);
+            let c = s.entity.corpses.get_mut(&700).unwrap();
+            c.player = player.then(|| crate::player_corpse::PlayerCorpseData::for_test(1, b"x"));
+            c.loot.items.push(crate::loot::LootItem {
+                item_id: 1001,
+                lootslot: 23,
+                charges: 1,
+                ..Default::default()
+            });
+            let mut p = [0u8; 16];
+            p[0..4].copy_from_slice(&700u32.to_le_bytes());
+            p[8..10].copy_from_slice(&23u16.to_le_bytes());
+            s.handle_loot_item(looter, &p).await;
+            let got = &s.adv_data.as_ref().unwrap()[2..6];
+            assert_eq!(got, count.to_le_bytes(), "player corpse: {player}");
+        }
     }
 }

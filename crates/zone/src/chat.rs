@@ -414,11 +414,21 @@ impl Server {
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
                 }
-                // EVENT_SAY, proximity say and task speak-with (`quest_say`), then the emote and LDoN hails
+                // Client::ChannelMessageReceived: whom the hails reach is decided before the NPC's
+                // EVENT_SAY; then the LDoN hail (what it rescues is owned and does not emote), the
+                // emote hail and the task speak-with
+                let target = self.say_hail_target(id);
                 self.quest_say(id, &message, language);
-                self.emote_hail_on_say(id, &message);
+                let speak = self
+                    .quest_pending
+                    .pop_if(|a| matches!(a, crate::quest::Action::SpeakWith(..)));
                 self.quest_flush().await;
-                self.ldon_hail_on_say(id);
+                if let Some(t) = target {
+                    self.check_ldon_hail(id, t);
+                    self.check_emote_hail(id, t, &message);
+                }
+                self.quest_pending.extend(speak);
+                self.quest_flush().await;
             }
             CHAN_UCS_RELAY => {
                 if !self.send_channel_message(id, None, chan, 0, language, lang_skill, &message)

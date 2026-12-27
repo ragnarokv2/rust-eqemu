@@ -99,10 +99,11 @@ fn expedition_objects_read_the_host_and_queue_changes() {
   local exp = eq.create_expedition("testzone", 0, 3600, "Test Exp", 1, 6)
   e.self:Say(exp:GetName() .. " " .. exp:GetLeaderName() .. " " .. exp:GetMemberCount() .. " " ..
     exp:GetInstanceID() .. " " .. tostring(exp:HasLockout("Boss")) .. " " .. tostring(exp:HasLockout("x")) ..
-    " " .. exp:GetSecondsRemaining())
+    " " .. exp:GetSecondsRemaining() .. " " .. tostring(exp:GetMembers().Other) ..
+    " " .. tostring(exp:HasMember("other")))
   exp:AddLockout("Boss2", 60)
   exp:SetCompass("testzone", 1, 2, 3)
-  exp:SetLocked(true)
+  exp:SetLocked(true, 2)
   exp:RemoveAllMembers()
   local again = eq.get_expedition_by_char_id(555)
   e.self:Say(tostring(again:GetID()) .. " " .. tostring(not eq.get_expedition_by_char_id(1).valid))
@@ -119,7 +120,7 @@ end"#,
     assert_eq!(
         host.calls(),
         vec![
-            "say 7 Test Exp Tester 2 3 true false 120 None",
+            "say 7 Test Exp Tester 2 3 true false 120 556 true None",
             "say 7 9 true None"
         ]
     );
@@ -143,7 +144,7 @@ end"#,
     }));
     assert!(acts.contains(&HostAction::DzOp {
         dz_id: 9,
-        op: SetLocked(true)
+        op: SetLocked(true, 2, 15)
     }));
     assert!(acts.contains(&HostAction::DzOp {
         dz_id: 9,
@@ -302,6 +303,8 @@ end"#,
     );
 }
 
+/// `CompleteTask` answers true for a task that exists, held or not. Before, `eq.complete_task` answered
+/// whether the client held it and `client:CompleteTask` answered nil.
 #[test]
 fn eq_task_calls_act_on_the_initiator() {
     let (q, host, _d) = setup(
@@ -312,6 +315,7 @@ fn eq_task_calls_act_on_the_initiator() {
   eq.disable_task({13})
   eq.enable_task(1, {14})
   e.self:Say(tostring(eq.complete_task(8)) .. eq.is_task_completed(8) .. tostring(eq.is_task_enabled(1)) .. eq.get_task_name(3))
+  e.self:Say(tostring(e.other:CompleteTask(8)) .. tostring(e.other:CompleteTask(99)))
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -337,16 +341,21 @@ end"#,
             (CLIENT, "DisableTask", 13, 0),
             (CLIENT, "EnableTask", 14, 0),
             (CLIENT, "CompleteTask", 8, 0),
+            (CLIENT, "CompleteTask", 8, 0),
+            (CLIENT, "CompleteTask", 99, 0),
         ]
     );
-    // no task active, none completed, the fake host answers no name or enabled flag
+    // task 8 exists and 99 does not; none completed, the fake host answers no enabled flag
+    let calls = host.calls().join("|");
     assert!(
-        host.calls().join("|").contains("false0false"),
+        calls.contains("true0false") && calls.contains("truefalse"),
         "{:?}",
         host.calls()
     );
 }
 
+/// Task 8 is a completed shared task: `IsTaskCompleted` counts it, `AreTasksCompleted` and
+/// `UncompleteTask` do not. Before, both did.
 #[test]
 fn eq_task_set_calls_and_uncomplete() {
     let (q, host, _d) = setup(
@@ -361,7 +370,8 @@ end"#,
         CLIENT,
         MobInfo {
             kind: Some(EntKind::Client),
-            tasks_completed: vec![9],
+            tasks_completed: vec![9, 8],
+            tasks_completed_solo: vec![9],
             ..Default::default()
         },
     );

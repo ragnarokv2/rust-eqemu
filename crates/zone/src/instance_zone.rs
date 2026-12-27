@@ -79,8 +79,8 @@ impl Server {
             if z.instance_warning_timer.is_none() {
                 let rem = z.instance_timer.as_ref().map_or(u32::MAX, Timer::remaining);
                 let minutes = warning_minutes(rem);
-                // an expedition's warnings come from the dynamic zone (world)
-                if minutes > 0 && !expedition_here {
+                // an expedition's warnings come from the dynamic zone (world), and an adventure's instance has none
+                if minutes > 0 && !expedition_here && self.adv_data.is_none() {
                     z.instance_warning_timer = Some(Timer::new(10_000));
                     self.expedition_warning(minutes);
                 }
@@ -176,6 +176,24 @@ mod tests {
         assert_eq!(warning_minutes(895_000), 0);
         assert_eq!(warning_minutes(897_000), 15);
         assert_eq!(warning_minutes(1_000_000), 0);
+    }
+
+    /// `Zone::Process`: the expiry warnings are only for an instance without adventure data. Before, a zone running
+    /// an adventure was warned of its "expedition" closing.
+    #[tokio::test]
+    async fn an_adventure_instance_gives_no_expiry_warning() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let z = s.zone.as_mut().unwrap();
+        z.instance_id = 5;
+        z.instance_timer = Some(Timer::new(58_000));
+        s.adv_data = Some(vec![0; 54]);
+        s.cl(client).unwrap().outbox.clear();
+        assert!(s.zone_instance_process().await);
+        assert_eq!(s.cl(client).unwrap().outbox.len(), 0);
+
+        s.adv_data = None;
+        assert!(s.zone_instance_process().await);
+        assert_eq!(s.cl(client).unwrap().outbox.len(), 2); // the message and the warning packet
     }
 
     #[test]

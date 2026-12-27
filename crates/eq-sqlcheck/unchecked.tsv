@@ -1770,8 +1770,11 @@ unread	crates/world/src/shared_tasks.rs	table name {tb} is built at run time: IN
 unread	crates/world/src/shared_tasks.rs	table name {tb} is built at run time: INSERT INTO {tb} (shared_task_id, character_id, is_leader) VALUES 1
 unread	crates/world/src/shared_tasks.rs	table name {t} is built at run time: DELETE FROM {t} WHERE 1 = 1
 unread	crates/world/src/shared_tasks.rs	table name {t} is built at run time: TRUNCATE TABLE {t}
+unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: CREATE TABLE add_1 LIKE 1
 unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: CREATE TABLE load_1 LIKE 1
 unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: CREATE TABLE zz_rustworld_1_1 LIKE 1
+unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: DROP TABLE IF EXISTS add_1
+unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: DROP TABLE IF EXISTS add_1
 unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: DROP TABLE IF EXISTS load_1
 unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: DROP TABLE IF EXISTS load_1
 unread	crates/world/src/shared_tasks/tests.rs	cannot be prepared as written: DROP TABLE IF EXISTS zz_rustworld_1_1
@@ -1855,7 +1858,6 @@ unread	crates/zone/src/npc_scale.rs	cannot be prepared as written: UPDATE npc_ty
 unread	crates/zone/src/pool_tests.rs	table name {bare} is built at run time: ALTER TABLE `{bare}` DROP COLUMN spell_id
 unread	crates/zone/src/raids.rs	cannot be prepared as written: UPDATE `raid_members` SET `1` = 1 WHERE name = '1'
 unread	crates/zone/src/raids.rs	cannot be prepared as written: UPDATE raid_details SET 1 WHERE raidid = 1
-unread	crates/zone/src/shared_tasks.rs	table name {t} is built at run time: DELETE FROM {t} WHERE charid = 1 AND taskid = 1
 unread	crates/zone/src/shared_tasks.rs	table name {t} is built at run time: DELETE FROM {t} WHERE charid = 1 AND taskid = 1
 unread	crates/zone/src/shared_tasks.rs	table name {t} is built at run time: SELECT COUNT(*) FROM {t} WHERE 1
 unread	crates/zone/src/social_fix_tests.rs	cannot be prepared as written: INSERT INTO group_id (`group_id`, `name`, `character_id`, `bot_id`, `merc_id`) VALUES 1

@@ -237,7 +237,7 @@ impl TaskManager {
                         max_z: a.max_z,
                         zone_ids: Vec::new(),
                         zones: a.zones.clone(),
-                        zone_version: a.zone_version,
+                        zone_version: a.zone_version.max(-1),
                         optional: a.optional != 0,
                         list_group: a.list_group,
                         has_area: false,
@@ -3471,6 +3471,39 @@ mod accept_tests {
                     .unwrap();
                 assert_eq!(rows, want);
             }
+        })
+        .await;
+    }
+
+    /// `TaskManager::LoadTasks`: any negative `zone_version` means every version. Before, one below -1 was kept and
+    /// the step matched no zone.
+    #[tokio::test]
+    async fn a_negative_zone_version_is_any_version() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [("tasks", "*"), ("task_activities", "*")];
+        crate::itest::with_scratch(&t, |db| async move {
+            let mut c = db.conn().await.unwrap();
+            let table = db.t("task_activities");
+            let id: u32 = c
+                .query_first(format!(
+                    "SELECT a.taskid FROM {table} a JOIN {} t ON t.id = a.taskid \
+                     WHERE t.enabled = 1 AND a.activityid = 0 ORDER BY a.taskid LIMIT 1",
+                    db.t("tasks")
+                ))
+                .await
+                .unwrap()
+                .unwrap();
+            c.query_drop(format!(
+                "UPDATE {table} SET zone_version = -5 WHERE taskid = {id}"
+            ))
+            .await
+            .unwrap();
+            let mut tasks = TaskManager::default();
+            tasks.load_tasks(&db).await.unwrap();
+            assert_eq!(tasks.get_task(id).unwrap().activities[0].zone_version, -1);
         })
         .await;
     }

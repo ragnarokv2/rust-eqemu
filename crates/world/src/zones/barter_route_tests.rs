@@ -12,7 +12,7 @@ use crate::world::Conn;
 
 pub(crate) type Rx = UnboundedReceiver<Vec<u8>>;
 
-fn world() -> World {
+pub(crate) fn world() -> World {
     let cfg = Config::parse(
         r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
             "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",

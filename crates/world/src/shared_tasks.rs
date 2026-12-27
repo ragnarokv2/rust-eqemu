@@ -1594,7 +1594,6 @@ impl World {
                     .await;
             }
         }
-        self.st_accept_new(character_id, task_id, 0, accepted);
         {
             let t = &self.shared_tasks.tasks[idx];
             self.st_member_change_to_all(t, name, false);
@@ -1606,6 +1605,8 @@ impl World {
         });
         let t = &self.shared_tasks.tasks[idx];
         self.st_save_members(t).await;
+        // after the save, unlike C++: the zone reloads from these rows and drops a task with none
+        self.st_accept_new(character_id, task_id, 0, accepted);
         let t = &self.shared_tasks.tasks[idx];
         // the new member gets the whole member list
         self.st_send_member_list(character_id, &t.members);

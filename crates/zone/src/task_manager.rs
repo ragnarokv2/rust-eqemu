@@ -1598,7 +1598,8 @@ impl Server {
         }
 
         // IncrementDoneCount (task_client_state.cpp:913): every finished activity is a "stage"
-        if is_act_complete {
+        // (complete_task raises the last one's, once the completion is recorded)
+        if is_act_complete && !is_task_complete {
             let stage_str = format!("{task_id} {activity_id}");
             self.quest_event_player(
                 crate::quest::Event::TaskStageComplete,
@@ -1889,6 +1890,33 @@ impl Server {
         };
         let cid = self.cl(client_id).map_or(0, |c| c.character_id);
         let now = crate::unix_now() as u32;
+        // ClientTaskState::UnlockActivities: the completion is recorded before any script hears of it
+        // (RecordCompletedTask); with KeepOneRecordPerCompletedTask (upstream writes RuleB(TasksSystem, ...), and
+        // RuleB ignores the category) the earlier completions of the task go, here and in the table
+        // (DeleteCompletedTaskFromDatabase). A shared task is recorded by world
+        let record = self.rules.b("TaskSystem:RecordCompletedTasks");
+        let keep_one = self.rules.b("TaskSystem:KeepOneRecordPerCompletedTask");
+        let mut erased = 0;
+        if record
+            && task.type_ != TaskType::Shared
+            && let Some(c) = self.entity.clients.get_mut(&client_id)
+        {
+            if keep_one {
+                let before = c.tasks.completed_tasks.len();
+                c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
+                erased = before - c.tasks.completed_tasks.len();
+                c.tasks.last_completed_task_loaded =
+                    c.tasks.last_completed_task_loaded.saturating_sub(erased);
+            }
+            c.tasks.record_completed_task(task_id, now);
+        }
+        // the finishing activity's "stage" (IncrementDoneCount)
+        let stage_str = format!("{task_id} {}", last.1);
+        self.quest_event_player(
+            crate::quest::Event::TaskStageComplete,
+            client_id,
+            &stage_str,
+        );
         // a solo task's replay timer starts at its completion, before the event and the rewards
         self.add_replay_timer(client_id, &task).await;
 
@@ -1926,36 +1954,15 @@ impl Server {
             return;
         }
 
-        // Add to completed_tasks
-        let record = self.rules.b("TaskSystem:RecordCompletedTasks");
-        // ClientTaskState::RecordCompletedTask: with KeepOneRecordPerCompletedTask (upstream writes
-        // RuleB(TasksSystem, ...), and RuleB ignores the category) the earlier completions of the task go, here
-        // and in the table (DeleteCompletedTaskFromDatabase)
-        let keep_one = self.rules.b("TaskSystem:KeepOneRecordPerCompletedTask");
-        let mut erased = 0;
-        let (slot, type_) = {
-            let Some(c) = self.entity.clients.get_mut(&client_id) else {
-                return;
-            };
-            if keep_one {
-                let before = c.tasks.completed_tasks.len();
-                c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
-                erased = before - c.tasks.completed_tasks.len();
-                c.tasks.last_completed_task_loaded =
-                    c.tasks.last_completed_task_loaded.saturating_sub(erased);
-            }
-            let (slot, type_) = c.tasks.complete_task(task_id, now, &task);
-            if !record {
-                // RecordCompletedTasks off: the task is not kept as completed
-                c.tasks.completed_tasks.pop();
-            }
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            let (slot, type_) = c.tasks.clear_task_slot(task_id, &task);
             self.tasks.send_completed_tasks_to_client(c);
             let cancel_pkt = self.tasks.build_cancel_task(slot, type_);
             c.queue(OP_CancelTask, cancel_pkt);
             c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
-            (slot, type_)
-        };
-        let _ = (slot, type_);
+        } else {
+            return;
+        }
 
         // Save DB: record in completed_tasks and delete from character_tasks/activities. A job of the save
         // queue behind the rewards queued above (upstream saves them before SaveClientState): a crash can
@@ -3092,6 +3099,52 @@ mod accept_tests {
             .map(|f| f.to_string())
             .collect();
         assert_eq!(said, ["global_npc", "global_player"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// ClientTaskState::UnlockActivities records a finished task (RecordCompletedTask) before the completion is
+    /// scripted. Before, `IsTaskCompleted` was false in event_task_stage_complete and event_task_complete.
+    #[tokio::test]
+    async fn the_task_is_completed_when_its_completion_is_scripted() {
+        let (mut s, id) = setup(quest(|t| {
+            t.activity_count = 1;
+            t.activities = vec![Default::default()];
+        }));
+        let dir = std::env::temp_dir().join(format!("zz_task_done_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        let script = ["stage_complete", "complete"]
+            .map(|e| {
+                format!(
+                    "function event_task_{e}(e) e.self:Message(15, \"zz_{e}=\" .. tostring(e.self:IsTaskCompleted({TASK}))) end\n"
+                )
+            })
+            .concat();
+        std::fs::write(dir.join("global/global_player.lua"), script).unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            Default::default(),
+            (1, 0, "Test".into()),
+            None,
+        ));
+        let task = s.tasks.get_task(TASK).cloned().unwrap();
+        s.cl(id).unwrap().tasks.accept_task_slot(&task, 1).unwrap();
+        s.complete_task(id, TASK, (1, 0)).await;
+        s.quest_flush().await;
+        let said: Vec<String> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter_map(|(_, d)| {
+                let d = String::from_utf8_lossy(d);
+                let at = d.find("zz_")?;
+                Some(d[at..].trim_end_matches('\0').to_string())
+            })
+            .collect();
+        assert_eq!(said, ["zz_stage_complete=true", "zz_complete=true"]);
+        assert_eq!(s.entity.clients[&id].tasks.completed_tasks.len(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -1545,6 +1545,19 @@ mod tests {
         assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 1);
     }
 
+    /// `TaskManager::TaskSetSelector` sends a set with a shared task through `SharedTaskSelector`, members and
+    /// all. Before, it opened at once, without asking whether a member already had a shared task.
+    #[tokio::test]
+    async fn a_shared_task_set_waits_for_the_member_check() {
+        let (mut s, a, _rx) = world();
+        s.tasks.task_sets.insert(1, vec![7]);
+        s.entity.clients.get_mut(&a).unwrap().level = 30;
+        s.task_set_selector(a, 0, 1, true);
+        assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 0);
+        s.quest_process().await;
+        assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 1);
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {

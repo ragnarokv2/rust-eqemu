@@ -942,7 +942,7 @@ zone/client.cpp Client::ChangePetName	present	crates/zone/src/pet_rename.rs	-
 zone/client.cpp Client::ChannelMessageReceived	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::ChannelMessageSend	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::CheckClientToNpcAggroTimer	present	crates/zone/src/combat.rs	-	evidence.tsv
-zone/client.cpp Client::CheckEmoteHail	present	crates/zone/src/npc_emotes.rs	-	
+zone/client.cpp Client::CheckEmoteHail	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::CheckIncreaseSkill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client.cpp Client::CheckItemDiscoverability	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::CheckLDoNHail	present	crates/zone/src/adventure.rs	-	

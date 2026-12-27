@@ -414,11 +414,12 @@ impl Server {
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
                 }
-                // EVENT_SAY, proximity say and task speak-with (`quest_say`), then the emote and LDoN hails
+                // EVENT_SAY, proximity say and task speak-with (`quest_say`), then the LDoN and emote
+                // hails: the NPC the LDoN hail rescues is owned by then and does not emote
                 self.quest_say(id, &message, language);
-                self.emote_hail_on_say(id, &message);
                 self.quest_flush().await;
                 self.ldon_hail_on_say(id);
+                self.emote_hail_on_say(id, &message);
             }
             CHAN_UCS_RELAY => {
                 if !self.send_channel_message(id, None, chan, 0, language, lang_skill, &message)

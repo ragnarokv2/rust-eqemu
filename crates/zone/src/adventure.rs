@@ -1811,6 +1811,43 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
+    /// `Client::CheckLDoNHail` runs before `Client::CheckEmoteHail`: the rescued NPC has an owner by then
+    /// and does not answer the same hail with its emote. Before, it emoted on the rescuing hail.
+    #[tokio::test]
+    async fn the_rescuing_hail_is_not_emoted_at() {
+        use crate::npc_types::NpcType;
+        let (mut s, _rx, a, _) = world();
+        let z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        s.zone = Some(z);
+        s.zone.as_mut().unwrap().spawns.npc_emotes = vec![crate::npc_emotes::NpcEmote {
+            emoteid: 7,
+            event: crate::npc_emotes::EMOTE_HAILED,
+            typ: 0,
+            text: "Who goes there?".into(),
+        }];
+        let mut d = zone_data(4, 0, 1, 77);
+        d[38..42].copy_from_slice(&500i32.to_le_bytes());
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &d).await;
+        let t = NpcType {
+            npc_id: 77,
+            emoteid: 7,
+            ..NpcType::default()
+        };
+        let captive = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        let c = s.entity.clients.get_mut(&a).unwrap();
+        c.combat.target = Some(captive);
+        c.outbox.clear();
+        s.channel_message_received(a, crate::chat::CHAN_SAY, 0, 100, b"Hail", b"", false)
+            .await;
+        assert_eq!(s.pet_of(a), Some(captive));
+        let out = &s.cl(a).unwrap().outbox;
+        assert!(
+            !out.iter()
+                .any(|(_, p)| p.windows(15).any(|w| w == b"Who goes there?")),
+            "the emote answered the rescuing hail"
+        );
+    }
+
     /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure
     /// counts only its item.
     #[tokio::test]

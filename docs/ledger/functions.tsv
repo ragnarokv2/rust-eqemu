@@ -10986,7 +10986,7 @@ zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountSta
 zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	

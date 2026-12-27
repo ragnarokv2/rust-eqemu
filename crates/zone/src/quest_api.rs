@@ -440,6 +440,7 @@ impl Server {
             } else {
                 vec![]
             },
+            tasks_completed_solo: c.tasks.completed_tasks.iter().map(|t| t.task_id).collect(),
             slot_items: {
                 let mut v = vec![];
                 // GetItem(slotCursor) is the queue's front: the items behind it have no slot

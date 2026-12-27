@@ -188,6 +188,9 @@ pub struct MobInfo {
     pub tasks_active: Vec<u32>,
     pub task_activities_active: Vec<(u32, u32)>,
     pub tasks_completed: Vec<u32>,
+    /// `m_completed_tasks` alone, without the completed shared tasks and whatever
+    /// `TaskSystem:RecordCompletedTasks` says (`AreTasksCompleted`, `UncompleteTask`)
+    pub tasks_completed_solo: Vec<u32>,
     /// a client's group: its id and the entity ids of the members in the zone, in slot order
     /// (0 for a member that is elsewhere), so the length is the member count
     pub group_id: u32,

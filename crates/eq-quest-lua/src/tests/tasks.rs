@@ -348,6 +348,8 @@ end"#,
     );
 }
 
+/// Task 8 is a completed shared task: `IsTaskCompleted` counts it, `AreTasksCompleted` and
+/// `UncompleteTask` do not. Before, both did.
 #[test]
 fn eq_task_set_calls_and_uncomplete() {
     let (q, host, _d) = setup(
@@ -362,7 +364,8 @@ end"#,
         CLIENT,
         MobInfo {
             kind: Some(EntKind::Client),
-            tasks_completed: vec![9],
+            tasks_completed: vec![9, 8],
+            tasks_completed_solo: vec![9],
             ..Default::default()
         },
     );

@@ -196,11 +196,12 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
     Ok(())
 }
 
-/// `Client::UncompleteTask`: true when the client had the task recorded as completed
+/// `Client::UncompleteTask`: true when the client had the task recorded as completed; a completed
+/// shared task is not one (`ClientTaskState::UncompleteTask` looks at `m_completed_tasks` only)
 pub(crate) fn uncomplete_task(host: &dyn QuestHost, client: u32, task: u32) -> bool {
     let had = host
         .mob(client)
-        .is_some_and(|m| m.tasks_completed.contains(&task));
+        .is_some_and(|m| m.tasks_completed_solo.contains(&task));
     host.act(HostAction::MobOp {
         id: client,
         op: MobOp::Set {
@@ -212,7 +213,8 @@ pub(crate) fn uncomplete_task(host: &dyn QuestHost, client: u32, task: u32) -> b
 }
 
 /// `ClientTaskState::AreTasksCompleted` over the table's task ids (a non-number counts as task 0, the
-/// list ends at the first nil); false without `TaskSystem:RecordCompletedTasks` or for an empty list
+/// list ends at the first nil); false without `TaskSystem:RecordCompletedTasks` or for an empty list.
+/// Completed shared tasks do not count: it asks `IsTaskCompleted` without the client.
 pub(crate) fn tasks_completed(host: &dyn QuestHost, client: u32, t: &Table) -> bool {
     if host.rule("TaskSystem:RecordCompletedTasks").as_deref() == Some("false") {
         return false;
@@ -229,5 +231,5 @@ pub(crate) fn tasks_completed(host: &dyn QuestHost, client: u32, t: &Table) -> b
     let Some(m) = host.mob(client) else {
         return false;
     };
-    !ids.is_empty() && ids.iter().all(|id| m.tasks_completed.contains(id))
+    !ids.is_empty() && ids.iter().all(|id| m.tasks_completed_solo.contains(id))
 }

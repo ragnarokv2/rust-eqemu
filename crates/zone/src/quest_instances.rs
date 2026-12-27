@@ -566,7 +566,12 @@ pub(crate) async fn run_expedition(
         },
         ExpCall::Exists(id) => (
             ExpReply {
-                id: u32::from(db.dz_load(id).await.is_some()) * id,
+                // FindDynamicZoneByID(dz_id, DynamicZoneType::Expedition)
+                id: u32::from(
+                    db.dz_load(id)
+                        .await
+                        .is_some_and(|d| d.kind == DZ_TYPE_EXPEDITION),
+                ) * id,
                 info: None,
             },
             vec![],
@@ -587,7 +592,12 @@ pub(crate) async fn run_expedition(
                 db.dz_load_all()
                     .await
                     .into_iter()
-                    .find(|d| d.zone_id == zone && d.instance_id == instance)
+                    // FindExpeditionByZone
+                    .find(|d| {
+                        d.kind == DZ_TYPE_EXPEDITION
+                            && d.zone_id == zone
+                            && d.instance_id == instance
+                    })
                     .map_or(0, |d| d.id)
             };
             (ExpReply { id, info: None }, vec![])
@@ -615,6 +625,51 @@ mod tests {
         let info = dz_info(&d);
         assert_eq!(info.lockouts, ["Boss"]);
         assert_eq!(info.lockout_secs, [("Boss".to_string(), 0)]);
+    }
+
+    /// `eq.get_expedition_by_dz_id` and `get_expedition_by_zone_instance` find expeditions only. Before,
+    /// they also gave a script the dynamic zone of a task.
+    #[tokio::test]
+    async fn expedition_lookups_skip_other_dynamic_zones() {
+        let tables = [
+            ("instance_list", ""),
+            ("instance_list_player", ""),
+            ("respawn_times", ""),
+            ("spawn_condition_values", ""),
+            ("dynamic_zones", "1 = 0"),
+            ("dynamic_zone_members", "1 = 0"),
+            ("dynamic_zone_lockouts", "1 = 0"),
+            ("character_data", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let cfg = InstanceCfg {
+                db,
+                rules: Rules::default(),
+                zones: HashMap::new(),
+            };
+            for (kind, found) in [(crate::dz_db::DZ_TYPE_EXPEDITION, true), (3, false)] {
+                let mut dz = crate::dz_db::Dz {
+                    kind,
+                    name: "x".into(),
+                    zone_id: 2,
+                    duration: 3600,
+                    ..Default::default()
+                };
+                let id = cfg.db.dz_create(&mut dz, &cfg.rules).await;
+                assert!(id > 0 && dz.instance_id > 0);
+                for call in [
+                    ExpCall::Exists(id),
+                    ExpCall::ByZoneInstance {
+                        zone: 2,
+                        instance: dz.instance_id,
+                    },
+                ] {
+                    let (reply, _) = run_expedition(&cfg.db, &cfg, call, None).await;
+                    assert_eq!(reply.id == id, found, "kind {kind}");
+                }
+            }
+        })
+        .await;
     }
 
     /// The zone could not be asked who is in the group: the request must not go ahead as the requester alone.

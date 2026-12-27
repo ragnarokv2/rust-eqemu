@@ -107,12 +107,13 @@ impl UserData for Expedition {
             Ok(e.info()
                 .members
                 .iter()
-                .any(|m| m.eq_ignore_ascii_case(&name)))
+                .any(|(m, _)| m.eq_ignore_ascii_case(&name)))
         });
         m.add_method("GetMembers", |lua, e, _: ()| {
             let t = lua.create_table()?;
-            for (i, n) in e.info().members.into_iter().enumerate() {
-                t.set(i + 1, n)?;
+            // Lua_Expedition::GetMembers: name -> character id
+            for (name, id) in e.info().members {
+                t.set(name, id)?;
             }
             Ok(t)
         });

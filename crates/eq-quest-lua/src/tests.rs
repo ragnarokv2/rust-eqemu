@@ -279,7 +279,7 @@ impl QuestHost for Fake {
                     leader: "Tester".into(),
                     zone_id: 77,
                     instance_id: 3,
-                    members: vec!["Tester".into(), "Other".into()],
+                    members: vec![("Tester".into(), 555), ("Other".into(), 556)],
                     lockouts: vec!["Boss".into()],
                     uuid: "u-1".into(),
                     lockout_secs: vec![("Boss".into(), 90)],

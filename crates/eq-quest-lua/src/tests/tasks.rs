@@ -99,7 +99,8 @@ fn expedition_objects_read_the_host_and_queue_changes() {
   local exp = eq.create_expedition("testzone", 0, 3600, "Test Exp", 1, 6)
   e.self:Say(exp:GetName() .. " " .. exp:GetLeaderName() .. " " .. exp:GetMemberCount() .. " " ..
     exp:GetInstanceID() .. " " .. tostring(exp:HasLockout("Boss")) .. " " .. tostring(exp:HasLockout("x")) ..
-    " " .. exp:GetSecondsRemaining())
+    " " .. exp:GetSecondsRemaining() .. " " .. tostring(exp:GetMembers().Other) ..
+    " " .. tostring(exp:HasMember("other")))
   exp:AddLockout("Boss2", 60)
   exp:SetCompass("testzone", 1, 2, 3)
   exp:SetLocked(true)
@@ -119,7 +120,7 @@ end"#,
     assert_eq!(
         host.calls(),
         vec![
-            "say 7 Test Exp Tester 2 3 true false 120 None",
+            "say 7 Test Exp Tester 2 3 true false 120 556 true None",
             "say 7 9 true None"
         ]
     );

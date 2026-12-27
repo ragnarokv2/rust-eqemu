@@ -2144,7 +2144,8 @@ pub struct DzInfo {
     pub max_players: u32,
     pub seconds_remaining: u32,
     pub locked: bool,
-    pub members: Vec<String>,
+    /// name and character id of each member
+    pub members: Vec<(String, u32)>,
     /// the event names of its unexpired lockouts
     pub lockouts: Vec<String>,
     /// the uuid, and the seconds each unexpired lockout has left (`Expedition:GetLockouts`)

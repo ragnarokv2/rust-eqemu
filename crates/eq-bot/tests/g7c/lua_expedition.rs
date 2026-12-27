@@ -57,7 +57,8 @@ function event_command(e)
     rec('zonename', function() return x:GetZoneName() .. ',' .. eq.get_zone_short_name() end)
     rec('members', function()
       local t = x:GetMembers()
-      return x:GetMemberCount() .. ',' .. #t .. ',' .. t[1] .. ',' .. tostring(x:HasMember(me:GetCleanName())) .. ',' .. tostring(x:HasMember('Nobody'))
+      local name, id = next(t)
+      return x:GetMemberCount() .. ',' .. name .. ',' .. tostring(id > 0) .. ',' .. tostring(x:HasMember(me:GetCleanName())) .. ',' .. tostring(x:HasMember('Nobody'))
     end)
     rec('players', function() return x:GetMinPlayers() .. ',' .. x:GetMaxPlayers() end)
     rec('secs0', function() return x:GetSecondsRemaining() end)
@@ -150,7 +151,7 @@ end
         eq_(&mut bad, &have, "leader", "Expbot");
         eq_(&mut bad, &have, "zone", &format!("{zid},0"));
         eq_(&mut bad, &have, "zonename", &format!("{short},{short}"));
-        eq_(&mut bad, &have, "members", "1,1,Expbot,true,false");
+        eq_(&mut bad, &have, "members", "1,Expbot,true,true,false");
         eq_(&mut bad, &have, "players", "1,6");
         range(&mut bad, &have, "secs0", 3500, 3600);
         eq_(&mut bad, &have, "uuid", "36");

@@ -331,7 +331,7 @@ pub(crate) fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
         max_players: d.max_players,
         seconds_remaining: d.seconds_remaining(now),
         locked: d.locked,
-        members: d.members.iter().map(|m| m.name.clone()).collect(),
+        members: d.members.iter().map(|m| (m.name.clone(), m.id)).collect(),
         lockouts: d
             .lockouts
             .iter()

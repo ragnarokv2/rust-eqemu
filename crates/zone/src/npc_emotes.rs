@@ -267,23 +267,18 @@ impl Server {
         }
     }
 
-    /// The say path of `Client::ChannelMessageReceived`: the targeted NPC is within `Range:Say` and not
-    /// engaged, then `CheckEmoteHail`.
-    pub(crate) fn emote_hail_on_say(&mut self, id: u16, message: &[u8]) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
+    /// The say path of `Client::ChannelMessageReceived`: the targeted NPC that `CheckLDoNHail` and
+    /// `CheckEmoteHail` are run on, when it is within `Range:Say`, sees the speaker and is not engaged.
+    pub(crate) fn say_hail_target(&self, id: u16) -> Option<u16> {
+        let c = self.entity.clients.get(&id)?;
         let (pos, target) = (c.position, c.combat.target.unwrap_or(0));
-        let Some(t) = self.entity.npcs.get(&target) else {
-            return;
-        };
+        let t = self.entity.npcs.get(&target)?;
         let range = self.rules.i("Range:Say") as f32;
         let (dx, dy) = (pos[0] - t.position[0], pos[1] - t.position[1]);
-        if (dx * dx + dy * dy).sqrt() > range || t.is_engaged() || self.is_invisible_to(id, target)
-        {
-            return;
-        }
-        self.check_emote_hail(id, target, message);
+        let heard = (dx * dx + dy * dy).sqrt() <= range
+            && !t.is_engaged()
+            && !self.is_invisible_to(id, target);
+        heard.then_some(target)
     }
 
     /// `Client::CheckEmoteHail`: a say that starts with "hail" to a targeted, unowned NPC.

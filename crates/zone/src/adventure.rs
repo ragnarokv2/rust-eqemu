@@ -1104,25 +1104,6 @@ impl Server {
         );
     }
 
-    /// The hail of Client::ChannelMessageReceived: the targeted NPC within `Range:Say` that is not fighting
-    pub(crate) fn ldon_hail_on_say(&mut self, id: u16) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let (pos, target) = (c.position, c.combat.target.unwrap_or(0));
-        let Some(t) = self.entity.npcs.get(&target) else {
-            return;
-        };
-        let (dx, dy) = (pos[0] - t.position[0], pos[1] - t.position[1]);
-        if (dx * dx + dy * dy).sqrt() > self.rules.i("Range:Say") as f32
-            || t.is_engaged()
-            || self.is_invisible_to(id, target)
-        {
-            return;
-        }
-        self.check_ldon_hail(id, target);
-    }
-
     /// NPC::Process on the 6 s tic: the rescued NPC that its owner has brought to the exit completes the
     /// adventure and goes
     pub(crate) fn rescue_npc_tic(&mut self, npc: u16) {
@@ -1811,10 +1792,8 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    /// `Client::CheckLDoNHail` runs before `Client::CheckEmoteHail`: the rescued NPC has an owner by then
-    /// and does not answer the same hail with its emote. Before, it emoted on the rescuing hail.
-    #[tokio::test]
-    async fn the_rescuing_hail_is_not_emoted_at() {
+    /// A world with an NPC of type `npc_id` whose Hailed emote says "Who goes there?", targeted by `a`
+    fn hailed(npc_id: u32) -> (Server, u16, u16) {
         use crate::npc_types::NpcType;
         let (mut s, _rx, a, _) = world();
         let z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
@@ -1825,27 +1804,114 @@ mod tests {
             typ: 0,
             text: "Who goes there?".into(),
         }];
-        let mut d = zone_data(4, 0, 1, 77);
-        d[38..42].copy_from_slice(&500i32.to_le_bytes());
-        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &d).await;
         let t = NpcType {
-            npc_id: 77,
+            npc_id,
             emoteid: 7,
             ..NpcType::default()
         };
-        let captive = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
         let c = s.entity.clients.get_mut(&a).unwrap();
-        c.combat.target = Some(captive);
+        c.combat.target = Some(npc);
         c.outbox.clear();
+        (s, a, npc)
+    }
+
+    async fn hail_is_emoted(s: &mut Server, a: u16) -> bool {
         s.channel_message_received(a, crate::chat::CHAN_SAY, 0, 100, b"Hail", b"", false)
             .await;
-        assert_eq!(s.pet_of(a), Some(captive));
         let out = &s.cl(a).unwrap().outbox;
-        assert!(
-            !out.iter()
-                .any(|(_, p)| p.windows(15).any(|w| w == b"Who goes there?")),
-            "the emote answered the rescuing hail"
+        out.iter()
+            .any(|(_, p)| p.windows(15).any(|w| w == b"Who goes there?"))
+    }
+
+    /// `Client::CheckLDoNHail` runs before `Client::CheckEmoteHail`: the rescued NPC has an owner by then
+    /// and does not answer the same hail with its emote. Before, it emoted on the rescuing hail.
+    #[tokio::test]
+    async fn the_rescuing_hail_is_not_emoted_at() {
+        let (mut s, a, captive) = hailed(77);
+        let mut d = zone_data(4, 0, 1, 77);
+        d[38..42].copy_from_slice(&500i32.to_le_bytes());
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &d).await;
+        assert!(!hail_is_emoted(&mut s, a).await);
+        assert_eq!(s.pet_of(a), Some(captive));
+    }
+
+    /// Client::ChannelMessageReceived decides whom the hail reaches before the NPC's EVENT_SAY: a say
+    /// script that makes the NPC angry does not take its emote away. Before, the emote was not said.
+    #[tokio::test]
+    async fn a_say_script_that_angers_the_npc_leaves_its_hail() {
+        let (mut s, a, npc) = hailed(78);
+        let dir = std::env::temp_dir().join(format!("zz_hail_hate_{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("qeynos2")).unwrap();
+        std::fs::write(
+            dir.join("qeynos2/78.lua"),
+            "function event_say(e) e.self:AddToHateList(e.other) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        assert!(hail_is_emoted(&mut s, a).await);
+        assert!(s.entity.npcs[&npc].is_engaged(), "the script ran");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Client::ChannelMessageReceived: CheckEmoteHail comes before UpdateTasksOnSpeakWith. Before, the task
+    /// was updated first.
+    #[tokio::test]
+    async fn the_hail_emote_comes_before_the_speak_with_update() {
+        use crate::tasks::{
+            ActivityInformation, ActivityState, ClientTaskInformation, TaskActivityType,
+            TaskInformation,
+        };
+        let (mut s, a, _) = hailed(78);
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        let activity = ActivityInformation {
+            activity_type: TaskActivityType::SpeakWith,
+            goal_count: 2,
+            req_activity_id: -1,
+            ..Default::default()
+        };
+        s.tasks.tasks.insert(
+            5,
+            TaskInformation {
+                id: 5,
+                activity_count: 1,
+                activities: vec![activity],
+                ..Default::default()
+            },
         );
+        let mut t = ClientTaskInformation {
+            task_id: 5,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.quests = Some(crate::quest::Quests::start(
+            vec![],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        assert!(hail_is_emoted(&mut s, a).await);
+        let out = &s.cl(a).unwrap().outbox;
+        let emote = out
+            .iter()
+            .position(|(_, p)| p.windows(15).any(|w| w == b"Who goes there?"));
+        let update = out.iter().position(|(op, _)| *op == OP_TaskActivity);
+        assert!(update.is_some() && emote < update, "{emote:?} {update:?}");
     }
 
     /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure

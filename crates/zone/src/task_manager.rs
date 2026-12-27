@@ -1890,6 +1890,16 @@ impl Server {
         let event_res =
             self.quest_event_player(crate::quest::Event::TaskComplete, client_id, &complete_str);
 
+        // IncrementDoneCount (task_client_state.cpp:946): the task's own completion packet, before the reward
+        if let Some(c) = self.entity.clients.get_mut(&client_id)
+            && let Some(slot) = c.tasks.get_task(task_id).map(|t| t.slot)
+        {
+            let pkt = self
+                .tasks
+                .build_task_activity_complete(slot, task.type_, task_id, 0, true, false);
+            c.queue(OP_TaskActivityComplete, pkt);
+        }
+
         // If event returns 0, give rewards
         if event_res == 0 {
             self.reward_task(client_id, &task).await;
@@ -1897,17 +1907,7 @@ impl Server {
 
         // a shared task lingers at the completion step; world records it and adds the timers
         if task.type_ == TaskType::Shared {
-            let slot = crate::tasks::TASKSLOTSHAREDTASK;
             if let Some(c) = self.entity.clients.get_mut(&client_id) {
-                let pkt = self.tasks.build_task_activity_complete(
-                    slot,
-                    TaskType::Shared,
-                    task_id,
-                    0,
-                    true,
-                    false,
-                );
-                c.queue(OP_TaskActivityComplete, pkt);
                 // LoadClientSharedCompletedTasks (task_client_state.cpp:963): IsTaskCompleted knows the task from now on.
                 // Guard: added to the list, not read back: world may not have written the completion yet
                 if !c.tasks.completed_shared_tasks.contains(&task_id) {
@@ -2756,6 +2756,38 @@ mod accept_tests {
             *op == eq_rof2::ops::OP_FormattedMessage && b.get(4..8) == Some(&id[..])
         });
         assert_eq!(told.count(), 3);
+    }
+
+    /// IncrementDoneCount (task_client_state.cpp:946): after the activity's completion packet, one more for the
+    /// task itself. Before, only a shared task got it.
+    #[tokio::test]
+    async fn a_finished_solo_task_sends_the_task_completion() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 1;
+            t.activities = vec![ActivityInformation {
+                goal_count: 1,
+                req_activity_id: -1,
+                ..Default::default()
+            }];
+        }));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 0, 1).await;
+        let done: Vec<&Vec<u8>> = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_TaskActivityComplete)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(done.len(), 2);
+        // task_completed 1, stage_complete 0 marks the task's own packet
+        assert_eq!(done[1][16..], [1, 0, 0, 0, 0, 0, 0, 0]);
     }
 
     /// Client::CompleteConnect (client_packet.cpp:685, 833): LoadClientTaskState sends the task windows before the

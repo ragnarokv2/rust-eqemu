@@ -1815,6 +1815,7 @@ impl Server {
             return;
         };
         let tname = String::from_utf8_lossy(&tc.name).to_string();
+        let tc_char = tc.character_id;
         if self
             .dz_add_conflicts(target, dz, !swap.is_empty(), leader)
             .await
@@ -1826,8 +1827,27 @@ impl Server {
         }
         let sent = if swap.is_empty() { 3508 } else { 3517 };
         self.dz_leader_message(dz, leader, YELLOW, sent, &[&tname]);
-        // DynamicZone::SendClientInvite
+        // DynamicZone::SendClientInvite, with its warning for the event lockouts entering would give
         let packet = Self::dz_invite_packet(dz, inviter, swap);
+        let now = unix_now() as i64;
+        let has = self.db.dz_character_lockouts(tc_char).await;
+        let events: String = dz
+            .lockouts
+            .iter()
+            .filter(|l| !l.is_replay() && !l.is_expired(now) && l.uuid == dz.uuid)
+            .filter(|l| {
+                !has.iter()
+                    .any(|m| !m.is_expired(now) && m.expedition == dz.name && m.event == l.event)
+            })
+            .map(|l| {
+                let (d, h, m) = l.time_remaining(now);
+                format!("\n{} - {d}D:{h}H:{m}M", l.event)
+            })
+            .collect();
+        let warning = format!(
+            "Warning! You will be given replay timers for the following events if you enter {}:{events}",
+            dz.name
+        );
         if let Some(c) = self.entity.clients.get_mut(&target) {
             c.pending_dz_invite = Some(PendingDzInvite {
                 dz_id: dz.id,
@@ -1835,6 +1855,13 @@ impl Server {
                 swap_name: swap.to_string(),
             });
             text(c, SYSTEM, str_id::DZ_INVITED, &[&dz.leader.name, &dz.name]);
+            // Client::SendColoredText drops a message over 512 bytes
+            if !events.is_empty() && warning.len() <= 512 {
+                let mut b = SYSTEM.to_le_bytes().to_vec();
+                b.extend(eq_db_repos::latin1_encode(&warning));
+                b.push(0);
+                c.queue(eq_rof2::ops::OP_ColoredText, b);
+            }
             c.queue(OP_DzExpeditionInvite, packet);
         }
     }
@@ -2988,6 +3015,47 @@ mod tests {
         b[69..75].copy_from_slice(b"nobody");
         s.world_handle_dz_message(OP_DZ_ADD_PLAYER, &b).await;
         assert_eq!(ids(&mut s), [3586, 3511]);
+    }
+
+    /// `DynamicZone::SendClientInvite`: the invitee is warned of the expedition's event lockouts they would get by
+    /// entering (not its replay timer, an expired one or one from another expedition). Before, no warning.
+    #[tokio::test]
+    async fn an_invite_warns_of_the_lockouts_entering_would_give() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().character_id = 99;
+        let at = unix_now() as i64 + 90061 + 30;
+        let lock = |event: &str, expire_time, uuid: &str| DzLockout {
+            expedition: "Vault".into(),
+            event: event.into(),
+            expire_time,
+            duration: 1,
+            uuid: uuid.into(),
+        };
+        let d = Dz {
+            kind: DZ_TYPE_EXPEDITION,
+            name: "Vault".into(),
+            uuid: "U".into(),
+            zone_id: 999,
+            max_players: 6,
+            lockouts: vec![
+                lock("Boss", at, "U"),
+                lock(crate::dz_db::REPLAY_TIMER, at, "U"),
+                lock("Old", 1, "U"),
+                lock("Theirs", at, "V"),
+            ],
+            ..dz()
+        };
+        s.cl(client).unwrap().outbox.clear();
+        s.dz_try_add_client(client, &d, "Lead", "", None).await;
+        let out = std::mem::take(&mut s.cl(client).unwrap().outbox);
+        let text = out
+            .iter()
+            .find(|o| o.0 == eq_rof2::ops::OP_ColoredText)
+            .expect("a warning");
+        assert_eq!(
+            String::from_utf8_lossy(&pod::cstr_u8(&text.1[4..])),
+            "Warning! You will be given replay timers for the following events if you enter Vault:\nBoss - 1D:1H:1M"
+        );
     }
 
     /// `DynamicZone:EnableInDynamicZoneStatus`: in the dynamic zone's instance a member is online, not "in the

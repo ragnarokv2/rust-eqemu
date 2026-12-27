@@ -125,6 +125,27 @@ async fn attack_is_no_lua_event_and_aggro_say_reaches_the_npc_script() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// `Client::ChannelMessageReceived`: an NPC that cannot see the speaker hears no say (nor gives the speak-with update
+/// or the hails that follow). Before, an invisible player could talk to it.
+#[tokio::test]
+async fn an_npc_that_cannot_see_the_speaker_hears_no_say() {
+    let (mut s, cid, nid, dir) = world(&[(
+        "global/global_npc.lua",
+        "function event_say(e) e.self:SetEntityVariable('say', e.message) end\n",
+    )]);
+    let c = s.entity.clients.get_mut(&cid).unwrap();
+    c.combat.target = Some(nid);
+    c.mob.invisible = 1;
+    s.quest_say(cid, b"hail", 0);
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "say"), None);
+    s.entity.clients.get_mut(&cid).unwrap().mob.invisible = 0;
+    s.quest_say(cid, b"hail", 0);
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "say").as_deref(), Some("hail"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// EVENT_ATTACK, for a server that keeps the name (`lua_own_event_names`), fires on a hit that comes after 12 quiet
 /// seconds: the timer starts with the NPC and restarts with every hit (attack.cpp:2437-2442).
 #[tokio::test]

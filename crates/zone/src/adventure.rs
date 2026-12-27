@@ -1114,7 +1114,10 @@ impl Server {
             return;
         };
         let (dx, dy) = (pos[0] - t.position[0], pos[1] - t.position[1]);
-        if (dx * dx + dy * dy).sqrt() > self.rules.i("Range:Say") as f32 || t.is_engaged() {
+        if (dx * dx + dy * dy).sqrt() > self.rules.i("Range:Say") as f32
+            || t.is_engaged()
+            || self.is_invisible_to(id, target)
+        {
             return;
         }
         self.check_ldon_hail(id, target);

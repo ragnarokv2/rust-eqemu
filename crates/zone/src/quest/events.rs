@@ -1247,10 +1247,10 @@ impl Server {
         let Some(t) = self.entity.npcs.get(&target) else {
             return;
         };
-        // DistanceNoZ <= Range:Say
+        // DistanceNoZ <= Range:Say, and `!IsInvisible(t)`: the NPC has to see who talks
         let range = self.rules.i("Range:Say") as f32;
         let (dx, dy) = (pos[0] - t.position[0], pos[1] - t.position[1]);
-        if (dx * dx + dy * dy).sqrt() > range {
+        if (dx * dx + dy * dy).sqrt() > range || self.is_invisible_to(id, target) {
             return;
         }
         let npc_type_id = t.npc_type.npc_id;

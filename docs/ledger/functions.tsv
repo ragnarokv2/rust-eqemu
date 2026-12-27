@@ -1890,7 +1890,7 @@ zone/dynamic_zone.cpp DynamicZone::CreateMemberListPacket	present	crates/zone/sr
 zone/dynamic_zone.cpp DynamicZone::CreateMemberNamePacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::CreateMemberStatusPacket	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::DynamicZone	excluded	a C++ constructor; the Rust Dz is a plain struct (dz_db.rs)	-	evidence.tsv
-zone/dynamic_zone.cpp DynamicZone::DzAddPlayer	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzAddPlayer	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::DzAddPlayerContinue	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::DzInviteResponse	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::DzKickPlayers	present	crates/zone/src/dz.rs	-	

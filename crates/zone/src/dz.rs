@@ -1706,8 +1706,14 @@ impl Server {
             fail(self, Some(3586));
             return;
         }
-        if dz.member_by_name(add_name).is_some() {
-            fail(self, Some(3588));
+        if let Some(m) = dz.member_by_name(add_name) {
+            // "live prioritizes offline message before already a member message"
+            let msg = if m.status == status::OFFLINE {
+                3586
+            } else {
+                3588
+            };
+            fail(self, Some(msg));
             return;
         }
         let inviter = self.name_of(id);
@@ -2168,15 +2174,20 @@ impl Server {
                 let n =
                     |o: usize| String::from_utf8_lossy(&pod::cstr_u8(&d[o..o + 64])).to_string();
                 let (inviter, target, swap) = (n(5), n(69), n(133));
-                let Some(dz) = self.dzs.get(&dz_id).cloned() else {
-                    return;
-                };
-                if let Some(t) = self.entity.by_name(target.as_bytes()) {
-                    self.dz_try_add_client(t, &dz, &inviter, &swap, None).await;
+                if d[4] != 0 {
+                    // DzAddPlayerContinue: only the target's zone answers
+                    if let Some(dz) = self.dzs.get(&dz_id).cloned()
+                        && let Some(t) = self.entity.by_name(target.as_bytes())
+                    {
+                        self.dz_try_add_client(t, &dz, &inviter, &swap, None).await;
+                    }
                 } else if let Some(l) = self.entity.by_name(inviter.as_bytes())
                     && let Some(c) = self.cl(l)
                 {
+                    // world found nobody: DZADD_NOT_ONLINE and DZADD_INVITE_FAIL
+                    let target = dz_format_name(&target);
                     text(c, RED, 3586, &[&target]);
+                    text(c, RED, 3511, &[&target]);
                 }
             }
             OP_DZ_MOVE_PC => {
@@ -2942,6 +2953,41 @@ mod tests {
         let sent: Vec<_> = s.cl(client).unwrap().outbox.iter().map(|o| o.0).collect();
         use eq_rof2::ops::{OP_FormattedMessage, OP_SimpleMessage};
         assert_eq!(sent, [OP_SimpleMessage, OP_FormattedMessage]);
+    }
+
+    /// `DynamicZone::DzAddPlayer` / ServerOP_DzAddPlayer: an offline member is "not online" before "already a
+    /// member", and a name world finds nowhere gets the leader both messages. Before, the member was always
+    /// "already a member" and the leader never heard that the invite failed.
+    #[tokio::test]
+    async fn an_offline_invitee_is_refused_the_upstream_way() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().character_id = 1;
+        let mut d = Dz {
+            kind: DZ_TYPE_EXPEDITION,
+            ..dz()
+        };
+        d.members.push(DzMember {
+            id: 9,
+            name: "Gone".into(),
+            status: status::OFFLINE,
+        });
+        s.dzs.insert(5, d);
+        let ids = |s: &mut Server| -> Vec<u32> {
+            std::mem::take(&mut s.cl(client).unwrap().outbox)
+                .iter()
+                .map(|o| u32::from_le_bytes(o.1[4..8].try_into().unwrap()))
+                .collect()
+        };
+        ids(&mut s);
+        s.handle_dz_add_player(client, "Gone", "").await;
+        assert_eq!(ids(&mut s), [3586, 3511]);
+
+        let mut b = [0u8; 197];
+        let name = s.cl(client).unwrap().name.clone();
+        b[5..5 + name.len()].copy_from_slice(&name);
+        b[69..75].copy_from_slice(b"nobody");
+        s.world_handle_dz_message(OP_DZ_ADD_PLAYER, &b).await;
+        assert_eq!(ids(&mut s), [3586, 3511]);
     }
 
     /// `DynamicZone:EnableInDynamicZoneStatus`: in the dynamic zone's instance a member is online, not "in the

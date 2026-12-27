@@ -700,14 +700,11 @@ impl Server {
                     Some(time),
                 )
                 .await;
-                if let Some(c) = self.cl(id) {
-                    c.requesting_shared_task = false;
-                }
-                // then Client::LoadClientTaskState: a member who joins a task in progress takes the steps
-                // already done. Only the shared task is read again, the other tasks' saves are queued
+                // Client::LoadClientTaskState: a member added to a running task takes the steps done
                 self.load_client_shared_completed_tasks(id).await;
-                self.load_shared_task_state(id).await;
+                crate::client_packet::heap(|| self.load_shared_task_state(id)).await;
                 if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.requesting_shared_task = false;
                     self.tasks.send_active_tasks_to_client(c);
                     self.tasks.send_completed_tasks_to_client(c);
                 }
@@ -1600,6 +1597,28 @@ mod tests {
                 .iter()
                 .all(|(op, _)| *op == OP_SHARED_TASK_REQUEST)
         );
+    }
+
+    /// SharedTaskZoneMessaging::HandleWorldMessage (ServerOP_SharedTaskAcceptNewTask) ends with
+    /// Client::LoadClientTaskState: a member added to a shared task in progress has the steps
+    /// already done at once. Before, they stayed at zero until the member zoned.
+    #[tokio::test]
+    async fn a_member_added_to_a_running_shared_task_has_the_steps_done() {
+        let (mut s, id, _rx) = world();
+        let row = |c: &[&str]| c.iter().map(|v| Some(v.as_bytes().to_vec())).collect();
+        s.zone_in_connect.insert(
+            id,
+            crate::zone_entry::ConnectReads::shared_task_for_test(
+                s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+                vec![row(&["99", "7", "1234"])],
+                vec![row(&["0", "1", "0"])],
+            ),
+        );
+        s.world_shared_task_message(OP_SHARED_TASK_ACCEPT_NEW_TASK, &accept(1234, 0))
+            .await;
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.shared_task_id, 99);
+        assert_eq!(c.tasks.active_shared_task.activity[0].done_count, 1);
     }
 
     /// ClientTaskState::SyncSharedTaskZoneClientDoneCountState: a shared task update sets the

@@ -1605,8 +1605,7 @@ impl World {
         });
         let t = &self.shared_tasks.tasks[idx];
         self.st_save_members(t).await;
-        // after the save: the zone reads the membership when it is told (C++ tells first, its zone is
-        // later in any case)
+        // after the save, unlike C++: the zone reloads from these rows and drops a task with none
         self.st_accept_new(character_id, task_id, 0, accepted);
         let t = &self.shared_tasks.tasks[idx];
         // the new member gets the whole member list

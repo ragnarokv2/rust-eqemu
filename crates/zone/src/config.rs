@@ -204,7 +204,9 @@ mod tests {
     fn the_maps_folder_is_found_by_its_other_spellings() {
         let c = server_dir("lower", &["maps"]);
         assert_eq!(c.map_dir, "Maps/");
-        assert_eq!(c.maps_path(), c.dir.join("maps"));
+        // where file names ignore case, the config's own "Maps/" finds the folder, as in the C++
+        let found = if cfg!(windows) { "Maps/" } else { "maps" };
+        assert_eq!(c.maps_path().as_os_str(), c.dir.join(found).as_os_str());
         let c = server_dir("exact", &["Maps", "maps"]);
         assert_eq!(c.maps_path(), c.dir.join("Maps/"));
         let c = server_dir("upper", &["Maps"]);

@@ -1,3 +1,6 @@
+# LF in every checkout: tests split embedded .sql and .md files on "\n" (Git for Windows would give CRLF)
+* text=auto eol=lf
+
 # The files of docs/ledger written by `eq-ledger write`: a merge keeps this side's copy instead of conflicting,
 # and `cargo run -p eq-ledger -- write` then rewrites them from the merged source (CI's `check` fails until it
 # does). Needs once per clone: git config merge.ledger.driver true (without it, git merges them as text).

@@ -1728,18 +1728,16 @@ impl Server {
         }
     }
 
-    /// DynamicZone::TryAddClient: the conflicts, then the invitation
-    async fn dz_try_add_client(
+    /// `DynamicZone::ProcessAddConflicts`: what keeps `target` out of the dynamic zone, each told to the leader
+    async fn dz_add_conflicts(
         &mut self,
         target: u16,
         dz: &Dz,
-        inviter: &str,
-        swap: &str,
+        swapping: bool,
         leader: Option<u16>,
-    ) {
-        let leader = leader.or_else(|| self.entity.by_name(inviter.as_bytes()));
+    ) -> bool {
         let Some(tc) = self.entity.clients.get(&target) else {
-            return;
+            return true;
         };
         let (tname, tchar) = (
             String::from_utf8_lossy(&tc.name).to_string(),
@@ -1782,17 +1780,39 @@ impl Server {
                 ));
             }
         }
-        if swap.is_empty() && dz.members.len() as u32 >= dz.max_players {
+        // DynamicZoneBase::GetDatabaseMemberCount (the cached member list); swapping integrity is the response's
+        let no_members = !swapping && dz.members.is_empty();
+        if !swapping && !no_members && dz.members.len() as u32 >= dz.max_players {
             problems.push((3587, vec![dz.max_players.to_string()]));
         }
         if let Some(p) = pending {
             problems.push((if p == dz.id { 3593 } else { 3594 }, vec![tname.clone()]));
         }
-        if !problems.is_empty() {
-            for (id, args) in &problems {
-                let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                self.dz_leader_message(dz, leader, RED, *id, &a);
-            }
+        for (id, args) in &problems {
+            let a: Vec<&str> = args.iter().map(String::as_str).collect();
+            self.dz_leader_message(dz, leader, RED, *id, &a);
+        }
+        no_members || !problems.is_empty()
+    }
+
+    /// DynamicZone::TryAddClient: the conflicts, then the invitation
+    async fn dz_try_add_client(
+        &mut self,
+        target: u16,
+        dz: &Dz,
+        inviter: &str,
+        swap: &str,
+        leader: Option<u16>,
+    ) {
+        let leader = leader.or_else(|| self.entity.by_name(inviter.as_bytes()));
+        let Some(tc) = self.entity.clients.get(&target) else {
+            return;
+        };
+        let tname = String::from_utf8_lossy(&tc.name).to_string();
+        if self
+            .dz_add_conflicts(target, dz, !swap.is_empty(), leader)
+            .await
+        {
             if swap.is_empty() {
                 self.dz_leader_message(dz, leader, RED, 3511, &[&tname]);
             }
@@ -1873,17 +1893,13 @@ impl Server {
         }
         let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let swap = invite.swap_name;
-        // DynamicZone::ProcessAddConflicts
         let mut conflicts = dz.locked;
         if dz.locked {
             tell(self, RED, 3585, &[]);
-        } else if self.dz_of_character(char_id).is_some() {
-            conflicts = true;
-            tell(self, RED, 3590, &[&name]);
-        // DynamicZoneBase::GetDatabaseMemberCount (the cached member list)
-        } else if swap.is_empty() && dz.members.len() as u32 >= dz.max_players {
-            conflicts = true;
-            tell(self, RED, 3587, &[&dz.max_players.to_string()]);
+        } else {
+            conflicts = self
+                .dz_add_conflicts(id, &dz, !swap.is_empty(), leader)
+                .await;
         }
         // DynamicZoneBase::HasDatabaseMember
         if !swap.is_empty() && dz.member_by_name(&swap).is_none() {
@@ -3393,6 +3409,35 @@ mod tests {
         let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
         assert_eq!(op, 0x4509);
         assert_eq!(pod::cstr_u8(&b[6..70]), b"Lead");
+    }
+
+    /// `DynamicZone::DzInviteResponse` (dynamic_zone.cpp:527) runs ProcessAddConflicts again on accept. Before, a
+    /// character who had since walked into the instance was added all the same.
+    #[tokio::test]
+    async fn an_accepted_invite_is_checked_again() {
+        let (mut s, client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let (zone, inst) = s.dz_zone_ident();
+        let d = s.dzs.get_mut(&5).unwrap();
+        (d.zone_id, d.instance_id) = (zone, inst.into());
+        s.cl(client).unwrap().character_id = 9;
+        s.cl(client).unwrap().pending_dz_invite = Some(PendingDzInvite {
+            dz_id: 5,
+            inviter: "Lead".into(),
+            swap_name: String::new(),
+        });
+        let mut d = [0; 80];
+        d[12] = 1;
+        s.handle_dz_invite_response(client, &d).await;
+        let mut told = vec![];
+        while let Ok(f) = rx.try_recv() {
+            let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            if op == 0x4509 {
+                told.push(u32::from_le_bytes(b[..4].try_into().unwrap()));
+            }
+        }
+        assert_eq!(told, [3589, 3524]);
     }
 
     /// `DynamicZone::SendWorldMakeLeaderRequest` (dynamic_zone.cpp:585) and its answer (704): world knows every zone.

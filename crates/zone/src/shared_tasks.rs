@@ -1683,6 +1683,12 @@ mod tests {
         s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
         let st = &s.entity.clients[&id].tasks.active_shared_task;
         assert_eq!((st.task_id, st.was_rewarded), (7, true));
+        // IncrementDoneCount (task_client_state.cpp:904-907): a shared task says "updated" once, when the
+        // activity completes. Before, it never did.
+        let told = s.entity.clients[&id].outbox.iter().filter(|(op, b)| {
+            *op == OP_FormattedMessage && u32_at(b, 4) == u32::from(crate::tasks::TASK_UPDATED)
+        });
+        assert_eq!(told.count(), 1);
         assert!(sent(&mut s, id, OP_TaskActivityComplete) >= 2);
     }
 

@@ -1526,7 +1526,15 @@ impl Server {
                 }
             }
             if is_act_complete {
-                // IncrementDoneCount (task_client_state.cpp:907-911): "Task Stage Completed", then the whole task
+                // IncrementDoneCount (task_client_state.cpp:904-907): a shared task's one update message
+                if type_ == TaskType::Shared {
+                    c.message_string_args(
+                        crate::worldserver::chat::DEFAULT_TEXT,
+                        crate::tasks::TASK_UPDATED as u32,
+                        &[task.title.as_bytes()],
+                    );
+                }
+                // IncrementDoneCount (task_client_state.cpp:908-911): "Task Stage Completed", then the whole task
                 // again (OP_TaskDescription and every activity, the unlocked ones included)
                 let complete_pkt = self.tasks.build_task_activity_complete(
                     slot,

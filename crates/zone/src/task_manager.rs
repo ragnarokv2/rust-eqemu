@@ -1479,7 +1479,7 @@ impl Server {
             return;
         }
 
-        let (slot, type_, done, is_act_complete, is_stage_complete, is_task_complete) = {
+        let (slot, type_, done, is_act_complete, is_task_complete) = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
@@ -1502,27 +1502,9 @@ impl Server {
             // IncrementDoneCount (task_client_state.cpp:892): only an activity that reaches its goal can complete the task,
             // so an optional one's steps after a shared task's completion raise no second EVENT_TASK_COMPLETE
             let is_task_complete = is_act_complete && unlock_activities_internal(&task, ti);
-            let is_stage_complete = is_act_complete
-                && ti.activity.iter().enumerate().all(|(i, a)| {
-                    if i >= task.activities.len() {
-                        return true;
-                    }
-                    if task.activities[i].step == act.step && !task.activities[i].optional {
-                        a.activity_state == ActivityState::Completed
-                    } else {
-                        true
-                    }
-                });
 
             c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
-            (
-                slot,
-                type_,
-                done,
-                is_act_complete,
-                is_stage_complete,
-                is_task_complete,
-            )
+            (slot, type_, done, is_act_complete, is_task_complete)
         };
 
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
@@ -1589,7 +1571,8 @@ impl Server {
             );
         }
 
-        if is_stage_complete {
+        // IncrementDoneCount (task_client_state.cpp:913): every finished activity is a "stage"
+        if is_act_complete {
             let stage_str = format!("{task_id} {activity_id}");
             self.quest_event_player(
                 crate::quest::Event::TaskStageComplete,
@@ -2680,6 +2663,61 @@ mod accept_tests {
             s.task_periodic_checks(a).await;
             assert_eq!(done(&s), want, "at {time}");
         }
+    }
+
+    /// ClientTaskState::IncrementDoneCount (task_client_state.cpp:913): EVENT_TASK_STAGE_COMPLETE follows every
+    /// activity that reaches its goal. Before, it waited for every required activity of the same step.
+    #[tokio::test]
+    async fn stage_complete_is_raised_for_each_finished_activity() {
+        use crate::tasks::{ActivityInformation, ActivityState, ClientTaskInformation};
+        let (mut s, a) = setup(quest(|t| {
+            t.type_ = TaskType::Task;
+            t.activity_count = 2;
+            t.activities = vec![
+                ActivityInformation {
+                    goal_count: 1,
+                    req_activity_id: -1,
+                    ..Default::default()
+                };
+                2
+            ];
+        }));
+        let dir = std::env::temp_dir().join(format!("zz_stage_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_task_stage_complete(e)\n\
+               e.self:Message(15, 'stage ' .. e.task_id .. ' ' .. e.activity_id .. '|')\n\
+             end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            Default::default(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let mut t = ClientTaskInformation {
+            task_id: TASK,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        t.activity[1].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        s.update_task_activity(a, TASK, 0, 1).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(dir);
+        let text = b"stage 500 0|";
+        assert!(
+            s.entity.clients[&a]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text))
+        );
     }
 
     /// Client::CompleteConnect (client_packet.cpp:685, 833): LoadClientTaskState sends the task windows before the

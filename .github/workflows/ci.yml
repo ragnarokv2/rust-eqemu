@@ -38,7 +38,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # no database here: the database and server tests skip themselves
-      - run: cargo test --workspace
+      # a round trip is long: report every failing binary, not only the first
+      - run: cargo test --workspace --no-fail-fast
   # security advisories, licences and crate sources (deny.toml)
   dependencies:
     uses: ./.github/workflows/dependencies.yml

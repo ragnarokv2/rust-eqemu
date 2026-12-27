@@ -1063,7 +1063,7 @@ fn keep_cpp_logs(tmp: &Path, report: &Path, kind: &str) {
                 .strip_prefix(tmp)
                 .unwrap_or(&p)
                 .to_string_lossy()
-                .replace('/', "_");
+                .replace(['/', '\\'], "_");
             // the lines about a pet, and the end of the second zone's log, go to the job log too: the artifact of a job
             // is not readable from everywhere
             if kind == "pzone" {
